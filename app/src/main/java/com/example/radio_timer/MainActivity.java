@@ -31,10 +31,16 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.snackbar.Snackbar;
+import com.google.android.material.tabs.TabLayout;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 
 public class MainActivity extends AppCompatActivity {
@@ -59,6 +65,20 @@ public class MainActivity extends AppCompatActivity {
     private TextView notifWarningText;
     private ProgressBar goalProgressBar;
     private PreferenceHelper preferenceHelper;
+
+    // ===== Tur 4: sekmeler + bölüm modu =====
+    private static final int TAB_RADIO = 0;
+    private static final int TAB_PODCAST = 1;
+    private RecyclerView stationRecyclerView;
+    private PodcastShowAdapter podcastShowAdapter;
+    private MaterialButton openPlayerButton;
+    private boolean podcastLatestLoaded = false;
+    /** Son yayında bölüm modu mu; bölüm kimlikleri "Oynatıcı ve metin" düğmesi için. */
+    private boolean episodeMode = false;
+    private boolean lastIsPlaying = false;
+    private long lastEpisodePositionMs = 0L;
+    @Nullable private String currentShowId;
+    @Nullable private String currentEpisodeId;
 
     /** Bu onResume döngüsünde servisten durum broadcast'i alındı mı (DB sonucunun üzerine yazmasını engeller). */
     private boolean hasServiceState = false;
@@ -130,12 +150,29 @@ public class MainActivity extends AppCompatActivity {
             String stationName = intent.getStringExtra(RadioService.EXTRA_STATION_NAME);
             long sleepRemaining = intent.getLongExtra(RadioService.EXTRA_SLEEP_REMAINING_MS, 0L);
 
-            if (stationName != null) stationNameTop.setText(stationName);
+            episodeMode = PlayerActivity.MEDIA_TYPE_EPISODE.equals(intent.getStringExtra(RadioService.EXTRA_MEDIA_TYPE));
+            lastIsPlaying = isPlaying;
             showProgress(millisPlayed, dailyGoal, goalReached, dayKey);
-            showPlayerState(playerState, errorCode, isPlaying);
-            stationAdapter.setPlaybackState(stationUrl, isPlaying, playerState);
+            if (episodeMode) {
+                // Tur 4: bölüm modu. Kart bölümü gösterir, sayaç tamamlanınca artar; istasyon satırı vurgulanmaz.
+                showEpisodeCard(intent, playerState, errorCode, isPlaying);
+                stationAdapter.setPlaybackState(stationUrl, false, RadioService.STATE_IDLE);
+            } else {
+                openPlayerButton.setVisibility(View.GONE);
+                currentShowId = null;
+                currentEpisodeId = null;
+                if (stationName != null) stationNameTop.setText(stationName);
+                showPlayerState(playerState, errorCode, isPlaying);
+                stationAdapter.setPlaybackState(stationUrl, isPlaying, playerState);
+            }
             showSleepTimer(sleepRemaining);
             lastBroadcastStationUrl = stationUrl;
+
+            if (PlayerActivity.takeNewCredit(MainActivity.this, intent)) {
+                long creditMs = intent.getLongExtra(RadioService.EXTRA_LAST_CREDIT_MS, 0L);
+                Snackbar.make(findViewById(android.R.id.content), getString(R.string.credit_added,
+                        TimeFormatter.formatShort(creditMs)), Snackbar.LENGTH_LONG).show();
+            }
 
             boolean refreshStreak = false;
             if (dateKey != null && !dateKey.equals(shownDateKey)) {
@@ -171,7 +208,8 @@ public class MainActivity extends AppCompatActivity {
         sleepRemainingText = findViewById(R.id.sleepRemainingText);
         notifWarningText = findViewById(R.id.notifWarningText);
         goalProgressBar = findViewById(R.id.goalProgressBar);
-        RecyclerView stationRecyclerView = findViewById(R.id.stationRecyclerView);
+        stationRecyclerView = findViewById(R.id.stationRecyclerView);
+        openPlayerButton = findViewById(R.id.openPlayerButton);
         CardView nowPlayingCard = findViewById(R.id.nowPlayingCard);
         CardView dateCard = findViewById(R.id.dateCard);
         ImageView settingsIcon = findViewById(R.id.settingsIcon);
@@ -180,6 +218,23 @@ public class MainActivity extends AppCompatActivity {
         stationRecyclerView.setLayoutManager(new LinearLayoutManager(this));
         stationAdapter = new StationAdapter(StationRepository.getStations(), this::playStation);
         stationRecyclerView.setAdapter(stationAdapter);
+        podcastShowAdapter = new PodcastShowAdapter(PodcastCatalog.all(), new PodcastShowAdapter.Listener() {
+            @Override
+            public void onOpenShow(@NonNull PodcastShow show) {
+                startActivity(EpisodeListActivity.intent(MainActivity.this, show.id));
+            }
+
+            @Override
+            public void onOpenLatest(@NonNull PodcastShow show, @NonNull Episode latest) {
+                startActivity(PlayerActivity.intent(MainActivity.this, show.id, latest.id, true));
+            }
+        });
+        setupTabs();
+        openPlayerButton.setOnClickListener(v -> {
+            if (currentShowId != null && currentEpisodeId != null) {
+                startActivity(PlayerActivity.intent(this, currentShowId, currentEpisodeId, false));
+            }
+        });
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), (v, insets) -> {
             Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
@@ -226,6 +281,11 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void playStation(@NonNull Station station) {
+        if (episodeMode && lastIsPlaying) {
+            // Tur 4: radyo ve podcast birbirini dışlar; servis bölüm konumunu kaydeder.
+            Snackbar.make(findViewById(android.R.id.content), getString(R.string.podcast_paused_at,
+                    TimeFormatter.formatMinSec(lastEpisodePositionMs)), Snackbar.LENGTH_SHORT).show();
+        }
         Intent serviceIntent = new Intent(MainActivity.this, RadioService.class);
         serviceIntent.setAction(RadioService.ACTION_PLAY_STATION);
         serviceIntent.putExtra(RadioService.EXTRA_STATION_URL, station.getUrl());
@@ -319,7 +379,114 @@ public class MainActivity extends AppCompatActivity {
         showPlayerState(RadioService.STATE_IDLE, null, false);
         stationAdapter.setPlaybackState(last.getUrl(), false, RadioService.STATE_IDLE);
         showSleepTimer(0L);
+        openPlayerButton.setVisibility(View.GONE);
+        episodeMode = false;
         loadTodayFromDb(dailyGoal);
+    }
+
+    // ===== Tur 4: sekmeler =====
+
+    private void setupTabs() {
+        TabLayout tabs = findViewById(R.id.mainTabs);
+        int saved = preferenceHelper.getMainTab();
+        int initial = saved == TAB_PODCAST ? TAB_PODCAST : TAB_RADIO;
+        TabLayout.Tab tab = tabs.getTabAt(initial);
+        if (tab != null) tab.select();
+        showTab(initial);
+        tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+            @Override
+            public void onTabSelected(TabLayout.Tab t) {
+                preferenceHelper.setMainTab(t.getPosition());
+                showTab(t.getPosition());
+            }
+
+            @Override
+            public void onTabUnselected(TabLayout.Tab t) {
+                // Yok
+            }
+
+            @Override
+            public void onTabReselected(TabLayout.Tab t) {
+                stationRecyclerView.smoothScrollToPosition(0);
+            }
+        });
+    }
+
+    private void showTab(int position) {
+        if (position == TAB_PODCAST) {
+            stationRecyclerView.setAdapter(podcastShowAdapter);
+            loadLatestEpisodes();
+        } else {
+            stationRecyclerView.setAdapter(stationAdapter);
+        }
+    }
+
+    /** Her dizinin en yeni bölümünü (önce önbellekten) yükler; "Yeni: ..." kısayolu için. */
+    private void loadLatestEpisodes() {
+        if (podcastLatestLoaded) return;
+        podcastLatestLoaded = true;
+        PodcastRepository repo = PodcastRepository.get(this);
+        for (PodcastShow show : PodcastCatalog.all()) {
+            final String id = show.id;
+            repo.loadEpisodes(id, false, (data, fromCache, error) -> {
+                if (isFinishing()) return;
+                if (data == null || data.isEmpty()) {
+                    if (error != null) {
+                        podcastShowAdapter.setLatest(id, null);
+                        podcastLatestLoaded = false; // bir sonraki gösterimde tekrar dene
+                    }
+                    return;
+                }
+                List<Episode> sorted = new ArrayList<>(data);
+                Collections.sort(sorted, (a, b) -> Long.compare(b.pubDateMillis, a.pubDateMillis));
+                Episode latest = null;
+                for (Episode e : sorted) {
+                    if (e.hasTranscriptPage()) {
+                        latest = e;
+                        break;
+                    }
+                }
+                podcastShowAdapter.setLatest(id, latest != null ? latest : sorted.get(0));
+            });
+        }
+    }
+
+    // ===== Tur 4: bölüm modunda üst kart =====
+
+    private void showEpisodeCard(@NonNull Intent intent, @Nullable String state, @Nullable String errorCode,
+                                 boolean isPlaying) {
+        currentShowId = intent.getStringExtra(RadioService.EXTRA_SHOW_ID);
+        currentEpisodeId = intent.getStringExtra(RadioService.EXTRA_EPISODE_ID);
+        lastEpisodePositionMs = intent.getLongExtra(RadioService.EXTRA_POSITION_MS, 0L);
+        String title = intent.getStringExtra(RadioService.EXTRA_EPISODE_TITLE);
+        if (title != null) stationNameTop.setText(title);
+        openPlayerButton.setVisibility(currentShowId != null && currentEpisodeId != null ? View.VISIBLE : View.GONE);
+
+        // Oynat/duraklat ikonu, hata arka planı ve uyku zamanlayıcı radyodaki gibi
+        showPlayerState(state, errorCode, isPlaying);
+        if (RadioService.STATE_ERROR.equals(state)) {
+            playerStatusText.setText(getString(R.string.error_with_hint,
+                    getString(R.string.error_episode), getString(R.string.error_episode_hint)));
+        } else {
+            float speed = intent.getFloatExtra(RadioService.EXTRA_SPEED, 1f);
+            playerStatusText.setText(getString(R.string.card_episode_status,
+                    getString(PlayerActivity.stateLabel(state)), TimeFormatter.formatSpeed(speed)));
+        }
+
+        // Kalan süre satırı yerine kredi bilgisi: "Bitince +6 dk eklenecek" ya da günlük sınır
+        String credit = null;
+        long pending = intent.getLongExtra(RadioService.EXTRA_PENDING_CREDIT_MS, 0L);
+        if (PlayerActivity.CREDIT_BLOCKED_LIMIT.equals(intent.getStringExtra(RadioService.EXTRA_CREDIT_BLOCKED))) {
+            credit = getString(R.string.credit_limit);
+        } else if (pending > 0 && RadioService.STATE_COMPLETED.equals(state)) {
+            credit = getString(R.string.credit_not_enough, TimeFormatter.formatShort(pending)); // Q1
+        } else if (pending > 0) {
+            credit = getString(R.string.credit_pending, TimeFormatter.formatShort(pending));
+        }
+        if (credit != null) {
+            goalRemainingText.setText(credit);
+            goalRemainingText.setVisibility(View.VISIBLE);
+        }
     }
 
     /** Bugünkü ilerlemeyi DB'den yükler; bu arada servisten broadcast geldiyse sonuç yok sayılır. */
@@ -508,7 +675,8 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         if (minutes > 0) {
-            Toast.makeText(this, getString(R.string.sleep_set_toast, minutes), Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(episodeMode ? R.string.sleep_set_toast_episode : R.string.sleep_set_toast,
+                    minutes), Toast.LENGTH_SHORT).show();
         } else {
             Toast.makeText(this, R.string.sleep_cancelled_toast, Toast.LENGTH_SHORT).show();
         }

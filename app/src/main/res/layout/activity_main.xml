@@ -193,25 +193,55 @@
                 android:textColor="@color/on_accent"
                 android:textSize="12sp"
                 tools:text="Hedef: 4 sa" />
+
+            <!-- Tur 4: yalnız bölüm modunda görünür; PlayerActivity'yi açar -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/openPlayerButton"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:minHeight="48dp"
+                android:text="@string/open_player"
+                android:textColor="@color/on_accent"
+                android:visibility="gone"
+                app:icon="@drawable/ic_subject"
+                app:iconTint="@color/on_accent"
+                app:strokeColor="@color/on_accent_secondary"
+                tools:visibility="visible" />
         </LinearLayout>
     </androidx.cardview.widget.CardView>
 
-    <!-- Radyo İstasyonları Başlığı -->
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:text="@string/stations_header"
-        android:textColor="@color/text_primary"
-        android:textSize="18sp"
-        android:textStyle="bold" />
+    <!-- Tur 4: orta alan sekmeleri (Radyo | Podcast; Tur 6'da Kelimelerim). Liste aynı RecyclerView'da değişir. -->
+    <com.google.android.material.tabs.TabLayout
+        android:id="@+id/mainTabs"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="12dp"
+        android:background="@android:color/transparent"
+        app:tabGravity="fill"
+        app:tabIndicatorColor="@color/accent"
+        app:tabMode="fixed"
+        app:tabSelectedTextColor="@color/accent_strong_text"
+        app:tabTextColor="@color/text_secondary">
+
+        <com.google.android.material.tabs.TabItem
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/tab_radio" />
+
+        <com.google.android.material.tabs.TabItem
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/tab_podcast" />
+    </com.google.android.material.tabs.TabLayout>
 
     <!-- İstasyon Listesi (RecyclerView) — 6 istasyon için kaydırılabilir -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/stationRecyclerView"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="8dp"
         android:layout_marginBottom="12dp"
         android:layout_weight="1"
         android:fadingEdgeLength="24dp"

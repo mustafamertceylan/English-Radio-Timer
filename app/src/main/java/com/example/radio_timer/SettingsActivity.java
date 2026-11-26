@@ -13,6 +13,7 @@ import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.text.format.DateFormat;
+import android.text.format.Formatter;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -33,6 +34,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 
 import java.text.DecimalFormat;
@@ -84,6 +86,11 @@ public class SettingsActivity extends AppCompatActivity {
     private boolean updatingReminderSwitch = false;
     /** Kullanıcı bildirim ayarlarına yönlendirildi; dönüşte izin verilmişse hatırlatma açılır. */
     private boolean pendingEnableFromSettings = false;
+
+    // Tur 4: İndirilenler
+    private TextView downloadsSummary;
+    private Button downloadsDeleteAll;
+    private MaterialSwitch wifiOnlySwitch;
 
     private final ActivityResultLauncher<String> notificationPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
@@ -167,6 +174,17 @@ public class SettingsActivity extends AppCompatActivity {
         });
         updateReminderUi();
 
+        // ===== İndirilenler (Tur 4) =====
+        downloadsSummary = findViewById(R.id.downloadsSummary);
+        downloadsDeleteAll = findViewById(R.id.downloadsDeleteAll);
+        wifiOnlySwitch = findViewById(R.id.wifiOnlySwitch);
+        wifiOnlySwitch.setChecked(preferenceHelper.isDownloadWifiOnly());
+        wifiOnlySwitch.setOnCheckedChangeListener((button, checked) -> {
+            if (suppressChipSave) return;
+            preferenceHelper.setDownloadWifiOnly(checked);
+        });
+        downloadsDeleteAll.setOnClickListener(v -> confirmDeleteAllDownloads());
+
         // U4: geri / üst geri ⇒ geçerli ve değişmiş girişler sessizce kaydedilir.
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -191,6 +209,42 @@ public class SettingsActivity extends AppCompatActivity {
         }
         if (notificationsAllowed()) permissionDenied = false;
         updateReminderUi();
+        wifiOnlySwitch.setChecked(preferenceHelper.isDownloadWifiOnly());
+        refreshDownloadsSummary();
+    }
+
+    // ===== İndirilenler (Tur 4) =====
+
+    private void refreshDownloadsSummary() {
+        final Context app = getApplicationContext();
+        AppExecutors.diskIO().execute(() -> {
+            final int count = PodcastDownloads.count(app);
+            final long bytes = PodcastDownloads.totalBytes(app);
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                if (count > 0) {
+                    downloadsSummary.setText(getString(R.string.dl_storage, count,
+                            Formatter.formatShortFileSize(app, bytes)));
+                } else {
+                    downloadsSummary.setText(R.string.dl_storage_empty);
+                }
+                downloadsDeleteAll.setEnabled(count > 0);
+            });
+        });
+    }
+
+    private void confirmDeleteAllDownloads() {
+        new MaterialAlertDialogBuilder(this)
+                .setMessage(R.string.dl_delete_all_confirm)
+                .setPositiveButton(R.string.dl_delete_action, (d, w) -> {
+                    final Context app = getApplicationContext();
+                    AppExecutors.diskIO().execute(() -> {
+                        PodcastDownloads.deleteAll(app);
+                        runOnUiThread(this::refreshDownloadsSummary);
+                    });
+                })
+                .setNegativeButton(R.string.dialog_cancel, null)
+                .show();
     }
 
     @Override

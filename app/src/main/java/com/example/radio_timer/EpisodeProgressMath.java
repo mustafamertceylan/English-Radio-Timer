@@ -1,0 +1,179 @@
+package com.example.radio_timer;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Bölüm modunun saf hesapları (docs/tur4-kararlar.md §2). Android ve org.json kullanmaz.
+ */
+public final class EpisodeProgressMath {
+
+    /** Desteklenen hız kademeleri. */
+    public static final float[] SPEEDS = {0.75f, 0.9f, 1f, 1.25f};
+    /** Kapsam eşiği: içerik süresinin en az %90'ı. */
+    public static final int COVERAGE_PERCENT = 90;
+    /** "Sona ulaşıldı" penceresi ve kaldığın yer eşiği. */
+    public static final long TAIL_MS = 30_000L;
+    /** Tick başına kabul edilen Δ için hızdan bağımsız pay. */
+    public static final long DELTA_SLACK_MS = 1_500L;
+    /** Aynı bölüm aynı gün en çok bu kadar kredi alır. */
+    public static final int MAX_CREDITS_PER_DAY = 2;
+
+    private EpisodeProgressMath() {}
+
+    /** En yakın desteklenen kademe; NaN/geçersiz ⇒ 1. */
+    public static float normalizeSpeed(float speed) {
+        if (Float.isNaN(speed) || speed <= 0f) return 1f;
+        float best = 1f;
+        float bestDiff = Float.MAX_VALUE;
+        for (float s : SPEEDS) {
+            float d = Math.abs(s - speed);
+            if (d < bestDiff) {
+                bestDiff = d;
+                best = s;
+            }
+        }
+        return best;
+    }
+
+    /** Tick'te okunan içerik konumu farkı kapsam sayılır mı: 0 < Δ ≤ 1000·hız + 1500. */
+    public static boolean acceptDelta(long deltaMs, float speed) {
+        return deltaMs > 0 && deltaMs <= (long) (1000f * speed) + DELTA_SLACK_MS;
+    }
+
+    /**
+     * Tamamlandı mı: kapsam ≥ %90 VE (konum son 30 sn içinde VEYA player STATE_ENDED).
+     * Süre bilinmiyorsa (≤ 0) asla.
+     */
+    public static boolean isComplete(long coveredMs, long durationMs, long positionMs, boolean ended) {
+        if (durationMs <= 0) return false;
+        boolean enoughCoverage = coveredMs * 100L >= durationMs * COVERAGE_PERCENT;
+        boolean atTail = ended || positionMs >= durationMs - TAIL_MS;
+        return enoughCoverage && atTail;
+    }
+
+    /** Kredi = içerik süresi: player süresi biliniyorsa o, değilse feed süresi; ikisi de yoksa 0. */
+    public static long creditFor(long playerDurationMs, long feedDurationMs) {
+        if (playerDurationMs > 0) return playerDurationMs;
+        return Math.max(0L, feedDurationMs);
+    }
+
+    /** Bugün alınan kredi sayısıyla yeni kredi verilebilir mi. */
+    public static boolean creditAllowed(int creditsToday) {
+        return creditsToday < MAX_CREDITS_PER_DAY;
+    }
+
+    /** Kaldığın yer: {@code konum < süre − 30 sn} ise konum, değilse 0. Süre bilinmiyorsa konum. */
+    public static long resumePosition(long savedPositionMs, long durationMs) {
+        if (savedPositionMs <= 0) return 0L;
+        if (durationMs <= 0) return savedPositionMs;
+        return savedPositionMs < durationMs - TAIL_MS ? savedPositionMs : 0L;
+    }
+
+    /** Benzersiz içerik kapsamı: sıralı, çakışmasız [başlangıç, bitiş) aralıkları. */
+    public static final class Coverage {
+        // Çift indeksler başlangıç, tek indeksler bitiş; sıralı ve birleşik.
+        private final List<long[]> ranges = new ArrayList<>();
+
+        public Coverage() {}
+
+        /** {@link #toArray()} çıktısından geri kurar; bozuk çiftler yok sayılır. */
+        public static Coverage fromArray(long[] flat) {
+            Coverage c = new Coverage();
+            if (flat != null) {
+                for (int i = 0; i + 1 < flat.length; i += 2) c.add(flat[i], flat[i + 1]);
+            }
+            return c;
+        }
+
+        /** [start, end) ekler, komşu/çakışan aralıklarla birleştirir. end ≤ start ⇒ yok sayılır. */
+        public void add(long start, long end) {
+            if (start < 0) start = 0;
+            if (end <= start) return;
+            long s = start;
+            long e = end;
+            List<long[]> out = new ArrayList<>(ranges.size() + 1);
+            boolean inserted = false;
+            for (long[] r : ranges) {
+                if (r[1] < s) {
+                    out.add(r);
+                } else if (r[0] > e) {
+                    if (!inserted) {
+                        out.add(new long[]{s, e});
+                        inserted = true;
+                    }
+                    out.add(r);
+                } else {
+                    s = Math.min(s, r[0]);
+                    e = Math.max(e, r[1]);
+                }
+            }
+            if (!inserted) out.add(new long[]{s, e});
+            ranges.clear();
+            ranges.addAll(out);
+        }
+
+        /** Toplam kapsanan içerik süresi (ms). */
+        public long coveredMs() {
+            long sum = 0;
+            for (long[] r : ranges) sum += r[1] - r[0];
+            return sum;
+        }
+
+        public int rangeCount() {
+            return ranges.size();
+        }
+
+        public boolean isEmpty() {
+            return ranges.isEmpty();
+        }
+
+        public void clear() {
+            ranges.clear();
+        }
+
+        /** Düz dizi: [s0, e0, s1, e1, ...]. */
+        public long[] toArray() {
+            long[] flat = new long[ranges.size() * 2];
+            for (int i = 0; i < ranges.size(); i++) {
+                flat[2 * i] = ranges.get(i)[0];
+                flat[2 * i + 1] = ranges.get(i)[1];
+            }
+            return flat;
+        }
+    }
+
+    /**
+     * Tick izleyicisi: her okunan konumda Δ kabul edilirse [son, şimdiki] kapsama eklenir;
+     * seek ya da aralık dışı Δ'da yalnız son konum güncellenir.
+     */
+    public static final class Tracker {
+        public final Coverage coverage;
+        private long lastPositionMs = -1L;
+
+        public Tracker(Coverage coverage) {
+            this.coverage = coverage;
+        }
+
+        /** Çalarken her tick'te çağrılır. Kapsam eklendiyse true. */
+        public boolean onTick(long positionMs, float speed) {
+            long last = lastPositionMs;
+            lastPositionMs = positionMs;
+            if (last < 0) return false;
+            long delta = positionMs - last;
+            if (!acceptDelta(delta, speed)) return false;
+            coverage.add(last, positionMs);
+            return true;
+        }
+
+        /** Seek, duraklatma ya da yeniden hazırlama: kapsam eklemeden referansı taşır. */
+        public void resync(long positionMs) {
+            lastPositionMs = positionMs;
+        }
+
+        /** Referansı unutur (bir sonraki tick yalnız referans kurar). */
+        public void reset() {
+            lastPositionMs = -1L;
+        }
+    }
+}

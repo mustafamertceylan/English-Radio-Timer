@@ -11,7 +11,8 @@ public final class PlaybackDecisions {
     /** Bu süreden uzun kullanıcı duraklatmasından sonra canlı yayın yeniden hazırlanır. */
     public static final long STALE_PAUSE_MS = 30_000L;
 
-    public enum ToggleAction { PAUSE, RESUME, REPREPARE }
+    /** RESTART yalnız bölüm modunda (tamamlanmış bölüm baştan başlar). */
+    public enum ToggleAction { PAUSE, RESUME, REPREPARE, RESTART }
 
     private PlaybackDecisions() {}
 
@@ -26,9 +27,21 @@ public final class PlaybackDecisions {
     public static String resolveState(boolean hasMedia, boolean hasError, boolean switchingSource,
                                       boolean playWhenReady, int playbackSuppressionReason,
                                       int exoPlaybackState, boolean readySincePrepare) {
+        return resolveState(hasMedia, hasError, switchingSource, playWhenReady, playbackSuppressionReason,
+                exoPlaybackState, readySincePrepare, false);
+    }
+
+    /**
+     * Bölüm modu farkındalıklı sürüm (docs/tur4-kararlar.md §3.2): bölüm modunda Exo STATE_ENDED
+     * hata değil {@code STATE_COMPLETED}'tir. Canlı modda ({@code episodeMode=false}) eski davranış.
+     */
+    public static String resolveState(boolean hasMedia, boolean hasError, boolean switchingSource,
+                                      boolean playWhenReady, int playbackSuppressionReason,
+                                      int exoPlaybackState, boolean readySincePrepare, boolean episodeMode) {
         if (!hasMedia) return RadioService.STATE_IDLE;
         if (hasError) return RadioService.STATE_ERROR;
         if (switchingSource) return RadioService.STATE_CONNECTING;
+        if (episodeMode && exoPlaybackState == Player.STATE_ENDED) return RadioService.STATE_COMPLETED;
         if (!playWhenReady) return RadioService.STATE_PAUSED;
         if (exoPlaybackState == Player.STATE_ENDED) return RadioService.STATE_ERROR;
         if (isSuppressed(playbackSuppressionReason)) return RadioService.STATE_INTERRUPTED;
@@ -56,5 +69,23 @@ public final class PlaybackDecisions {
     /** Sayaç yalnız STATE_PLAYING'de ilerler. */
     public static boolean counterShouldRun(String playerState) {
         return RadioService.STATE_PLAYING.equals(playerState);
+    }
+
+    /** Bölüm modunda canlı sayaç hiç çalışmaz (kredi yalnız tamamlanınca eklenir, §2). */
+    public static boolean counterShouldRun(String playerState, boolean episodeMode) {
+        return !episodeMode && counterShouldRun(playerState);
+    }
+
+    /**
+     * Bölüm modu toggle kararı. ERROR/IDLE ⇒ REPREPARE (kaldığı yerden); COMPLETED ⇒ RESTART (baştan,
+     * yeni oturum); playWhenReady ⇒ PAUSE; aksi ⇒ RESUME (canlıdaki "bayat duraklatma" kuralı yok).
+     */
+    public static ToggleAction decideEpisodeToggle(String playerState, boolean playWhenReady) {
+        if (RadioService.STATE_ERROR.equals(playerState) || RadioService.STATE_IDLE.equals(playerState)) {
+            return ToggleAction.REPREPARE;
+        }
+        if (RadioService.STATE_COMPLETED.equals(playerState)) return ToggleAction.RESTART;
+        if (playWhenReady) return ToggleAction.PAUSE;
+        return ToggleAction.RESUME;
     }
 }

@@ -32,4 +32,17 @@
     <color name="week_bar_missed">#8000B894</color>
     <color name="week_bar_today">#95A5A6</color>
     <color name="week_goal_notch">#636E72</color>
+
+    <!-- Tur 4: podcast / transkript -->
+    <color name="badge_transcript_bg">#1A0984E3</color>
+    <color name="badge_transcript_text">#0866B0</color>
+    <color name="transcript_speaker">#00806A</color>
+    <color name="transcript_heading">#636E72</color>
+    <color name="transcript_selection">#4000B894</color>
+    <color name="panel_bg">#FFFFFF</color>
+    <color name="divider">#1F000000</color>
+    <!-- Tur 4b (Q4): koyu accent. accent_strong = beyaz metinli yüzey (bar, mini oynatıcı; beyazla 4,9:1);
+         accent_strong_text = yüzey üstünde accent metin (seçili sekme, "Şu an çalıyor") -->
+    <color name="accent_strong">#00806A</color>
+    <color name="accent_strong_text">#00806A</color>
 </resources>

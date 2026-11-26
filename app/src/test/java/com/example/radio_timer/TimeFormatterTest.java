@@ -67,4 +67,21 @@ public class TimeFormatterTest {
         assertEquals("02:05:09", TimeFormatter.formatClock(2 * HOUR + 5 * MIN + 9 * SEC));
         assertEquals("25:00:00", TimeFormatter.formatClock(25 * HOUR));
     }
+
+    @Test
+    public void formatMinSec() {
+        assertEquals("0:00", TimeFormatter.formatMinSec(0));
+        assertEquals("0:00", TimeFormatter.formatMinSec(-5 * SEC));
+        assertEquals("6:42", TimeFormatter.formatMinSec(6 * MIN + 42 * SEC + 999));
+        assertEquals("1:02:03", TimeFormatter.formatMinSec(HOUR + 2 * MIN + 3 * SEC));
+    }
+
+    @Test
+    public void formatSpeed_turkishDecimalComma() {
+        assertEquals("1×", TimeFormatter.formatSpeed(1f));
+        assertEquals("0,75×", TimeFormatter.formatSpeed(0.75f));
+        assertEquals("0,9×", TimeFormatter.formatSpeed(0.9f));
+        assertEquals("1,25×", TimeFormatter.formatSpeed(1.25f));
+    }
+
 }

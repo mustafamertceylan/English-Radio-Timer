@@ -20,6 +20,15 @@ public class PreferenceHelper {
     private static final String KEY_LAST_CELEBRATED_DATE = "last_celebrated_date";
     private static final String KEY_NOTIF_PERMISSION_ASKED = "notif_permission_asked";
     private static final long DEFAULT_GOAL = 14_400_000L; // 4 saat (varsayılan)
+    private static final String KEY_PODCAST_SPEED = "podcast_speed";
+    private static final String KEY_TRANSCRIPT_VISIBLE = "transcript_visible";
+    private static final String KEY_TRANSCRIPT_TEXT_SP = "transcript_text_sp";
+    private static final String KEY_DOWNLOAD_WIFI_ONLY = "download_wifi_only";
+    private static final String KEY_MAIN_TAB = "main_tab";
+    private static final String KEY_TRANSCRIPT_TIP_SHOWN = "transcript_tip_shown";
+    public static final int MIN_TRANSCRIPT_SP = 14;
+    public static final int MAX_TRANSCRIPT_SP = 24;
+    private static final int DEFAULT_TRANSCRIPT_SP = 18;
 
     public static final long MIN_GOAL_MILLIS = 60_000L;        // 1 dk
     public static final long MAX_GOAL_MILLIS = 86_400_000L;    // 24 sa
@@ -137,5 +146,65 @@ public class PreferenceHelper {
 
     public void setNotificationPermissionAsked() {
         prefs.edit().putBoolean(KEY_NOTIF_PERMISSION_ASKED, true).apply();
+    }
+
+    // ------------------------------------------------------------------ podcast (Tur 4, §3.3)
+
+    /** Podcast hızı; yalnız 0.75 / 0.9 / 1 / 1.25 (en yakın kademeye yuvarlanır). Varsayılan 1. */
+    public float getPodcastSpeed() {
+        return EpisodeProgressMath.normalizeSpeed(prefs.getFloat(KEY_PODCAST_SPEED, 1f));
+    }
+
+    public void setPodcastSpeed(float speed) {
+        prefs.edit().putFloat(KEY_PODCAST_SPEED, EpisodeProgressMath.normalizeSpeed(speed)).apply();
+    }
+
+    /** Transkript görünür mü; varsayılan true. */
+    public boolean isTranscriptVisible() {
+        return prefs.getBoolean(KEY_TRANSCRIPT_VISIBLE, true);
+    }
+
+    public void setTranscriptVisible(boolean visible) {
+        prefs.edit().putBoolean(KEY_TRANSCRIPT_VISIBLE, visible).apply();
+    }
+
+    /** Transkript yazı boyutu (sp), 14..24; varsayılan 18. */
+    public int getTranscriptTextSp() {
+        return clampTextSp(prefs.getInt(KEY_TRANSCRIPT_TEXT_SP, DEFAULT_TRANSCRIPT_SP));
+    }
+
+    public void setTranscriptTextSp(int sp) {
+        prefs.edit().putInt(KEY_TRANSCRIPT_TEXT_SP, clampTextSp(sp)).apply();
+    }
+
+    private static int clampTextSp(int sp) {
+        return Math.max(MIN_TRANSCRIPT_SP, Math.min(MAX_TRANSCRIPT_SP, sp));
+    }
+
+    /** "Yalnız Wi-Fi ile indir"; varsayılan true. */
+    public boolean isDownloadWifiOnly() {
+        return prefs.getBoolean(KEY_DOWNLOAD_WIFI_ONLY, true);
+    }
+
+    public void setDownloadWifiOnly(boolean wifiOnly) {
+        prefs.edit().putBoolean(KEY_DOWNLOAD_WIFI_ONLY, wifiOnly).apply();
+    }
+
+    /** Ana ekran sekmesi: 0 = Radyo (varsayılan), 1 = Podcast. Negatif değer 0 olur. */
+    public int getMainTab() {
+        return Math.max(0, prefs.getInt(KEY_MAIN_TAB, 0));
+    }
+
+    public void setMainTab(int tab) {
+        prefs.edit().putInt(KEY_MAIN_TAB, Math.max(0, tab)).apply();
+    }
+
+    /** Tek seferlik "önce metni gizleyip dinle" ipucu gösterildi mi. */
+    public boolean wasTranscriptTipShown() {
+        return prefs.getBoolean(KEY_TRANSCRIPT_TIP_SHOWN, false);
+    }
+
+    public void setTranscriptTipShown() {
+        prefs.edit().putBoolean(KEY_TRANSCRIPT_TIP_SHOWN, true).apply();
     }
 }

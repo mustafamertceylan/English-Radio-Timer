@@ -4,9 +4,11 @@ import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.app.TaskStackBuilder;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -21,14 +23,17 @@ import androidx.core.app.NotificationManagerCompat;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.util.UnstableApi;
+import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
@@ -38,7 +43,8 @@ import java.util.concurrent.TimeoutException;
 
 /**
  * Radyo oynatma servisi: ExoPlayer, saniyelik sayaç, Room kaydı, bildirimler, uyku zamanlayıcı.
- * Sözleşme: docs/tur1-kararlar.md §2, §8.2, docs/tur2-kararlar.md §3 ve docs/tur3-kararlar.md §3.
+ * Sözleşme: docs/tur1-kararlar.md §2, §8.2, docs/tur2-kararlar.md §3, docs/tur3-kararlar.md §3 ve
+ * docs/tur4-kararlar.md §2–§3 (bölüm modu: podcast çalma, kapsam ölçümü, tamamlanınca kredi).
  */
 public class RadioService extends Service {
 
@@ -59,6 +65,29 @@ public class RadioService extends Service {
     public static final String EXTRA_STATION_NAME = "station_name";
     /** long: uyku zamanlayıcı yoksa 0, varsa kalan ms (>0). */
     public static final String EXTRA_SLEEP_REMAINING_MS = "sleep_remaining_ms";
+    /** String: {@link #MEDIA_LIVE} | {@link #MEDIA_EPISODE}. */
+    public static final String EXTRA_MEDIA_TYPE = "media_type";
+    /** String; bölüm modunda dolu (PLAY_EPISODE'un da girdisi). */
+    public static final String EXTRA_SHOW_ID = "show_id";
+    public static final String EXTRA_EPISODE_ID = "episode_id";
+    public static final String EXTRA_EPISODE_TITLE = "episode_title";
+    /** long; bölüm modunda konum ve süre (bilinmiyorsa 0). */
+    public static final String EXTRA_POSITION_MS = "position_ms";
+    public static final String EXTRA_DURATION_MS = "duration_ms";
+    /** float; bölüm modunda hız (SET_SPEED'in de girdisi). */
+    public static final String EXTRA_SPEED = "speed";
+    /** long: tamamlanınca eklenecek süre; sınır dolduysa ya da bu oturum sayıldıysa 0. */
+    public static final String EXTRA_PENDING_CREDIT_MS = "pending_credit_ms";
+    /** String: {@link #CREDIT_BLOCKED_NONE} | {@link #CREDIT_BLOCKED_LIMIT}. */
+    public static final String EXTRA_CREDIT_BLOCKED = "credit_blocked";
+    /** Son verilen kredi (her yayında taşınır; yoksa "" / 0). UI aynı kimliği ikinci kez göstermez. */
+    public static final String EXTRA_LAST_CREDIT_ID = "last_credit_id";
+    public static final String EXTRA_LAST_CREDIT_MS = "last_credit_ms";
+
+    public static final String MEDIA_LIVE = "live";
+    public static final String MEDIA_EPISODE = "episode";
+    public static final String CREDIT_BLOCKED_NONE = "";
+    public static final String CREDIT_BLOCKED_LIMIT = "limit";
 
     public static final String STATE_IDLE = "idle";
     public static final String STATE_CONNECTING = "connecting";
@@ -68,6 +97,8 @@ public class RadioService extends Service {
     public static final String STATE_ERROR = "error";
     /** playWhenReady true ama oynatma geçici olarak bastırılmış (kısa focus kaybı vb.). Sayaç ilerlemez. */
     public static final String STATE_INTERRUPTED = "interrupted";
+    /** Bölüm sonuna gelindi (yalnız bölüm modu). is_playing=false; TOGGLE baştan başlatır. */
+    public static final String STATE_COMPLETED = "completed";
 
     public static final String ERROR_NETWORK = "network";
     public static final String ERROR_SOURCE = "source";
@@ -81,12 +112,25 @@ public class RadioService extends Service {
     public static final String ACTION_SLEEP_TIMER = "com.example.radio_timer.action.SLEEP_TIMER";
     /** int: 0 = iptal; servis 1..180 aralığına sıkıştırır. */
     public static final String EXTRA_SLEEP_MINUTES = "sleep_minutes";
+    /** EXTRA_SHOW_ID + EXTRA_EPISODE_ID; startForegroundService. */
+    public static final String ACTION_PLAY_EPISODE = "com.example.radio_timer.action.PLAY_EPISODE";
+    /** EXTRA_SEEK_DELTA_MS (long) VEYA EXTRA_SEEK_TO_MS (long); startService + try/catch. Canlı modda yok sayılır. */
+    public static final String ACTION_SEEK = "com.example.radio_timer.action.SEEK";
+    public static final String EXTRA_SEEK_DELTA_MS = "seek_delta_ms";
+    public static final String EXTRA_SEEK_TO_MS = "seek_to_ms";
+    /** EXTRA_SPEED (float: 0.75/0.9/1/1.25); startService + try/catch. Canlı modda yok sayılır. */
+    public static final String ACTION_SET_SPEED = "com.example.radio_timer.action.SET_SPEED";
 
     // ---- Bildirim ----
     private static final int NOTIFICATION_ID_PLAYBACK = 1;
     private static final int NOTIFICATION_ID_GOAL = 2;
     private static final int REQUEST_CODE_TOGGLE = 1;
     private static final int REQUEST_CODE_STOP = 2;
+    private static final int REQUEST_CODE_REPLAY = 3;
+    private static final int REQUEST_CODE_OPEN_PLAYER = 4;
+    private static final long REPLAY_MS = 10_000L;
+    /** Bölüm modunda kaldığın yer en az bu aralıkla kaydedilir. */
+    private static final long EPISODE_SAVE_INTERVAL_MS = 10_000L;
 
     private static final long TICK_INTERVAL_MS = 1000L;
     /** T2: process ölümünde en fazla bu kadar süre kaybolur. */
@@ -186,6 +230,26 @@ public class RadioService extends Service {
     @Nullable private Future<?> lastSaveFuture;
     private final List<Integer> pendingStateRequests = new ArrayList<>();
 
+    // Bölüm modu (Tur 4)
+    private boolean episodeMode = false;
+    /** Çözülmüş bölüm; çözülürken ya da bulunamadıysa null. */
+    @Nullable private Episode currentEpisode;
+    @Nullable private String currentShowId;
+    @Nullable private String requestedEpisodeId;
+    @Nullable private Uri currentEpisodeUri;
+    private int episodeLoadToken = 0;
+    private float speed = 1f;
+    private long episodePosMs = 0L;
+    private long sessionStart = 0L;
+    private boolean sessionEvaluated = false;
+    private EpisodeProgressMath.Coverage coverage = new EpisodeProgressMath.Coverage();
+    private EpisodeProgressMath.Tracker tracker = new EpisodeProgressMath.Tracker(coverage);
+    @Nullable private String creditDay;
+    private int creditCount = 0;
+    private long lastEpisodeSaveElapsed = 0L;
+    private String lastCreditId = "";
+    private long lastCreditMs = 0L;
+
     // ------------------------------------------------------------------ yaşam döngüsü
 
     @Override
@@ -209,7 +273,7 @@ public class RadioService extends Service {
         String action = intent.getAction();
         if (isSleepTimerExpired()) {
             if (ACTION_PLAY_STATION.equals(action) || ACTION_TOGGLE.equals(action)
-                    || ACTION_SLEEP_TIMER.equals(action)) {
+                    || ACTION_SLEEP_TIMER.equals(action) || ACTION_PLAY_EPISODE.equals(action)) {
                 // V1: kullanıcı yeni bir şey istedi; gecikmiş zamanlayıcıyı iptal et, komutu uygula.
                 Log.d(TAG, "Uyku zamanlayıcı süresi geçmiş, iptal edildi; komut uygulanıyor");
                 cancelSleepTimer();
@@ -229,6 +293,13 @@ public class RadioService extends Service {
             ensurePlayer();
             checkDayChange();
             toggle();
+        } else if (ACTION_PLAY_EPISODE.equals(action)) {
+            if (!startForegroundCompat()) return START_NOT_STICKY;
+            handlePlayEpisode(intent.getStringExtra(EXTRA_SHOW_ID), intent.getStringExtra(EXTRA_EPISODE_ID));
+        } else if (ACTION_SEEK.equals(action)) {
+            if (!handleSeek(intent)) handleRequestState(startId);
+        } else if (ACTION_SET_SPEED.equals(action)) {
+            if (!handleSetSpeed(intent.getFloatExtra(EXTRA_SPEED, 1f))) handleRequestState(startId);
         } else if (ACTION_STOP.equals(action)) {
             handleStop();
         } else if (ACTION_REQUEST_STATE.equals(action)) {
@@ -254,6 +325,10 @@ public class RadioService extends Service {
     public void onDestroy() {
         stopTick();
         sleepHandler.removeCallbacksAndMessages(null);
+        if (episodeMode) {
+            captureEpisodePosition();
+            saveEpisodeProgress();
+        }
         saveUnsaved(); // yazma varsa lastSaveFuture güncellenir
         Future<?> pendingSave = lastSaveFuture; // V6: handleStop'taki kayıt dahil son kayıt
         destroyed = true;
@@ -291,9 +366,11 @@ public class RadioService extends Service {
 
         DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
                 .setUserAgent(USER_AGENT)
-                .setAllowCrossProtocolRedirects(true);
+                // P6: 6 istasyonun hepsi https ve yönlendirmesiz (curl, 2026-11-26); https→http izlenmez.
+                .setAllowCrossProtocolRedirects(false);
+        // DefaultDataSource: http(s) istekleri aynı httpFactory'ye gider; indirilen bölümler için file:// da çalar.
         DefaultMediaSourceFactory mediaSourceFactory = new DefaultMediaSourceFactory(this)
-                .setDataSourceFactory(httpFactory);
+                .setDataSourceFactory(new DefaultDataSource.Factory(this, httpFactory));
 
         AudioAttributes audioAttributes = new AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -336,6 +413,16 @@ public class RadioService extends Service {
             public void onPlayerError(PlaybackException error) {
                 handlePlayerError(error);
             }
+
+            @Override
+            public void onPositionDiscontinuity(Player.PositionInfo oldPosition,
+                                                Player.PositionInfo newPosition, int reason) {
+                // §2: seek kapsama eklenmez; yalnız referans taşınır.
+                if (episodeMode) {
+                    tracker.resync(newPosition.positionMs);
+                    episodePosMs = newPosition.positionMs;
+                }
+            }
         });
     }
 
@@ -357,8 +444,10 @@ public class RadioService extends Service {
         ensurePlayer();
         restoreVolume();
         prefs.setLastStation(url, name);
+        boolean fromEpisode = episodeMode;
+        if (fromEpisode) leaveEpisodeMode();
 
-        if (url.equals(currentStationUrl)) {
+        if (!fromEpisode && url.equals(currentStationUrl)) {
             currentStationName = name;
             toggle();
         } else {
@@ -369,6 +458,10 @@ public class RadioService extends Service {
     }
 
     private void toggle() {
+        if (episodeMode) {
+            episodeToggle();
+            return;
+        }
         boolean playWhenReady = exoPlayer != null && exoPlayer.getPlayWhenReady();
         PlaybackDecisions.ToggleAction decision = PlaybackDecisions.decideToggle(
                 playerState, playWhenReady, pausedAtElapsed, SystemClock.elapsedRealtime());
@@ -424,6 +517,10 @@ public class RadioService extends Service {
         }
         cancelSleepTimer();
         accountPlayTime();
+        if (episodeMode) {
+            captureEpisodePosition();
+            saveEpisodeProgress();
+        }
         if (exoPlayer != null) {
             exoPlayer.setPlayWhenReady(false);
             exoPlayer.stop();
@@ -515,7 +612,7 @@ public class RadioService extends Service {
         int exoState = exoPlayer.getPlaybackState();
         String next = PlaybackDecisions.resolveState(hasMedia, inError, isSwitchingSource,
                 exoPlayer.getPlayWhenReady(), exoPlayer.getPlaybackSuppressionReason(),
-                exoState, isPlayerReady);
+                exoState, isPlayerReady, episodeMode);
         if (STATE_ERROR.equals(next) && !inError) {
             // Exo STATE_ENDED: canlı yayın beklenmedik şekilde kesildi.
             inError = true;
@@ -535,13 +632,22 @@ public class RadioService extends Service {
         if (next.equals(playerState)) return;
         String prev = playerState;
         accountPlayTime(); // önceki durum PLAYING ise süreyi kapat
+        if (episodeMode && STATE_PLAYING.equals(prev)) onEpisodeTick(true); // son parçayı kapsama ekle
         playerState = next;
         sessionActive = isPlayingIntent();
         if (STATE_PLAYING.equals(next)) cancelReminderNotification(); // V2b
-        if (PlaybackDecisions.counterShouldRun(next)) {
+        if (PlaybackDecisions.counterShouldRun(next, episodeMode)) {
             lastAccountedElapsed = SystemClock.elapsedRealtime();
-        } else if (PlaybackDecisions.counterShouldRun(prev)) {
+        } else if (PlaybackDecisions.counterShouldRun(prev, episodeMode)) {
             saveIfDirty();
+        }
+        if (episodeMode) {
+            if (STATE_PLAYING.equals(next) && exoPlayer != null) {
+                tracker.resync(exoPlayer.getCurrentPosition());
+            } else if (STATE_PLAYING.equals(prev)) {
+                saveEpisodeProgress(); // duraklatma, odak kaybı, kulaklık çıkarılması
+            }
+            if (STATE_COMPLETED.equals(next)) onEpisodeEnded();
         }
         if (isPlayingIntent()) {
             startTick();
@@ -620,6 +726,7 @@ public class RadioService extends Service {
         }
         checkDayChange();
         accountPlayTime();
+        if (episodeMode) onEpisodeTick(false);
         maybeCelebrate();
         if (unsavedMillis >= SAVE_INTERVAL_MS) {
             saveIfDirty();
@@ -630,7 +737,7 @@ public class RadioService extends Service {
 
     /** Yalnız sayaç çalışırken (STATE_PLAYING), son hesaplamadan bu yana geçen gerçek süreyi ekler. */
     private void accountPlayTime() {
-        if (!PlaybackDecisions.counterShouldRun(playerState)) return;
+        if (!PlaybackDecisions.counterShouldRun(playerState, episodeMode)) return;
         long now = SystemClock.elapsedRealtime();
         long delta = now - lastAccountedElapsed;
         lastAccountedElapsed = now;
@@ -744,9 +851,11 @@ public class RadioService extends Service {
         return lastSaveFuture = AppExecutors.diskIO().submit(() -> {
             ListeningDao dao = AppDatabase.getInstance(appContext).listeningDao();
             ListeningLog existing = dao.getLogByDate(dateKey);
+            // P4: DB'deki değer (ör. aynı görevde yazılmış bölüm kredisi) asla geri alınmaz.
+            long value = Math.max(millis, existing != null ? existing.durationMillis : 0L);
             // Bayrak bir kez true olunca geri false olmaz (old || new).
-            boolean reached = (existing != null && existing.isGoalReached) || millis >= goal;
-            dao.insertOrUpdate(new ListeningLog(dateKey, millis, reached));
+            boolean reached = (existing != null && existing.isGoalReached) || value >= goal;
+            dao.insertOrUpdate(new ListeningLog(dateKey, value, reached));
         });
     }
 
@@ -790,6 +899,19 @@ public class RadioService extends Service {
         i.putExtra(EXTRA_STATION_URL, currentStationUrl);
         i.putExtra(EXTRA_STATION_NAME, currentStationName);
         i.putExtra(EXTRA_SLEEP_REMAINING_MS, sleepRemainingMs());
+        i.putExtra(EXTRA_MEDIA_TYPE, episodeMode ? MEDIA_EPISODE : MEDIA_LIVE);
+        i.putExtra(EXTRA_LAST_CREDIT_ID, lastCreditId);
+        i.putExtra(EXTRA_LAST_CREDIT_MS, lastCreditMs);
+        i.putExtra(EXTRA_PENDING_CREDIT_MS, pendingCreditMs());
+        i.putExtra(EXTRA_CREDIT_BLOCKED, creditBlocked());
+        if (episodeMode) {
+            i.putExtra(EXTRA_SHOW_ID, currentShowId);
+            i.putExtra(EXTRA_EPISODE_ID, currentEpisode != null ? currentEpisode.id : requestedEpisodeId);
+            i.putExtra(EXTRA_EPISODE_TITLE, currentEpisode != null ? currentEpisode.title : "");
+            i.putExtra(EXTRA_POSITION_MS, livePositionMs());
+            i.putExtra(EXTRA_DURATION_MS, durationMs());
+            i.putExtra(EXTRA_SPEED, speed);
+        }
         sendBroadcast(i);
     }
 
@@ -822,6 +944,7 @@ public class RadioService extends Service {
     }
 
     private String currentNotificationText() {
+        if (episodeMode) return episodeNotificationText();
         switch (playerState) {
             case STATE_CONNECTING:
             case STATE_IDLE:
@@ -851,8 +974,70 @@ public class RadioService extends Service {
     @Nullable
     private String currentNotificationSubText() {
         long remaining = sleepRemainingMs();
-        if (remaining <= 0) return null;
-        return getString(R.string.notif_sleep_sub, TimeFormatter.formatGoal(TimeFormatter.roundUpToMinute(remaining)));
+        String sleep = remaining <= 0 ? null
+                : getString(R.string.notif_sleep_sub, TimeFormatter.formatGoal(TimeFormatter.roundUpToMinute(remaining)));
+        // Q1: bölüm sonunda (kapsam yetersiz olsa da) "Bitince +…" gösterilmez. Q2: ortak biçim formatShort.
+        long credit = STATE_COMPLETED.equals(playerState) ? 0L : pendingCreditMs();
+        String pending = credit <= 0 ? null
+                : getString(R.string.notif_episode_pending, TimeFormatter.formatShort(credit));
+        if (sleep != null && pending != null) return sleep + " · " + pending;
+        return sleep != null ? sleep : pending;
+    }
+
+    private String episodeNotificationText() {
+        switch (playerState) {
+            case STATE_CONNECTING:
+            case STATE_IDLE:
+                return getString(R.string.notif_connecting);
+            case STATE_BUFFERING:
+                return getString(R.string.notif_buffering);
+            case STATE_ERROR:
+                return getString(R.string.notif_error);
+            case STATE_INTERRUPTED:
+                return getString(R.string.notif_interrupted);
+            case STATE_COMPLETED:
+                return getString(R.string.state_completed);
+            default: {
+                PodcastShow show = PodcastCatalog.find(currentShowId);
+                return getString(R.string.notif_episode_text, show != null ? show.title : "",
+                        TimeFormatter.formatMinSec(livePositionMs()), TimeFormatter.formatMinSec(durationMs()),
+                        TimeFormatter.formatSpeed(speed));
+            }
+        }
+    }
+
+    @Nullable private PendingIntent mainContentIntent;
+    @Nullable private PendingIntent episodeContentIntent;
+    @Nullable private String episodeContentIntentKey;
+
+    /** P7: bölüm modunda PlayerActivity (geri ⇒ MainActivity), canlı modda MainActivity. */
+    private PendingIntent contentIntentForMode() {
+        String showId = currentShowId;
+        String episodeId = currentEpisode != null ? currentEpisode.id : requestedEpisodeId;
+        if (episodeMode && showId != null && episodeId != null) {
+            String key = showId + '|' + episodeId;
+            if (episodeContentIntent == null || !key.equals(episodeContentIntentKey)) {
+                episodeContentIntent = TaskStackBuilder.create(this)
+                        .addNextIntentWithParentStack(PlayerActivity.intent(this, showId, episodeId, false))
+                        .getPendingIntent(REQUEST_CODE_OPEN_PLAYER,
+                                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+                episodeContentIntentKey = key;
+            }
+            return episodeContentIntent;
+        }
+        if (mainContentIntent == null) {
+            Intent openApp = new Intent(this, MainActivity.class)
+                    .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            mainContentIntent = PendingIntent.getActivity(this, 0, openApp, PendingIntent.FLAG_IMMUTABLE);
+        }
+        return mainContentIntent;
+    }
+
+    private String notificationTitle() {
+        if (!episodeMode) return currentStationName;
+        if (currentEpisode != null) return currentEpisode.title;
+        PodcastShow show = PodcastCatalog.find(currentShowId);
+        return show != null ? show.title : currentStationName;
     }
 
     private Notification buildPlaybackNotification() {
@@ -873,9 +1058,18 @@ public class RadioService extends Service {
                     .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE);
         }
         boolean playing = isPlayingIntent();
+        playbackBuilder.setContentIntent(contentIntentForMode());
         playbackBuilder.clearActions();
+        if (episodeMode) {
+            Intent replay = new Intent(this, RadioService.class).setAction(ACTION_SEEK)
+                    .putExtra(EXTRA_SEEK_DELTA_MS, -REPLAY_MS);
+            // Servis zaten ön planda; startForeground gerektirmeyen düz getService yeterli.
+            playbackBuilder.addAction(android.R.drawable.ic_media_rew, getString(R.string.notif_action_replay10),
+                    PendingIntent.getService(this, REQUEST_CODE_REPLAY, replay,
+                            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+        }
         playbackBuilder
-                .setContentTitle(currentStationName)
+                .setContentTitle(notificationTitle())
                 .setContentText(currentNotificationText())
                 .setSubText(currentNotificationSubText())
                 .addAction(playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,
@@ -899,7 +1093,7 @@ public class RadioService extends Service {
     /** Yalnız metin veya durum değiştiğinde notify eder (force ile koşulsuz). */
     private void updateNotification(boolean force) {
         if (destroyed || !isForeground || notificationManager == null) return;
-        String key = playerState + '|' + currentStationName + '|' + currentNotificationText()
+        String key = playerState + '|' + episodeMode + '|' + notificationTitle() + '|' + currentNotificationText()
                 + '|' + currentNotificationSubText();
         if (!force && key.equals(lastNotificationKey)) return;
         lastNotificationKey = key;
@@ -949,5 +1143,420 @@ public class RadioService extends Service {
         } catch (SecurityException e) {
             Log.w(TAG, "Kutlama bildirimi gösterilemedi", e);
         }
+    }
+
+    // ------------------------------------------------------------------ bölüm modu (Tur 4)
+
+    /** PLAY_EPISODE: canlı moddan ya da başka bölümden geçiş; bölüm diskIO'da çözülür. */
+    private void handlePlayEpisode(@Nullable String showId, @Nullable String episodeId) {
+        checkDayChange();
+        if (episodeId == null || episodeId.isEmpty()) {
+            Log.w(TAG, "PLAY_EPISODE: episode_id eksik, istek yok sayıldı");
+            if (STATE_IDLE.equals(playerState)) {
+                handleStop();
+            } else {
+                broadcastState();
+                updateNotification(true);
+            }
+            return;
+        }
+        ensurePlayer();
+        restoreVolume();
+        if (episodeMode && currentEpisode != null && currentEpisode.id.equals(episodeId)) {
+            // Aynı bölüm: çalıyorsa dokunma, değilse devam ettir.
+            if (isPlayingIntent()) {
+                broadcastState();
+                updateNotification(true);
+            } else {
+                episodeToggle();
+            }
+            return;
+        }
+        if (episodeMode) {
+            captureEpisodePosition();
+            saveEpisodeProgress();
+        } else {
+            accountPlayTime();
+            saveIfDirty();
+        }
+        episodeMode = true;
+        currentEpisode = null;
+        currentEpisodeUri = null;
+        currentShowId = showId;
+        requestedEpisodeId = episodeId;
+        episodePosMs = 0L;
+        newSession();
+        speed = prefs.getPodcastSpeed();
+        inError = false;
+        errorCode = null;
+        errorMessage = null;
+        isSwitchingSource = true;
+        exoPlayer.setPlayWhenReady(false);
+        exoPlayer.stop();
+        isPlayerReady = false;
+        hasMedia = true;
+        exoPlayer.setPlaybackParameters(new PlaybackParameters(speed));
+        deriveState();
+        broadcastState();
+        updateNotification(true);
+
+        final int token = ++episodeLoadToken;
+        final Context app = getApplicationContext();
+        AppExecutors.diskIO().execute(() -> {
+            Episode e = PodcastRepository.get(app).findOnDisk(showId, episodeId);
+            File local = e != null ? PodcastDownloads.localFileIfDone(app, e.id) : null;
+            PodcastStore.EpisodeRecord r = PodcastStore.state(app).get(episodeId);
+            final long pos = r != null ? r.positionMs : 0L;
+            final long dur = r != null ? r.durationMs : 0L;
+            final long session = r != null ? r.sessionStart : 0L;
+            final long[] cov = r != null ? r.coverage.clone() : new long[0];
+            final String cDay = r != null ? r.creditDay : null;
+            final int cCount = r != null ? r.creditCount : 0;
+            handler.post(() -> onEpisodeResolved(token, e, local, pos, dur, session, cov, cDay, cCount));
+        });
+    }
+
+    private void onEpisodeResolved(int token, @Nullable Episode e, @Nullable File local, long savedPos,
+                                   long savedDur, long savedSession, long[] savedCoverage,
+                                   @Nullable String cDay, int cCount) {
+        if (destroyed || token != episodeLoadToken || !episodeMode || exoPlayer == null) return;
+        Uri uri = null;
+        if (e != null) {
+            try {
+                uri = local != null ? Uri.fromFile(local) : Uri.parse(BbcAudioUrl.fromVpid(e.vpid));
+            } catch (IllegalArgumentException ex) {
+                Log.w(TAG, "Bölüm URL'si kurulamadı", ex);
+            }
+        }
+        if (e == null || uri == null) {
+            Log.w(TAG, "Bölüm bulunamadı: " + requestedEpisodeId);
+            isSwitchingSource = false;
+            inError = true;
+            errorCode = ERROR_SOURCE;
+            errorMessage = "EPISODE_NOT_FOUND";
+            deriveState();
+            updateNotification(true);
+            broadcastState();
+            return;
+        }
+        currentEpisode = e;
+        currentShowId = e.showId;
+        currentEpisodeUri = uri;
+        creditDay = cDay;
+        creditCount = cCount;
+        long knownDur = savedDur > 0 ? savedDur : e.durationMs;
+        long resume = EpisodeProgressMath.resumePosition(savedPos, knownDur);
+        if (savedSession > 0 && resume > 0) {
+            // Kapanıp açılan uygulamada aynı oturum sürer (§2).
+            sessionStart = savedSession;
+            coverage = EpisodeProgressMath.Coverage.fromArray(savedCoverage);
+            tracker = new EpisodeProgressMath.Tracker(coverage);
+            sessionEvaluated = false;
+        } else {
+            newSession();
+        }
+        prepareEpisodeAt(resume);
+    }
+
+    /** Mevcut bölümü verilen konumdan hazırlar ve çalar (hata sonrası yeniden deneme dahil). */
+    private void prepareEpisodeAt(long positionMs) {
+        if (exoPlayer == null || currentEpisodeUri == null) return;
+        if ("file".equals(currentEpisodeUri.getScheme()) && currentEpisode != null) {
+            String path = currentEpisodeUri.getPath();
+            if (path == null || !new File(path).isFile()) {
+                // P3: indirilen dosya silinmiş: akışa düş.
+                try {
+                    currentEpisodeUri = Uri.parse(BbcAudioUrl.fromVpid(currentEpisode.vpid));
+                } catch (IllegalArgumentException ex) {
+                    Log.w(TAG, "Akış URL'si kurulamadı", ex);
+                }
+            }
+        }
+        inError = false;
+        errorCode = null;
+        errorMessage = null;
+        isSwitchingSource = true;
+        exoPlayer.setPlayWhenReady(false);
+        exoPlayer.stop();
+        isPlayerReady = false;
+        episodePosMs = Math.max(0L, positionMs);
+        exoPlayer.setMediaItem(MediaItem.fromUri(currentEpisodeUri), episodePosMs);
+        hasMedia = true;
+        exoPlayer.setPlaybackParameters(new PlaybackParameters(speed));
+        exoPlayer.prepare();
+        tracker.resync(episodePosMs);
+        exoPlayer.setPlayWhenReady(true);
+        deriveState();
+        broadcastState();
+        updateNotification(true);
+    }
+
+    private void episodeToggle() {
+        if (exoPlayer == null) return;
+        if (currentEpisode == null) {
+            // Bölüm hâlâ çözülüyor ya da bulunamadı: yapılacak bir şey yok.
+            broadcastState();
+            updateNotification(true);
+            return;
+        }
+        switch (PlaybackDecisions.decideEpisodeToggle(playerState, exoPlayer.getPlayWhenReady())) {
+            case PAUSE:
+                isSwitchingSource = false;
+                exoPlayer.setPlayWhenReady(false); // setState konumu kaydeder
+                deriveState();
+                break;
+            case RESTART:
+                newSession();
+                episodePosMs = 0L;
+                exoPlayer.seekTo(0L);
+                tracker.resync(0L);
+                exoPlayer.setPlayWhenReady(true);
+                deriveState();
+                broadcastState();
+                updateNotification(true);
+                break;
+            case REPREPARE:
+                prepareEpisodeAt(episodePosMs);
+                break;
+            case RESUME:
+            default:
+                int ps = exoPlayer.getPlaybackState();
+                if (ps == Player.STATE_IDLE) {
+                    prepareEpisodeAt(episodePosMs);
+                } else {
+                    inError = false;
+                    exoPlayer.setPlayWhenReady(true);
+                    deriveState();
+                    broadcastState();
+                    updateNotification(true);
+                }
+                break;
+        }
+    }
+
+    /** SEEK: canlı modda false (yok sayılır). */
+    private boolean handleSeek(Intent intent) {
+        if (!episodeMode || exoPlayer == null || currentEpisode == null) return false;
+        long dur = durationMs();
+        long target = intent.hasExtra(EXTRA_SEEK_TO_MS)
+                ? intent.getLongExtra(EXTRA_SEEK_TO_MS, 0L)
+                : livePositionMs() + intent.getLongExtra(EXTRA_SEEK_DELTA_MS, 0L);
+        if (dur > 0) target = Math.min(target, dur);
+        target = Math.max(0L, target);
+        // P1: sayılmış oturumdan sonra "tekrar dinle" (SEEK_TO_MS=0 vb.) yeni oturum başlatır.
+        if (sessionEvaluated) newSession();
+        exoPlayer.seekTo(target);
+        episodePosMs = target;
+        tracker.resync(target);
+        saveEpisodeProgress();
+        broadcastState();
+        updateNotification(true);
+        return true;
+    }
+
+    /** SET_SPEED: canlı modda false (yok sayılır). Perde korunur (PlaybackParameters(speed)). */
+    private boolean handleSetSpeed(float requested) {
+        if (!episodeMode || exoPlayer == null) return false;
+        speed = EpisodeProgressMath.normalizeSpeed(requested);
+        prefs.setPodcastSpeed(speed);
+        exoPlayer.setPlaybackParameters(new PlaybackParameters(speed));
+        broadcastState();
+        updateNotification(true);
+        return true;
+    }
+
+    /** Canlı moda dönerken: konumu kaydet, hızı 1'e döndür, canlı sayacın referansını tazele. */
+    private void leaveEpisodeMode() {
+        captureEpisodePosition();
+        saveEpisodeProgress();
+        episodeMode = false;
+        episodeLoadToken++;
+        currentEpisode = null;
+        currentEpisodeUri = null;
+        currentShowId = null;
+        requestedEpisodeId = null;
+        speed = 1f;
+        if (exoPlayer != null) exoPlayer.setPlaybackParameters(PlaybackParameters.DEFAULT);
+        // Bölüm modunda PLAYING iken canlıya geçişte eski referansla süre eklenmesin.
+        lastAccountedElapsed = SystemClock.elapsedRealtime();
+    }
+
+    private void newSession() {
+        sessionStart = System.currentTimeMillis();
+        sessionEvaluated = false;
+        coverage = new EpisodeProgressMath.Coverage();
+        tracker = new EpisodeProgressMath.Tracker(coverage);
+    }
+
+    /**
+     * Saniyelik izleme: çalarken kapsamı günceller ve tamamlanmayı denetler; 10 sn'de bir konumu kaydeder.
+     * {@code closing} true ise (PLAYING'den çıkış) yalnız son parça eklenir, kayıt setState'te yapılır.
+     */
+    private void onEpisodeTick(boolean closing) {
+        if (exoPlayer == null || currentEpisode == null || isSwitchingSource) return;
+        long pos = exoPlayer.getCurrentPosition();
+        episodePosMs = pos;
+        if (STATE_PLAYING.equals(playerState)) {
+            tracker.onTick(pos, speed);
+            if (EpisodeProgressMath.isComplete(coverage.coveredMs(), durationMs(), pos, false)) {
+                evaluateCompletion(false);
+            }
+        } else {
+            tracker.resync(pos);
+        }
+        if (!closing && SystemClock.elapsedRealtime() - lastEpisodeSaveElapsed >= EPISODE_SAVE_INTERVAL_MS) {
+            saveEpisodeProgress();
+        }
+    }
+
+    /** Exo STATE_ENDED (STATE_COMPLETED). */
+    private void onEpisodeEnded() {
+        if (currentEpisode == null) return;
+        long dur = durationMs();
+        if (dur > 0) {
+            tracker.onTick(dur, speed); // son tick ile bitiş arasındaki parça
+            episodePosMs = dur;
+        }
+        evaluateCompletion(true);
+        saveEpisodeProgress(); // konum = süre ⇒ bir sonraki açılış baştan başlar
+    }
+
+    /**
+     * Eşik sağlandıysa oturum bir kez değerlendirilir. Kredi, tamamlanma kaydı ile AYNI diskIO görevinde
+     * Room'a yazılır (§2); aynı completionId ikinci kez sayılmaz, günde 2 sınırı uygulanır.
+     */
+    private void evaluateCompletion(boolean ended) {
+        if (sessionEvaluated || currentEpisode == null) return;
+        long dur = durationMs();
+        if (!EpisodeProgressMath.isComplete(coverage.coveredMs(), dur, episodePosMs, ended)) return;
+        sessionEvaluated = true;
+        checkDayChange();
+        final long credit = EpisodeProgressMath.creditFor(playerDurationMs(), currentEpisode.durationMs);
+        final String day = currentDayKey;
+        final long goal = prefs.getGoalFor(day);
+        final String guid = currentEpisode.id;
+        final String completionId = guid + "@" + sessionStart;
+        final long pos = episodePosMs;
+        saveUnsaved(); // bekleyen canlı süre önce yazılsın (tek thread'li executor, sıra korunur)
+        final Context app = getApplicationContext();
+        lastSaveFuture = AppExecutors.diskIO().submit(() -> {
+            PodcastStore.StateData st = PodcastStore.state(app);
+            PodcastStore.EpisodeRecord r = st.getOrCreate(guid);
+            r.positionMs = pos;
+            if (dur > 0) r.durationMs = dur;
+            long granted = 0L;
+            boolean limited = false;
+            if (!st.hasCompletion(completionId)) {
+                if (credit > 0 && EpisodeProgressMath.creditAllowed(r.creditsOn(day))) {
+                    ListeningDao dao = AppDatabase.getInstance(app).listeningDao();
+                    ListeningLog existing = dao.getLogByDate(day);
+                    long value = (existing != null ? existing.durationMillis : 0L) + credit;
+                    boolean reached = (existing != null && existing.isGoalReached) || value >= goal;
+                    dao.insertOrUpdate(new ListeningLog(day, value, reached));
+                    r.addCredit(day);
+                    granted = credit;
+                } else {
+                    limited = credit > 0;
+                }
+                st.addCompletion(completionId);
+                r.everCompleted = true;
+            }
+            r.closeSession();
+            PodcastStore.commitState(app);
+            final long g = granted;
+            final boolean lim = limited;
+            final String cDay = r.creditDay;
+            final int cCount = r.creditCount;
+            handler.post(() -> onCreditResult(guid, completionId, day, g, lim, cDay, cCount));
+        });
+    }
+
+    private void onCreditResult(String guid, String completionId, String day, long granted, boolean limited,
+                                @Nullable String cDay, int cCount) {
+        if (destroyed) return;
+        if (currentEpisode != null && currentEpisode.id.equals(guid)) {
+            creditDay = cDay;
+            creditCount = cCount;
+        }
+        if (granted > 0) {
+            lastCreditId = completionId;
+            lastCreditMs = granted;
+            if (day.equals(currentDayKey)) {
+                if (isLoaded) {
+                    timePlayedToday += granted; // DB'ye kredi görevinde yazıldı; dirty yapılmaz
+                } else {
+                    loadInitialProgress(currentDayKey); // yükleme kredi görevinden sonra sıraya girer
+                }
+                maybeCelebrate();
+            }
+        } else if (limited) {
+            Log.d(TAG, "Kredi verilmedi: günlük sınır (" + guid + ")");
+        }
+        broadcastState();
+        updateNotification(true);
+    }
+
+    /** Kaldığın yer + açık oturumun kapsamı; diskIO'da yazılır. */
+    @Nullable
+    private Future<?> saveEpisodeProgress() {
+        if (currentEpisode == null) return null;
+        lastEpisodeSaveElapsed = SystemClock.elapsedRealtime();
+        final String guid = currentEpisode.id;
+        final long pos = episodePosMs;
+        final long dur = durationMs();
+        final long session = sessionEvaluated ? 0L : sessionStart;
+        final long[] cov = sessionEvaluated ? new long[0] : coverage.toArray();
+        final Context app = getApplicationContext();
+        return lastSaveFuture = AppExecutors.diskIO().submit(() -> {
+            PodcastStore.EpisodeRecord r = PodcastStore.state(app).getOrCreate(guid);
+            r.positionMs = pos;
+            if (dur > 0) r.durationMs = dur;
+            r.sessionStart = session;
+            r.coverage = cov;
+            PodcastStore.commitState(app);
+        });
+    }
+
+    /** Player hazırken konumu alana alır (geçişte/hazırlanırken dokunmaz). */
+    private void captureEpisodePosition() {
+        if (exoPlayer == null || currentEpisode == null || isSwitchingSource) return;
+        if (exoPlayer.getPlaybackState() == Player.STATE_IDLE) return;
+        episodePosMs = exoPlayer.getCurrentPosition();
+    }
+
+    private long livePositionMs() {
+        if (exoPlayer != null && currentEpisode != null && !isSwitchingSource
+                && exoPlayer.getPlaybackState() != Player.STATE_IDLE) {
+            return exoPlayer.getCurrentPosition();
+        }
+        return episodePosMs;
+    }
+
+    /** Player'ın bildirdiği süre (ms); bilinmiyorsa 0. */
+    private long playerDurationMs() {
+        if (exoPlayer == null || currentEpisode == null || isSwitchingSource) return 0L;
+        long d = exoPlayer.getDuration();
+        return d == C.TIME_UNSET || d <= 0 ? 0L : d;
+    }
+
+    /** İçerik süresi: player biliyorsa o, değilse feed süresi; ikisi de yoksa 0. */
+    private long durationMs() {
+        if (currentEpisode == null) return 0L;
+        return EpisodeProgressMath.creditFor(playerDurationMs(), currentEpisode.durationMs);
+    }
+
+    private int creditsToday() {
+        return currentDayKey != null && currentDayKey.equals(creditDay) ? creditCount : 0;
+    }
+
+    private long pendingCreditMs() {
+        if (!episodeMode || currentEpisode == null || sessionEvaluated) return 0L;
+        if (!EpisodeProgressMath.creditAllowed(creditsToday())) return 0L;
+        return EpisodeProgressMath.creditFor(playerDurationMs(), currentEpisode.durationMs);
+    }
+
+    private String creditBlocked() {
+        if (!episodeMode || currentEpisode == null) return CREDIT_BLOCKED_NONE;
+        return EpisodeProgressMath.creditAllowed(creditsToday()) ? CREDIT_BLOCKED_NONE : CREDIT_BLOCKED_LIMIT;
     }
 }

@@ -37,7 +37,6 @@
     <string name="goal_remaining">Hedefe %1$s kaldı</string>
     <string name="goal_label_weekend">Hedef: %1$s (hafta sonu)</string>
     <string name="time_played_of_goal">%1$s / %2$s</string>
-    <string name="stations_header">Radyo İstasyonları</string>
     <string name="view_calendar">Takvimi Görüntüle →</string>
     <string name="streak_label">Seri: %1$d gün</string>
     <string name="streak_at_risk">Seri: %1$d gün · devam etmek için bugünü tamamla</string>
@@ -73,7 +72,7 @@
     <string name="sleep_cancelled_toast">Uyku zamanlayıcı kapatıldı</string>
 
     <!-- ===== Ayarlar ===== -->
-    <string name="settings_title">Hedef Ayarları</string>
+    <string name="settings_title">Ayarlar</string>
     <string name="settings_goal_header">Günlük Dinleme Hedefi</string>
     <string name="settings_goal_hint_text">Hedef süreyi saat cinsinden girin (örnek: 4 veya 2,5) ya da hızlı seçimlerden birine dokunun</string>
     <string name="settings_goal_input_hint">4</string>
@@ -165,4 +164,111 @@
     <string name="cd_sleep_remaining">Uyku zamanlayıcı: %1$s kaldı</string>
     <string name="cd_prev_month">Önceki ay</string>
     <string name="cd_next_month">Sonraki ay</string>
+
+    <!-- ===== Tur 4 §3.4 — Backend zorunlu (anahtar ve metin birebir) ===== -->
+    <string name="notif_episode_text">%1$s · %2$s / %3$s · %4$s</string>
+    <string name="notif_episode_pending">Bitince +%1$s</string>
+    <string name="notif_action_replay10">10 sn geri</string>
+    <string name="state_completed">Bölüm tamamlandı</string>
+    <string name="show_6me_desc">BBC · Yavaş ve net sohbet, her bölümde 6 yeni kelime</string>
+    <string name="show_tews_desc">BBC · Kısa bölümlerde günlük deyimler</string>
+    <string name="show_6me_level">Yaklaşık B1</string>
+    <string name="show_tews_level">Yaklaşık B1–B2</string>
+    <string name="show_6me_length">~6 dk</string>
+    <string name="show_tews_length">~2,5 dk</string>
+
+    <!-- ===== Tur 4 — Podcast arayüzü ===== -->
+    <string name="tab_radio">Radyo</string>
+    <string name="tab_podcast">Podcast</string>
+    <string name="show_badge_transcript">Metinli</string>
+    <string name="show_latest">Yeni: %1$s</string>
+    <string name="show_latest_loading">Bölümler yükleniyor…</string>
+    <string name="show_latest_error">Bölümleri görmek için dokun</string>
+    <string name="cd_play_latest">En yeni bölümü aç: %1$s</string>
+    <string name="cd_refresh">Yenile</string>
+    <string name="cd_more">Diğer seçenekler</string>
+    <string name="badge_transcript">Metin var</string>
+    <string name="filter_transcript_only">Yalnız metinli</string>
+    <string name="filter_downloaded">İndirilenler</string>
+    <string name="episode_meta">%1$s · %2$s</string>
+    <string name="episode_done">Tamamlandı ✓</string>
+    <string name="episode_resume">Kaldığın yer: %1$s</string>
+    <string name="episode_now_playing">Şu an çalıyor</string>
+    <string name="episodes_loading">Bölümler yükleniyor…</string>
+    <string name="episodes_empty_filtered">Bu filtreye uyan bölüm yok</string>
+    <string name="episode_not_found">Bölüm bulunamadı</string>
+    <string name="feed_error">Bölümler yüklenemedi</string>
+    <string name="feed_retry">Tekrar dene</string>
+    <string name="offline_banner">Çevrimdışısın · yalnız indirilen bölümler çalınabilir</string>
+    <string name="offline_empty">İnternet yok. Bölümleri çevrimdışı dinlemek için önceden indir.</string>
+
+    <string name="credit_pending">Bitince +%1$s eklenecek</string>
+    <string name="credit_pending_unknown">Bölüm bitince süresi günlük toplamına eklenecek</string>
+    <string name="credit_added">Bölüm tamamlandı! +%1$s günlük toplamına eklendi ✓</string>
+    <string name="credit_limit">Bu bölüm bugün 2 kez sayıldı; tekrar dinleme süreye eklenmez</string>
+    <string name="open_player">Oynatıcı ve metin</string>
+    <string name="player_today">Bugün %1$s / %2$s</string>
+    <string name="card_episode_status">Podcast · %1$s · %2$s</string>
+    <string name="stopped_radio">Radyo durduruldu</string>
+    <string name="podcast_paused_at">Podcast duraklatıldı · %1$s</string>
+    <string name="next_episode">Sonraki bölüm</string>
+    <string name="relisten_with_text">Metinle tekrar dinle</string>
+    <string name="relisten">Tekrar dinle</string>
+    <string name="error_episode">Bölüm açılamadı.</string>
+    <string name="error_episode_hint">İndirip çevrimdışı dinlemeyi dene.</string>
+
+    <string name="replay_10_label">10</string>
+    <string name="cd_replay_10">10 saniye geri</string>
+    <string name="cd_forward_10">10 saniye ileri</string>
+    <string name="cd_speed">Oynatma hızı %1$s</string>
+    <string name="cd_seek">Konum</string>
+    <string name="seek_state">%1$s / %2$s</string>
+    <string name="cd_transcript_hide">Metni gizle</string>
+    <string name="cd_transcript_show">Metni göster</string>
+    <string name="transcript_hidden">Metin gizli. Önce dinle, sonra metinle tekrar dinle.</string>
+    <string name="transcript_show">Metni göster</string>
+    <string name="transcript_loading">Metin yükleniyor…</string>
+    <string name="transcript_missing">Bu bölümün metni yok</string>
+    <string name="open_web">Web sayfasında aç</string>
+    <string name="transcript_tip">İpucu: Önce metni gizleyip dinle, sonra metinle tekrar dinle.</string>
+    <string name="tip_dismiss">Anladım</string>
+    <string name="menu_text_bigger">Yazıyı büyüt</string>
+    <string name="menu_text_smaller">Yazıyı küçült</string>
+    <string name="action_add_word">Kelime kartına ekle</string>
+
+    <string name="dl_start">İndir</string>
+    <string name="dl_cancel">İndirmeyi iptal et</string>
+    <string name="dl_delete">İndirileni sil</string>
+    <string name="dl_retry">Tekrar dene</string>
+    <string name="dl_queued">Sırada</string>
+    <string name="dl_wifi_wait">Wi-Fi bekleniyor</string>
+    <string name="dl_network_wait">Ağ bekleniyor</string>
+    <string name="dl_running">%%%1$d indiriliyor</string>
+    <string name="dl_done">İndirildi</string>
+    <string name="dl_failed">İndirilemedi</string>
+    <string name="dl_metered_dialog">Wi-Fi bekleniyor. Mobil veriyle şimdi indirilsin mi? (~%1$d MB)</string>
+    <string name="dl_metered_wait">Wi-Fi\'yi bekle</string>
+    <string name="dl_metered_now">Şimdi indir</string>
+    <string name="dl_delete_confirm">İndirilen bölüm silinsin mi?</string>
+    <string name="dl_delete_action">Sil</string>
+    <string name="dialog_cancel">Vazgeç</string>
+    <string name="settings_downloads_title">İndirilenler</string>
+    <string name="dl_storage">%1$d bölüm · %2$s</string>
+    <string name="dl_storage_empty">İndirilen bölüm yok</string>
+    <string name="dl_delete_all">Tümünü sil</string>
+    <string name="dl_delete_all_confirm">İndirilen tüm bölümler silinsin mi?</string>
+    <string name="dl_wifi_only">Yalnız Wi-Fi ile indir</string>
+    <string name="dl_wifi_only_desc">Kapalıyken bölümler mobil veriyle de indirilir</string>
+    <string name="speed_0_75">0,75×</string>
+    <string name="speed_0_9">0,9×</string>
+    <string name="speed_1">1×</string>
+    <string name="speed_1_25">1,25×</string>
+    <!-- Tur 4b -->
+    <string name="credit_not_enough">Bölümün çoğu atlandı; süre eklenmedi. Baştan dinlersen +%1$s eklenir</string>
+    <string name="sleep_set_toast_episode">Oynatma %1$d dakika sonra duracak</string>
+    <string name="tip_hide_text">Metni gizle</string>
+    <string name="episodes_empty">Bu dizide henüz bölüm yok</string>
+    <string name="feed_parse_error">Bölüm listesi okunamadı. Daha sonra tekrar dene.</string>
+    <string name="transcript_load_error">Metin yüklenemedi. İnternet bağlantını kontrol et.</string>
+    <string name="two_lines">%1$s\n%2$s</string>
 </resources>

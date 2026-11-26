@@ -42,6 +42,26 @@ public final class TimeFormatter {
         return ((Math.max(0L, millis) + 59_999L) / 60_000L) * 60_000L;
     }
 
+    /** Oynatıcı konumu: "6:42" | "1:02:03"; negatif ⇒ "0:00". */
+    public static String formatMinSec(long millis) {
+        long totalSec = Math.max(0, millis) / 1000;
+        long h = totalSec / 3600;
+        long m = (totalSec % 3600) / 60;
+        long s = totalSec % 60;
+        if (h > 0) return String.format(Locale.US, "%d:%02d:%02d", h, m, s);
+        return String.format(Locale.US, "%d:%02d", m, s);
+    }
+
+    /** Hız etiketi (Türkçe ondalık virgül): 1 ⇒ "1×", 0.75 ⇒ "0,75×", 1.25 ⇒ "1,25×", 0.9 ⇒ "0,9×". */
+    public static String formatSpeed(float speed) {
+        long hundredths = Math.round(speed * 100.0);
+        long whole = hundredths / 100;
+        long frac = hundredths % 100;
+        if (frac == 0) return whole + "×";
+        String f = frac % 10 == 0 ? String.valueOf(frac / 10) : String.format(Locale.US, "%02d", frac);
+        return whole + "," + f + "×";
+    }
+
     /** "02:05:09" (Locale.US). */
     public static String formatClock(long millis) {
         long totalSec = Math.max(0, millis) / 1000;

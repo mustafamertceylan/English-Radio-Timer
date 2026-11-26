@@ -30,6 +30,16 @@
         <activity android:name=".SettingsActivity" />
 
         <activity
+            android:name=".EpisodeListActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity" />
+
+        <activity
+            android:name=".PlayerActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity" />
+
+        <activity
             android:name=".CalendarActivity"
             android:label="@string/calendar_title" android:exported="false" />
 
@@ -43,6 +53,15 @@
         <receiver
             android:name=".ReminderReceiver"
             android:exported="false" />
+
+        <!-- DownloadManager tamamlanma yayını (sistem indirme sağlayıcısı başka uid'den gönderir). -->
+        <receiver
+            android:name=".PodcastDownloads$CompletionReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
+            </intent-filter>
+        </receiver>
 
         <!-- Sistem olaylarında hatırlatma alarmını yeniden kurar; servis başlatmaz. -->
         <receiver

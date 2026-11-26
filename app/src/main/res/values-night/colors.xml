@@ -26,4 +26,16 @@
     <color name="week_bar_missed">#9900B894</color>
     <color name="week_bar_today">#5F6B6E</color>
     <color name="week_goal_notch">#D0D7DA</color>
+
+    <!-- Tur 4: podcast / transkript -->
+    <color name="badge_transcript_bg">#330984E3</color>
+    <color name="badge_transcript_text">#74B9FF</color>
+    <color name="transcript_speaker">#4DD0B1</color>
+    <color name="transcript_heading">#B2BEC3</color>
+    <color name="transcript_selection">#6600B894</color>
+    <color name="panel_bg">#1E1E1E</color>
+    <color name="divider">#33FFFFFF</color>
+    <!-- Tur 4b (Q4): bar/mini oynatıcı beyaz metinle 4,9:1; metin rengi #1E1E1E üstünde ~9:1 -->
+    <color name="accent_strong">#00806A</color>
+    <color name="accent_strong_text">#4DD0B1</color>
 </resources>
