@@ -1,9 +1,14 @@
 package com.example.radio_timer;
 
 import android.content.Context;
+import android.graphics.Rect;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -16,6 +21,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import java.util.Calendar;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +37,16 @@ public class CalendarActivity extends AppCompatActivity {
     private TextView monthlyTotalText;
     private TextView monthlySubtitle;
     private TextView selectedDayText;
+    private ScrollView calendarScroll;
     private MonthGridAdapter gridAdapter;
+    private WeekBarsView weekBars;
+    private View weekMetrics;
+    private TextView weekEmptyText;
+    private TextView weekTotalText;
+    private TextView weekAvgText;
+    private TextView weekReachedText;
+    private TextView weekChangeText;
+    private PreferenceHelper preferenceHelper;
     private String[] monthNames;
 
     private int year;
@@ -42,6 +57,34 @@ public class CalendarActivity extends AppCompatActivity {
     private String displayedMonthKey;
     /** Seçili gün isteklerinin sırası; geç gelen eski sonuçları elemek için. */
     private int dayRequestSeq = 0;
+    /** Haftalık özet isteklerinin sırası. */
+    private int weekRequestSeq = 0;
+    /** Son gösterimde bugünün anahtarı; gece yarısında güncel ayı takip etmek için. */
+    private String shownTodayKey;
+
+    /** D7: ekran açıkken gece yarısında ızgarayı ve haftalık kartı yeniler. */
+    private final Handler midnightHandler = new Handler(Looper.getMainLooper());
+    private final Runnable midnightRunnable = new Runnable() {
+        @Override
+        public void run() {
+            // Kullanıcı (eski) güncel ayı izliyorsa yeni güne ait aya geç.
+            if (shownTodayKey != null
+                    && DateKeys.monthKey(year, month).equals(shownTodayKey.substring(0, 7))) {
+                int[] ym = CalendarMath.currentYearMonth();
+                if (ym[0] != year || ym[1] != month) {
+                    year = ym[0];
+                    month = ym[1];
+                    selectedKey = null;
+                    dayRequestSeq++;
+                    selectedDayText.setText(R.string.calendar_day_prompt);
+                }
+            }
+            showMonth();
+            loadWeek();
+            if (selectedKey != null) showDayDetail(selectedKey);
+            scheduleMidnightRefresh();
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -58,6 +101,16 @@ public class CalendarActivity extends AppCompatActivity {
         monthlyTotalText = findViewById(R.id.monthlyTotalTime);
         monthlySubtitle = findViewById(R.id.monthlySubtitle);
         selectedDayText = findViewById(R.id.selectedDayText);
+        calendarScroll = findViewById(R.id.calendarScroll);
+        weekBars = findViewById(R.id.weekBars);
+        weekMetrics = findViewById(R.id.weekMetrics);
+        weekEmptyText = findViewById(R.id.weekEmptyText);
+        weekTotalText = findViewById(R.id.weekTotalText);
+        weekAvgText = findViewById(R.id.weekAvgText);
+        weekReachedText = findViewById(R.id.weekReachedText);
+        weekChangeText = findViewById(R.id.weekChangeText);
+        preferenceHelper = new PreferenceHelper(this);
+        weekBars.setOnDayClickListener(this::onWeekDayClicked);
 
         if (savedInstanceState != null && savedInstanceState.containsKey(STATE_YEAR)) {
             year = savedInstanceState.getInt(STATE_YEAR);
@@ -87,7 +140,27 @@ public class CalendarActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         showMonth();
+        loadWeek();
         if (selectedKey != null) showDayDetail(selectedKey);
+        scheduleMidnightRefresh();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        midnightHandler.removeCallbacks(midnightRunnable);
+    }
+
+    private void scheduleMidnightRefresh() {
+        midnightHandler.removeCallbacks(midnightRunnable);
+        Calendar next = Calendar.getInstance();
+        next.add(Calendar.DAY_OF_MONTH, 1);
+        next.set(Calendar.HOUR_OF_DAY, 0);
+        next.set(Calendar.MINUTE, 0);
+        next.set(Calendar.SECOND, 1);
+        next.set(Calendar.MILLISECOND, 0);
+        long delay = Math.max(1000L, next.getTimeInMillis() - System.currentTimeMillis());
+        midnightHandler.postDelayed(midnightRunnable, delay);
     }
 
     @Override
@@ -133,7 +206,8 @@ public class CalendarActivity extends AppCompatActivity {
         calendarHeaderTitle.setText(getString(R.string.calendar_header, monthName, year));
         monthlySubtitle.setText(getString(R.string.calendar_month_subtitle, monthName));
 
-        gridAdapter.setMonth(CalendarMath.monthCells(year, month), DateKeys.today());
+        shownTodayKey = DateKeys.today();
+        gridAdapter.setMonth(CalendarMath.monthCells(year, month), shownTodayKey);
         gridAdapter.setSelected(selectedKey);
 
         final Context appContext = getApplicationContext();
@@ -155,6 +229,75 @@ public class CalendarActivity extends AppCompatActivity {
                         TimeFormatter.formatGoal(monthlyTotalMillis)));
                 gridAdapter.setGoalStatus(goalByDate);
             });
+        });
+    }
+
+    // ===== Haftalık özet (C1) =====
+
+    private void loadWeek() {
+        final int seq = ++weekRequestSeq;
+        final Context appContext = getApplicationContext();
+        final PreferenceHelper prefs = preferenceHelper;
+        AppExecutors.diskIO().execute(() -> {
+            final StatsHelper.WeekSummary summary = StatsHelper.loadWeekSummary(appContext);
+            final long[] goals = new long[summary.dayKeys.length];
+            for (int i = 0; i < goals.length; i++) {
+                goals[i] = prefs.getGoalFor(summary.dayKeys[i]);
+            }
+            runOnUiThread(() -> {
+                if (isFinishing() || seq != weekRequestSeq) return;
+                showWeek(summary, goals);
+            });
+        });
+    }
+
+    private void showWeek(@NonNull StatsHelper.WeekSummary summary, @NonNull long[] goals) {
+        if (summary.isEmpty()) {
+            weekBars.setVisibility(View.GONE);
+            weekMetrics.setVisibility(View.GONE);
+            weekEmptyText.setVisibility(View.VISIBLE);
+            return;
+        }
+        weekEmptyText.setVisibility(View.GONE);
+        weekBars.setVisibility(View.VISIBLE);
+        weekMetrics.setVisibility(View.VISIBLE);
+
+        String todayKey = summary.dayKeys[summary.dayKeys.length - 1];
+        weekBars.setData(summary.dayKeys, summary.dayMillis, summary.dayReached, goals, todayKey);
+        weekBars.setContentDescription(getString(R.string.week_cd_summary,
+                TimeFormatter.formatGoal(summary.total), summary.reachedCount));
+
+        weekTotalText.setText(getString(R.string.week_total, TimeFormatter.formatGoal(summary.total)));
+        weekAvgText.setText(getString(R.string.week_avg, TimeFormatter.formatGoal(summary.avgPerDay)));
+        weekReachedText.setText(getString(R.string.week_reached, summary.reachedCount));
+        if (summary.changePct == null) {
+            weekChangeText.setText(R.string.week_change_new);
+        } else {
+            int pct = summary.changePct;
+            // "%+18" / "%−12" (U+2212 eksi) / "%0"
+            String sign = pct > 0 ? "+" : (pct < 0 ? "−" : "");
+            // U9: |%| > 999 ⇒ "%999+"
+            String value = Math.abs(pct) > 999
+                    ? getString(R.string.week_change_pct_max, 999)
+                    : getString(R.string.week_change_pct, sign, Math.abs(pct));
+            weekChangeText.setText(getString(R.string.week_change, value));
+        }
+    }
+
+    /** Haftalık sütuna dokunma: gün başka aydaysa o aya geçilir, ardından gün detayı gösterilir. */
+    private void onWeekDayClicked(@NonNull String dateKey) {
+        int[] ymd = DateKeys.parse(dateKey);
+        if (ymd[0] != year || ymd[1] != month) {
+            year = ymd[0];
+            month = ymd[1];
+            selectedKey = dateKey;
+            showMonth();
+        }
+        onDayClicked(dateKey);
+        // U3: detay metni görünür olacak şekilde kaydır (ızgara yeniden yerleşince).
+        calendarScroll.post(() -> {
+            Rect r = new Rect(0, 0, selectedDayText.getWidth(), selectedDayText.getHeight());
+            selectedDayText.requestRectangleOnScreen(r, false);
         });
     }
 

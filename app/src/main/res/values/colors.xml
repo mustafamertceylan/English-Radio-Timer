@@ -28,4 +28,8 @@
     <!-- Uyarı satırı (T1) -->
     <color name="warning_bg">#FFF3CD</color>
     <color name="warning_text">#7A5A00</color>
+    <!-- Haftalık çubuklar (C1): tuttu = goal_reached; tutmadı = soluk accent; bugün = nötr -->
+    <color name="week_bar_missed">#8000B894</color>
+    <color name="week_bar_today">#95A5A6</color>
+    <color name="week_goal_notch">#636E72</color>
 </resources>

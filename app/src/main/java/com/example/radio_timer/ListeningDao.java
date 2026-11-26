@@ -29,4 +29,8 @@ public interface ListeningDao {
     /** Hedefe ulaşılan günler, yeniden eskiye. */
     @Query("SELECT date FROM listening_logs WHERE isGoalReached = 1 ORDER BY date DESC")
     List<String> getReachedDates();
+
+    /** [startKey, endKey] aralığındaki kayıtlar (iki uç dahil), tarihe göre artan. */
+    @Query("SELECT * FROM listening_logs WHERE date BETWEEN :startKey AND :endKey ORDER BY date ASC")
+    List<ListeningLog> getLogsBetween(String startKey, String endKey);
 }

@@ -1,7 +1,6 @@
 package com.example.radio_timer;
 
 import android.app.Notification;
-import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
@@ -32,10 +31,14 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Radyo oynatma servisi: ExoPlayer, saniyelik sayaç, Room kaydı, bildirimler, uyku zamanlayıcı.
- * Sözleşme: docs/tur1-kararlar.md §2, §8.2 ve docs/tur2-kararlar.md §3.
+ * Sözleşme: docs/tur1-kararlar.md §2, §8.2, docs/tur2-kararlar.md §3 ve docs/tur3-kararlar.md §3.
  */
 public class RadioService extends Service {
 
@@ -80,8 +83,6 @@ public class RadioService extends Service {
     public static final String EXTRA_SLEEP_MINUTES = "sleep_minutes";
 
     // ---- Bildirim ----
-    private static final String CHANNEL_PLAYBACK = "radio_playback";
-    private static final String CHANNEL_GOAL = "goal_events";
     private static final int NOTIFICATION_ID_PLAYBACK = 1;
     private static final int NOTIFICATION_ID_GOAL = 2;
     private static final int REQUEST_CODE_TOGGLE = 1;
@@ -92,6 +93,8 @@ public class RadioService extends Service {
     private static final long SAVE_INTERVAL_MS = 15_000L;
     /** Tek hesaplamada eklenebilecek en büyük süre (güvenlik sınırı). */
     private static final long MAX_ACCOUNT_DELTA_MS = 60_000L;
+    /** D4: onTaskRemoved/onDestroy'da kayıt görevinin en fazla beklenme süresi. */
+    private static final long SAVE_AWAIT_MS = 300L;
 
     private static final int SLEEP_MIN_MINUTES = 1;
     private static final int SLEEP_MAX_MINUTES = 180;
@@ -100,6 +103,12 @@ public class RadioService extends Service {
 
     private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
             + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36";
+
+    /**
+     * Çalma oturumu var mı (playWhenReady açık ve idle/error değil). ReminderReceiver okur;
+     * process yoksa varsayılan false.
+     */
+    public static volatile boolean sessionActive = false;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable tickRunnable = new Runnable() {
@@ -169,6 +178,12 @@ public class RadioService extends Service {
     private long pendingMillisBeforeLoad = 0L;
     /** T7: hedef değişikliğini algılamak için son bilinen hedef. */
     private long lastKnownGoal;
+    /** D1: bugünün DB'deki isGoalReached bayrağı (yalnız yükselir; gün değişiminde false). */
+    private boolean todayFlagReached = false;
+    /** D8: onDestroy sonrası gecikmeli callback'lerin yayın/kayıt yapmasını engeller. */
+    private boolean destroyed = false;
+    /** V6: son kayıt görevi; onDestroy en fazla SAVE_AWAIT_MS bekler (tek thread'li executor, sıra korunur). */
+    @Nullable private Future<?> lastSaveFuture;
     private final List<Integer> pendingStateRequests = new ArrayList<>();
 
     // ------------------------------------------------------------------ yaşam döngüsü
@@ -177,11 +192,11 @@ public class RadioService extends Service {
     public void onCreate() {
         super.onCreate();
         prefs = new PreferenceHelper(this);
-        lastKnownGoal = prefs.getDailyGoal();
         notificationManager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        createNotificationChannels();
+        NotificationChannels.ensure(this);
         restoreLastStation();
         currentDayKey = DateKeys.today();
+        lastKnownGoal = prefs.getGoalFor(currentDayKey);
         loadInitialProgress(currentDayKey);
     }
 
@@ -192,6 +207,19 @@ public class RadioService extends Service {
             return START_NOT_STICKY;
         }
         String action = intent.getAction();
+        if (isSleepTimerExpired()) {
+            if (ACTION_PLAY_STATION.equals(action) || ACTION_TOGGLE.equals(action)
+                    || ACTION_SLEEP_TIMER.equals(action)) {
+                // V1: kullanıcı yeni bir şey istedi; gecikmiş zamanlayıcıyı iptal et, komutu uygula.
+                Log.d(TAG, "Uyku zamanlayıcı süresi geçmiş, iptal edildi; komut uygulanıyor");
+                cancelSleepTimer();
+            } else {
+                // D2: derin uykuda gecikmiş uyku zamanlayıcı (REQUEST_STATE/STOP vb.): oturumu kapat.
+                Log.d(TAG, "Uyku zamanlayıcı süresi geçmiş, durduruluyor");
+                handleStop();
+                return START_NOT_STICKY;
+            }
+        }
         if (ACTION_PLAY_STATION.equals(action)) {
             if (!startForegroundCompat()) return START_NOT_STICKY;
             handlePlayStation(intent.getStringExtra(EXTRA_STATION_URL),
@@ -218,7 +246,7 @@ public class RadioService extends Service {
         // T2: uygulama son kullanılanlardan kaldırıldığında kaydedilmemiş süreyi hemen yaz.
         // Servis çalışmaya devam edebileceği için yükleme bitmediyse yazılmaz (yükleme sonrası kaydedilir).
         accountPlayTime();
-        saveIfDirty();
+        awaitQuietly(saveIfDirty()); // D4
         super.onTaskRemoved(rootIntent);
     }
 
@@ -226,12 +254,16 @@ public class RadioService extends Service {
     public void onDestroy() {
         stopTick();
         sleepHandler.removeCallbacksAndMessages(null);
-        saveUnsaved();
+        saveUnsaved(); // yazma varsa lastSaveFuture güncellenir
+        Future<?> pendingSave = lastSaveFuture; // V6: handleStop'taki kayıt dahil son kayıt
+        destroyed = true;
+        sessionActive = false;
         handler.removeCallbacksAndMessages(null);
         if (exoPlayer != null) {
             exoPlayer.release();
             exoPlayer = null;
         }
+        awaitQuietly(pendingSave); // D4
         super.onDestroy();
     }
 
@@ -463,6 +495,11 @@ public class RadioService extends Service {
         if (exoPlayer != null) exoPlayer.setVolume(1f);
     }
 
+    /** D2: zamanlayıcı kurulu ve bitiş anı geçmiş (Handler derin uykuda gecikmiş olabilir). */
+    private boolean isSleepTimerExpired() {
+        return sleepEndElapsed > 0 && SystemClock.elapsedRealtime() >= sleepEndElapsed;
+    }
+
     private long sleepRemainingMs() {
         if (sleepEndElapsed <= 0) return 0L;
         return Math.max(1L, sleepEndElapsed - SystemClock.elapsedRealtime());
@@ -489,10 +526,18 @@ public class RadioService extends Service {
     }
 
     private void setState(String next) {
+        if (isSleepTimerExpired() && !destroyed) {
+            // D2: listener içinden player'ı serbest bırakmamak için bir sonraki döngüde durdur.
+            handler.post(() -> {
+                if (!destroyed && isSleepTimerExpired()) handleStop();
+            });
+        }
         if (next.equals(playerState)) return;
         String prev = playerState;
         accountPlayTime(); // önceki durum PLAYING ise süreyi kapat
         playerState = next;
+        sessionActive = isPlayingIntent();
+        if (STATE_PLAYING.equals(next)) cancelReminderNotification(); // V2b
         if (PlaybackDecisions.counterShouldRun(next)) {
             lastAccountedElapsed = SystemClock.elapsedRealtime();
         } else if (PlaybackDecisions.counterShouldRun(prev)) {
@@ -569,6 +614,10 @@ public class RadioService extends Service {
     }
 
     private void onTick() {
+        if (isSleepTimerExpired()) {
+            handleStop(); // D2
+            return;
+        }
         checkDayChange();
         accountPlayTime();
         maybeCelebrate();
@@ -598,8 +647,11 @@ public class RadioService extends Service {
     private void checkDayChange() {
         String today = DateKeys.today();
         if (today.equals(currentDayKey)) return;
-        saveUnsaved(); // kalan süre eski güne yazılır
+        saveUnsaved(); // kalan süre eski güne, ESKİ günün hedefiyle yazılır (currentDayKey henüz eski)
         currentDayKey = today;
+        // Yeni günün hedefi: gün geçişi "hedef değişti" sayılıp kutlama tetiklenmesin.
+        lastKnownGoal = prefs.getGoalFor(today);
+        todayFlagReached = false;
         timePlayedToday = 0L;
         pendingMillisBeforeLoad = 0L;
         unsavedMillis = 0L;
@@ -618,12 +670,15 @@ public class RadioService extends Service {
         AppExecutors.diskIO().execute(() -> {
             ListeningLog log = AppDatabase.getInstance(appContext).listeningDao().getLogByDate(dayKey);
             final long dbValue = log != null ? log.durationMillis : 0L;
-            handler.post(() -> onInitialProgressLoaded(dayKey, dbValue));
+            final boolean dbReached = log != null && log.isGoalReached;
+            handler.post(() -> onInitialProgressLoaded(dayKey, dbValue, dbReached));
         });
     }
 
-    private void onInitialProgressLoaded(String dayKey, long dbValue) {
+    private void onInitialProgressLoaded(String dayKey, long dbValue, boolean dbReached) {
+        if (destroyed) return; // D8: servis bu arada kapandı
         if (!dayKey.equals(currentDayKey)) return; // gün bu arada değişti; yeni yükleme beklenir
+        if (dbReached) todayFlagReached = true;
         accountPlayTime();
         timePlayedToday = dbValue + pendingMillisBeforeLoad;
         pendingMillisBeforeLoad = 0L;
@@ -640,29 +695,53 @@ public class RadioService extends Service {
         }
     }
 
-    /** Süreyi kapatıp kaydedilmemiş kısmı yazar (yüklenmediyse mevcut kayda ekleyerek). */
-    private void saveUnsaved() {
+    /**
+     * Süreyi kapatıp kaydedilmemiş kısmı yazar (yüklenmediyse mevcut kayda ekleyerek).
+     * Hedef her zaman kaydın kendi gününün hedefidir. Yazma yoksa null döner.
+     */
+    @Nullable
+    private Future<?> saveUnsaved() {
         accountPlayTime();
-        if (!dirty) return;
-        long goal = prefs.getDailyGoal();
+        if (!dirty) return null;
+        long goal = prefs.getGoalFor(currentDayKey);
         if (isLoaded) {
-            saveProgress(currentDayKey, timePlayedToday, goal);
+            return saveProgress(currentDayKey, timePlayedToday, goal);
         } else {
-            saveMerged(currentDayKey, pendingMillisBeforeLoad, goal);
+            return saveMerged(currentDayKey, pendingMillisBeforeLoad, goal);
         }
     }
 
-    private void saveIfDirty() {
-        if (!isLoaded || !dirty) return;
-        saveProgress(currentDayKey, timePlayedToday, prefs.getDailyGoal());
+    @Nullable
+    private Future<?> saveIfDirty() {
+        if (!isLoaded || !dirty) return null;
+        return saveProgress(currentDayKey, timePlayedToday, prefs.getGoalFor(currentDayKey));
+    }
+
+    /** V2b: çalma başladıysa bekleyen günlük hatırlatma bildirimi anlamsızdır. */
+    private void cancelReminderNotification() {
+        if (notificationManager != null) {
+            notificationManager.cancel(ReminderReceiver.NOTIFICATION_ID);
+        }
+    }
+
+    /** D4: kayıt görevini en fazla SAVE_AWAIT_MS bekler; hata/zaman aşımı yutulur. */
+    private static void awaitQuietly(@Nullable Future<?> future) {
+        if (future == null) return;
+        try {
+            future.get(SAVE_AWAIT_MS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException e) {
+            Log.w(TAG, "Kayıt beklenirken: " + e);
+        }
     }
 
     /** Değerleri parametre olarak alır, yalnız diskIO üzerinde yazar. */
-    private void saveProgress(final String dateKey, final long millis, final long goal) {
+    private Future<?> saveProgress(final String dateKey, final long millis, final long goal) {
         dirty = false;
         unsavedMillis = 0L;
         final Context appContext = getApplicationContext();
-        AppExecutors.diskIO().execute(() -> {
+        return lastSaveFuture = AppExecutors.diskIO().submit(() -> {
             ListeningDao dao = AppDatabase.getInstance(appContext).listeningDao();
             ListeningLog existing = dao.getLogByDate(dateKey);
             // Bayrak bir kez true olunca geri false olmaz (old || new).
@@ -672,12 +751,12 @@ public class RadioService extends Service {
     }
 
     /** DB yüklemesi bitmeden kaydedilirken: yüklenmemiş süreyi mevcut kayda ekleyerek yaz. */
-    private void saveMerged(final String dateKey, final long pendingMillis, final long goal) {
+    private Future<?> saveMerged(final String dateKey, final long pendingMillis, final long goal) {
         dirty = false;
         unsavedMillis = 0L;
         pendingMillisBeforeLoad = 0L;
         final Context appContext = getApplicationContext();
-        AppExecutors.diskIO().execute(() -> {
+        return lastSaveFuture = AppExecutors.diskIO().submit(() -> {
             ListeningDao dao = AppDatabase.getInstance(appContext).listeningDao();
             ListeningLog existing = dao.getLogByDate(dateKey);
             long value = (existing != null ? existing.durationMillis : 0L) + pendingMillis;
@@ -689,7 +768,8 @@ public class RadioService extends Service {
     // ------------------------------------------------------------------ broadcast
 
     private void broadcastState() {
-        long goal = prefs.getDailyGoal();
+        if (destroyed) return; // D8
+        long goal = prefs.getGoalFor(currentDayKey);
         if (goal != lastKnownGoal) {
             // T7: hedef değişti (ör. düşürüldü); koşul sağlanıyorsa kutla.
             lastKnownGoal = goal;
@@ -700,7 +780,8 @@ public class RadioService extends Service {
         i.setPackage(getPackageName());
         i.putExtra(EXTRA_MILLIS_PLAYED, timePlayedToday);
         i.putExtra(EXTRA_DAILY_GOAL, goal);
-        i.putExtra(EXTRA_GOAL_REACHED, timePlayedToday >= goal);
+        // D1: bugünün DB bayrağı (hedef sonradan yükseltilmiş olabilir) veya eşik.
+        i.putExtra(EXTRA_GOAL_REACHED, todayFlagReached || timePlayedToday >= goal);
         i.putExtra(EXTRA_DATE_KEY, currentDayKey);
         i.putExtra(EXTRA_IS_PLAYING, isPlayingIntent());
         i.putExtra(EXTRA_PLAYER_STATE, playerState);
@@ -713,17 +794,6 @@ public class RadioService extends Service {
     }
 
     // ------------------------------------------------------------------ bildirimler
-
-    private void createNotificationChannels() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || notificationManager == null) return;
-        NotificationChannel playback = new NotificationChannel(CHANNEL_PLAYBACK,
-                getString(R.string.notif_channel_playback), NotificationManager.IMPORTANCE_LOW);
-        playback.setShowBadge(false);
-        NotificationChannel goal = new NotificationChannel(CHANNEL_GOAL,
-                getString(R.string.notif_channel_goal), NotificationManager.IMPORTANCE_DEFAULT);
-        notificationManager.createNotificationChannel(playback);
-        notificationManager.createNotificationChannel(goal);
-    }
 
     /** Başarısızsa log + stopSelf, false döner (çalma başlatılmaz). */
     private boolean startForegroundCompat() {
@@ -765,7 +835,7 @@ public class RadioService extends Service {
             case STATE_INTERRUPTED:
                 return getString(R.string.notif_interrupted);
             default: {
-                long goal = prefs.getDailyGoal();
+                long goal = prefs.getGoalFor(currentDayKey);
                 if (timePlayedToday >= goal) {
                     return getString(R.string.notif_goal_done_ongoing,
                             TimeFormatter.formatGoal(timePlayedToday));
@@ -791,7 +861,7 @@ public class RadioService extends Service {
                     .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             PendingIntent contentIntent = PendingIntent.getActivity(this, 0, openApp,
                     PendingIntent.FLAG_IMMUTABLE);
-            playbackBuilder = new NotificationCompat.Builder(this, CHANNEL_PLAYBACK)
+            playbackBuilder = new NotificationCompat.Builder(this, NotificationChannels.PLAYBACK)
                     // Küçük ikon duruma göre değişmez; durum metin ve aksiyonla anlatılır.
                     .setSmallIcon(android.R.drawable.ic_media_play)
                     .setContentIntent(contentIntent)
@@ -828,7 +898,7 @@ public class RadioService extends Service {
 
     /** Yalnız metin veya durum değiştiğinde notify eder (force ile koşulsuz). */
     private void updateNotification(boolean force) {
-        if (!isForeground || notificationManager == null) return;
+        if (destroyed || !isForeground || notificationManager == null) return;
         String key = playerState + '|' + currentStationName + '|' + currentNotificationText()
                 + '|' + currentNotificationSubText();
         if (!force && key.equals(lastNotificationKey)) return;
@@ -841,12 +911,14 @@ public class RadioService extends Service {
      * Hedef düşürüldüğünde de çalışır (eşik geçişi aranmaz).
      */
     private void maybeCelebrate() {
-        final long goal = prefs.getDailyGoal();
         final String today = currentDayKey;
-        if (timePlayedToday < goal || today == null || today.equals(prefs.getLastCelebratedDate())) {
+        if (today == null) return;
+        final long goal = prefs.getGoalFor(today);
+        if (timePlayedToday < goal || today.equals(prefs.getLastCelebratedDate())) {
             return;
         }
         prefs.setLastCelebratedDate(today);
+        todayFlagReached = true; // D1: aşağıda DB'ye de yazılıyor
         postGoalNotification(goal);
         saveIfDirty(); // isGoalReached=true anında kaydedilsin
         final Context appContext = getApplicationContext();
@@ -864,7 +936,7 @@ public class RadioService extends Service {
                 .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent contentIntent = PendingIntent.getActivity(this, 0, openApp,
                 PendingIntent.FLAG_IMMUTABLE);
-        Notification n = new NotificationCompat.Builder(this, CHANNEL_GOAL)
+        Notification n = new NotificationCompat.Builder(this, NotificationChannels.GOAL)
                 .setSmallIcon(android.R.drawable.star_on)
                 .setContentTitle(getString(R.string.notif_goal_reached_title))
                 .setContentText(getString(R.string.notif_goal_reached_text, TimeFormatter.formatGoal(goal)))

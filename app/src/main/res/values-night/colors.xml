@@ -22,4 +22,8 @@
 
     <color name="warning_bg">#3D3200</color>
     <color name="warning_text">#FFE08A</color>
+    <!-- Haftalık çubuklar (C1): tuttu = goal_reached; tutmadı = soluk accent; bugün = nötr -->
+    <color name="week_bar_missed">#9900B894</color>
+    <color name="week_bar_today">#5F6B6E</color>
+    <color name="week_goal_notch">#D0D7DA</color>
 </resources>

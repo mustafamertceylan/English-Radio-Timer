@@ -100,10 +100,11 @@
                     android:layout_height="wrap_content"
                     android:layout_centerVertical="true"
                     android:layout_toStartOf="@id/sleepIcon"
+                    android:maxLines="1"
                     android:textColor="@color/on_accent_secondary"
                     android:textSize="12sp"
                     android:visibility="gone"
-                    tools:text="Uyku: 14 dk"
+                    tools:text="14 dk"
                     tools:visibility="visible" />
 
                 <ImageView
@@ -171,6 +172,17 @@
                 android:textSize="14sp"
                 android:textStyle="bold"
                 tools:text="%0 tamamlandı" />
+
+            <!-- C4: kalan süre; hedef tutulunca gizlenir (yüzde satırı "Hedefe ulaşıldı!" der) -->
+            <TextView
+                android:id="@+id/goalRemainingText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:gravity="center"
+                android:textColor="@color/on_accent_secondary"
+                android:textSize="13sp"
+                tools:text="Hedefe 3 sa 40 dk kaldı" />
 
             <TextView
                 android:id="@+id/goalLabelText"

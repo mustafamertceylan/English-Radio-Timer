@@ -7,7 +7,14 @@ import androidx.annotation.Nullable;
 
 public class PreferenceHelper {
     private static final String PREF_NAME = "radio_prefs";
+    /** Hafta içi hedefi (geriye uyumluluk için anahtar adı değişmedi). */
     private static final String KEY_DAILY_GOAL = "daily_goal";
+    private static final String KEY_WEEKEND_GOAL = "weekend_goal";
+    private static final String KEY_WEEKEND_GOAL_ENABLED = "weekend_goal_enabled";
+    private static final String KEY_REMINDER_ENABLED = "reminder_enabled";
+    private static final String KEY_REMINDER_MINUTE = "reminder_minute_of_day";
+    private static final String KEY_LAST_REMINDER_DATE = "last_reminder_date";
+    private static final int DEFAULT_REMINDER_MINUTE = 19 * 60;
     private static final String KEY_LAST_STATION_URL = "last_station_url";
     private static final String KEY_LAST_STATION_NAME = "last_station_name";
     private static final String KEY_LAST_CELEBRATED_DATE = "last_celebrated_date";
@@ -27,24 +34,73 @@ public class PreferenceHelper {
         return Math.max(MIN_GOAL_MILLIS, Math.min(MAX_GOAL_MILLIS, millis));
     }
 
-    /** Hedefi MIN..MAX aralığına sıkıştırarak kaydeder (ms). */
-    public void setDailyGoal(long millis) {
-        prefs.edit().putLong(KEY_DAILY_GOAL, clampGoal(millis)).apply();
+    /** O tarihin hedefi (ms): hafta sonu hedefi açıksa Cmt/Paz için hafta sonu hedefi. */
+    public long getGoalFor(String dateKey) {
+        return GoalRules.goalFor(dateKey, getWeekdayGoal(), getWeekendGoal(), isWeekendGoalEnabled());
     }
 
-    /** Hedef (ms); her zaman MIN..MAX aralığında. */
-    public long getDailyGoal() {
+    /** Hafta içi hedefi (ms); her zaman MIN..MAX aralığında. Anahtar eski "daily_goal". */
+    public long getWeekdayGoal() {
         return clampGoal(prefs.getLong(KEY_DAILY_GOAL, DEFAULT_GOAL));
     }
 
-    public float getDailyGoalInHours() {
-        return getDailyGoal() / (1000f * 60 * 60);
+    public void setWeekdayGoal(long millis) {
+        prefs.edit().putLong(KEY_DAILY_GOAL, clampGoal(millis)).apply();
     }
 
-    /** setDailyGoal üzerinden clamp edilir. */
-    public void setDailyGoalInHours(float hours) {
-        if (Float.isNaN(hours)) return;
-        setDailyGoal(Math.round((double) hours * 60 * 60 * 1000));
+    /** Hafta sonu hedefi (ms); hiç kaydedilmediyse hafta içi hedefinin kopyası. */
+    public long getWeekendGoal() {
+        if (!prefs.contains(KEY_WEEKEND_GOAL)) return getWeekdayGoal();
+        return clampGoal(prefs.getLong(KEY_WEEKEND_GOAL, DEFAULT_GOAL));
+    }
+
+    public void setWeekendGoal(long millis) {
+        prefs.edit().putLong(KEY_WEEKEND_GOAL, clampGoal(millis)).apply();
+    }
+
+    public boolean isWeekendGoalEnabled() {
+        return prefs.getBoolean(KEY_WEEKEND_GOAL_ENABLED, false);
+    }
+
+    /** V3: ilk açılışta hafta sonu hedefi o anki hafta içi hedefiyle sabitlenir (aynı edit içinde). */
+    public void setWeekendGoalEnabled(boolean enabled) {
+        SharedPreferences.Editor editor = prefs.edit().putBoolean(KEY_WEEKEND_GOAL_ENABLED, enabled);
+        if (enabled && !prefs.contains(KEY_WEEKEND_GOAL)) {
+            editor.putLong(KEY_WEEKEND_GOAL, getWeekdayGoal());
+        }
+        editor.apply();
+    }
+
+    /** Günlük hatırlatma; varsayılan kapalı. */
+    public boolean isReminderEnabled() {
+        return prefs.getBoolean(KEY_REMINDER_ENABLED, false);
+    }
+
+    public void setReminderEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_REMINDER_ENABLED, enabled).apply();
+    }
+
+    /** Hatırlatma saati, gece yarısından itibaren dakika (0..1439); varsayılan 1140 (19:00). */
+    public int getReminderMinuteOfDay() {
+        return clampMinute(prefs.getInt(KEY_REMINDER_MINUTE, DEFAULT_REMINDER_MINUTE));
+    }
+
+    public void setReminderMinuteOfDay(int minute) {
+        prefs.edit().putInt(KEY_REMINDER_MINUTE, clampMinute(minute)).apply();
+    }
+
+    private static int clampMinute(int minute) {
+        return Math.max(0, Math.min(1439, minute));
+    }
+
+    /** Aynı gün ikinci hatırlatmayı engellemek için. */
+    @Nullable
+    public String getLastReminderDate() {
+        return prefs.getString(KEY_LAST_REMINDER_DATE, null);
+    }
+
+    public void setLastReminderDate(String dateKey) {
+        prefs.edit().putString(KEY_LAST_REMINDER_DATE, dateKey).apply();
     }
 
     @Nullable

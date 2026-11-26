@@ -50,6 +50,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView percentageText;
     private TextView totalDailyTime;
     private TextView goalLabelText;
+    private TextView goalRemainingText;
     private TextView currentDateText;
     private TextView streakText;
     private ImageView playIcon;
@@ -71,6 +72,8 @@ public class MainActivity extends AppCompatActivity {
     private String currentPlayerState = RadioService.STATE_IDLE;
     /** Son bilinen uyku zamanlayıcı kalanı (ms); 0 = yok. */
     private long sleepRemainingMs = 0L;
+    /** V2c: son broadcast'teki istasyon (auto-play'de çift başlatmayı önler). */
+    @Nullable private String lastBroadcastStationUrl;
 
     /** Y8: Activity açıkken gece yarısında tarih kartını, ilerlemeyi ve seriyi yeniler. */
     private final Handler midnightHandler = new Handler(Looper.getMainLooper());
@@ -80,10 +83,29 @@ public class MainActivity extends AppCompatActivity {
             hasServiceState = false;
             lastGoalReached = null;
             todayReached = false;
-            showDate(DateKeys.today());
-            loadTodayFromDb(preferenceHelper.getDailyGoal());
+            String today = DateKeys.today();
+            showDate(today);
+            loadTodayFromDb(preferenceHelper.getGoalFor(today));
             loadStreak();
             scheduleMidnightRefresh();
+        }
+    };
+
+    /**
+     * D5: saat / saat dilimi değişince gösterilen gün sıfırlanır; aksi halde geri alınan saatte
+     * servisin (daha eski) date_key'li yayınları T5 filtresine takılıp ekranı dondurur.
+     */
+    private final BroadcastReceiver timeChangeReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            String action = intent.getAction();
+            if (!Intent.ACTION_TIME_CHANGED.equals(action)
+                    && !Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
+                return;
+            }
+            shownDateKey = null;
+            midnightRunnable.run();
+            requestServiceState();
         }
     };
 
@@ -97,8 +119,9 @@ public class MainActivity extends AppCompatActivity {
             hasServiceState = true;
 
             long millisPlayed = intent.getLongExtra(RadioService.EXTRA_MILLIS_PLAYED, 0L);
+            final String dayKey = dateKey != null ? dateKey : DateKeys.today();
             long dailyGoal = intent.getLongExtra(RadioService.EXTRA_DAILY_GOAL, 0L);
-            if (dailyGoal <= 0) dailyGoal = preferenceHelper.getDailyGoal();
+            if (dailyGoal <= 0) dailyGoal = preferenceHelper.getGoalFor(dayKey);
             boolean goalReached = intent.getBooleanExtra(RadioService.EXTRA_GOAL_REACHED, false);
             boolean isPlaying = intent.getBooleanExtra(RadioService.EXTRA_IS_PLAYING, false);
             String playerState = intent.getStringExtra(RadioService.EXTRA_PLAYER_STATE);
@@ -108,10 +131,11 @@ public class MainActivity extends AppCompatActivity {
             long sleepRemaining = intent.getLongExtra(RadioService.EXTRA_SLEEP_REMAINING_MS, 0L);
 
             if (stationName != null) stationNameTop.setText(stationName);
-            showProgress(millisPlayed, dailyGoal, goalReached);
+            showProgress(millisPlayed, dailyGoal, goalReached, dayKey);
             showPlayerState(playerState, errorCode, isPlaying);
             stationAdapter.setPlaybackState(stationUrl, isPlaying, playerState);
             showSleepTimer(sleepRemaining);
+            lastBroadcastStationUrl = stationUrl;
 
             boolean refreshStreak = false;
             if (dateKey != null && !dateKey.equals(shownDateKey)) {
@@ -139,6 +163,7 @@ public class MainActivity extends AppCompatActivity {
         percentageText = findViewById(R.id.percentageText);
         totalDailyTime = findViewById(R.id.totalDailyTime);
         goalLabelText = findViewById(R.id.goalLabelText);
+        goalRemainingText = findViewById(R.id.goalRemainingText);
         currentDateText = findViewById(R.id.currentDateText);
         streakText = findViewById(R.id.streakText);
         playIcon = findViewById(R.id.playIcon);
@@ -153,13 +178,7 @@ public class MainActivity extends AppCompatActivity {
 
         // İstasyon listesi tek kaynaktan (H6)
         stationRecyclerView.setLayoutManager(new LinearLayoutManager(this));
-        stationAdapter = new StationAdapter(StationRepository.getStations(), station -> {
-            Intent serviceIntent = new Intent(MainActivity.this, RadioService.class);
-            serviceIntent.setAction(RadioService.ACTION_PLAY_STATION);
-            serviceIntent.putExtra(RadioService.EXTRA_STATION_URL, station.getUrl());
-            serviceIntent.putExtra(RadioService.EXTRA_STATION_NAME, station.getName());
-            startForegroundServiceCompat(serviceIntent);
-        });
+        stationAdapter = new StationAdapter(StationRepository.getStations(), this::playStation);
         stationRecyclerView.setAdapter(stationAdapter);
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), (v, insets) -> {
@@ -185,6 +204,62 @@ public class MainActivity extends AppCompatActivity {
         notifWarningText.setOnClickListener(v -> openNotificationSettings());
 
         maybeRequestNotificationPermission();
+
+        // §3.3: force-stop sonrası silinen hatırlatma alarmını yeniden kurar (kapalıysa iptal eder).
+        // V5: kanallar servis çalışmadan da oluşsun (ayarlar ekranı kanal önemini okuyabilsin).
+        NotificationChannels.ensure(this);
+        ReminderScheduler.sync(this);
+
+        // §1.2: hatırlatma bildiriminin "Dinlemeye başla" eylemi. Döndürme / süreç geri yüklemesinde tekrar çalmaz.
+        if (savedInstanceState == null) {
+            handleAutoPlay(getIntent());
+        } else {
+            consumeAutoPlay(getIntent());
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleAutoPlay(intent);
+    }
+
+    private void playStation(@NonNull Station station) {
+        Intent serviceIntent = new Intent(MainActivity.this, RadioService.class);
+        serviceIntent.setAction(RadioService.ACTION_PLAY_STATION);
+        serviceIntent.putExtra(RadioService.EXTRA_STATION_URL, station.getUrl());
+        serviceIntent.putExtra(RadioService.EXTRA_STATION_NAME, station.getName());
+        startForegroundServiceCompat(serviceIntent);
+    }
+
+    /** EXTRA_AUTO_PLAY varsa intent'ten siler; oynatılmalıysa true döner. */
+    private static boolean consumeAutoPlay(@Nullable Intent intent) {
+        if (intent == null || !intent.getBooleanExtra(ReminderScheduler.EXTRA_AUTO_PLAY, false)) {
+            return false;
+        }
+        intent.removeExtra(ReminderScheduler.EXTRA_AUTO_PLAY);
+        // Son uygulamalardan yeniden açılış: eski bildirim eylemi tekrar oynatmamalı.
+        return (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0;
+    }
+
+    /** Son istasyonu (listede yoksa varsayılanı) ön planda ACTION_PLAY_STATION ile başlatır. */
+    private void handleAutoPlay(@Nullable Intent intent) {
+        if (!consumeAutoPlay(intent)) return;
+        // V2a: hatırlatma bildirimi işini yaptı.
+        NotificationManagerCompat.from(this).cancel(ReminderReceiver.NOTIFICATION_ID);
+        Station station = StationRepository.findByUrl(preferenceHelper.getLastStationUrl());
+        if (station == null) station = StationRepository.getDefault();
+        // V2c: aynı istasyon zaten çalıyorsa yeniden bağlanma; yalnız durumu iste.
+        // sessionActive canlı süreç durumudur (playWhenReady); Activity duraklatılmışken kaçan
+        // broadcast'ler yüzünden bayat kalabilecek son broadcast yalnız istasyon eşleşmesi için kullanılır.
+        boolean alreadyPlaying = RadioService.sessionActive
+                && (lastBroadcastStationUrl == null || station.getUrl().equals(lastBroadcastStationUrl));
+        if (alreadyPlaying) {
+            requestServiceState();
+        } else {
+            playStation(station);
+        }
     }
 
     @Override
@@ -193,7 +268,13 @@ public class MainActivity extends AppCompatActivity {
         ContextCompat.registerReceiver(this, stateReceiver,
                 new IntentFilter(RadioService.ACTION_STATE_UPDATE),
                 ContextCompat.RECEIVER_NOT_EXPORTED);
+        // D5: korumalı sistem yayınları (yalnız sistem gönderebilir).
+        IntentFilter timeFilter = new IntentFilter(Intent.ACTION_TIME_CHANGED);
+        timeFilter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        ContextCompat.registerReceiver(this, timeChangeReceiver, timeFilter,
+                ContextCompat.RECEIVER_EXPORTED);
 
+        shownDateKey = null;
         hasServiceState = false;
         lastGoalReached = null;
         showInitialState();
@@ -207,6 +288,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onPause() {
         super.onPause();
         unregisterReceiver(stateReceiver);
+        unregisterReceiver(timeChangeReceiver);
         midnightHandler.removeCallbacks(midnightRunnable);
     }
 
@@ -229,10 +311,11 @@ public class MainActivity extends AppCompatActivity {
         if (last == null) last = StationRepository.getDefault();
         stationNameTop.setText(last.getName());
 
-        showDate(DateKeys.today());
+        final String today = DateKeys.today();
+        showDate(today);
 
-        final long dailyGoal = preferenceHelper.getDailyGoal();
-        showProgress(0L, dailyGoal, false);
+        final long dailyGoal = preferenceHelper.getGoalFor(today);
+        showProgress(0L, dailyGoal, false, today);
         showPlayerState(RadioService.STATE_IDLE, null, false);
         stationAdapter.setPlaybackState(last.getUrl(), false, RadioService.STATE_IDLE);
         showSleepTimer(0L);
@@ -249,7 +332,7 @@ public class MainActivity extends AppCompatActivity {
             final boolean reached = log != null && (log.isGoalReached || played >= dailyGoal);
             runOnUiThread(() -> {
                 if (hasServiceState || isFinishing()) return;
-                showProgress(played, dailyGoal, played >= dailyGoal);
+                showProgress(played, dailyGoal, reached, today);
                 todayReached = reached;
                 renderStreak();
             });
@@ -274,7 +357,8 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void showProgress(long played, long goal, boolean goalReached) {
+    /** @param dayKey ilerlemenin ait olduğu gün (hafta sonu etiketi için). */
+    private void showProgress(long played, long goal, boolean goalReached, @NonNull String dayKey) {
         totalDailyTime.setText(getString(R.string.time_played_of_goal,
                 TimeFormatter.formatShort(played), TimeFormatter.formatGoal(goal)));
         int percent = StatsHelper.progressPercent(played, goal);
@@ -282,7 +366,19 @@ public class MainActivity extends AppCompatActivity {
         percentageText.setText(goalReached
                 ? getString(R.string.goal_reached_label)
                 : getString(R.string.percent_done, percent));
-        goalLabelText.setText(getString(R.string.goal_label, TimeFormatter.formatGoal(goal)));
+
+        // C4: hedefe kalan süre (dakikaya yukarı yuvarlanır; son saniyelerde "0 dk" demez).
+        if (goalReached || played >= goal) {
+            goalRemainingText.setVisibility(View.GONE);
+        } else {
+            goalRemainingText.setText(getString(R.string.goal_remaining,
+                    TimeFormatter.formatGoal(TimeFormatter.roundUpToMinute(goal - played))));
+            goalRemainingText.setVisibility(View.VISIBLE);
+        }
+
+        boolean weekend = preferenceHelper.isWeekendGoalEnabled() && DateKeys.isWeekend(dayKey);
+        goalLabelText.setText(getString(weekend ? R.string.goal_label_weekend : R.string.goal_label,
+                TimeFormatter.formatGoal(goal)));
     }
 
     private void showPlayerState(@Nullable String state, @Nullable String errorCode, boolean isPlaying) {
@@ -371,8 +467,10 @@ public class MainActivity extends AppCompatActivity {
     private void showSleepTimer(long remainingMs) {
         sleepRemainingMs = Math.max(0L, remainingMs);
         if (sleepRemainingMs > 0) {
-            sleepRemainingText.setText(getString(R.string.sleep_remaining,
-                    TimeFormatter.formatGoal(TimeFormatter.roundUpToMinute(sleepRemainingMs))));
+            // C5: yalnız süre ("14 dk"); ekran okuyucu için tam cümle.
+            String remaining = TimeFormatter.formatGoal(TimeFormatter.roundUpToMinute(sleepRemainingMs));
+            sleepRemainingText.setText(remaining);
+            sleepRemainingText.setContentDescription(getString(R.string.cd_sleep_remaining, remaining));
             sleepRemainingText.setVisibility(View.VISIBLE);
         } else {
             sleepRemainingText.setVisibility(View.GONE);

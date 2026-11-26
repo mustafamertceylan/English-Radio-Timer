@@ -19,12 +19,23 @@
     <!-- Tur 2 §3.4 — Backend zorunlu -->
     <string name="notif_interrupted">Başka bir uygulama sesi kullanıyor</string>
     <string name="notif_sleep_sub">Uyku: %1$s</string>
+    <!-- Tur 3 §3.4 — Backend zorunlu (anahtar ve metin birebir) -->
+    <string name="channel_reminder_name">Günlük hatırlatma</string>
+    <string name="channel_reminder_desc">Günlük hedefin tamamlanmadıysa akşam hatırlatır</string>
+    <string name="reminder_title_none">Bugün henüz dinlemedin</string>
+    <string name="reminder_text_none">Günlük hedefin %1$s. Birkaç dakikayla başla.</string>
+    <string name="reminder_title_partial">Hedefine %1$s kaldı</string>
+    <string name="reminder_text_partial">Bugün %1$s dinledin. Devam et!</string>
+    <string name="reminder_streak_risk">%1$d günlük serin risk altında</string>
+    <string name="reminder_action_listen">Dinlemeye başla</string>
 
     <!-- ===== Ana ekran ===== -->
     <string name="app_title">Radyo Zamanlayıcı</string>
     <string name="goal_label">Hedef: %1$s</string>
     <string name="percent_done">%%%1$d tamamlandı</string>
     <string name="goal_reached_label">Hedefe ulaşıldı!</string>
+    <string name="goal_remaining">Hedefe %1$s kaldı</string>
+    <string name="goal_label_weekend">Hedef: %1$s (hafta sonu)</string>
     <string name="time_played_of_goal">%1$s / %2$s</string>
     <string name="stations_header">Radyo İstasyonları</string>
     <string name="view_calendar">Takvimi Görüntüle →</string>
@@ -58,7 +69,6 @@
     <string name="sleep_dialog_title">Uyku zamanlayıcı</string>
     <string name="sleep_option_minutes">%1$d dakika</string>
     <string name="sleep_cancel">Zamanlayıcıyı kapat</string>
-    <string name="sleep_remaining">Uyku: %1$s</string>
     <string name="sleep_set_toast">Radyo %1$d dakika sonra kapanacak</string>
     <string name="sleep_cancelled_toast">Uyku zamanlayıcı kapatıldı</string>
 
@@ -79,6 +89,16 @@
     <string name="chip_1h">1 sa</string>
     <string name="chip_2h">2 sa</string>
     <string name="chip_4h">4 sa</string>
+    <string name="settings_weekend_switch">Hafta sonu için farklı hedef</string>
+    <string name="settings_weekday_goal">Hafta içi hedefi</string>
+    <string name="settings_weekend_goal">Cumartesi–Pazar hedefi</string>
+    <string name="settings_reminder_title">Hatırlatma</string>
+    <string name="settings_reminder_switch">Günlük hatırlatma</string>
+    <string name="settings_reminder_desc">Hedefin tamamlanmadıysa seçtiğin saatte hatırlatır</string>
+    <string name="settings_reminder_time">Saat: %1$s</string>
+    <string name="settings_reminder_permission">Hatırlatma için bildirim iznine ihtiyaç var</string>
+    <string name="settings_reminder_channel_off">Günlük hatırlatma bildirimleri kapalı. Açmak için dokun.</string>
+    <string name="settings_reminder_miui_hint">Bazı telefonlarda pil tasarrufu hatırlatmayı geciktirebilir</string>
 
     <!-- ===== Takvim ===== -->
     <string name="calendar_legend_reached">Tamamlandı</string>
@@ -105,6 +125,26 @@
         <item>Kasım</item>
         <item>Aralık</item>
     </string-array>
+    <!-- Haftalık özet (C1) -->
+    <string name="week_title">Son 7 gün</string>
+    <string name="week_total">Toplam: %1$s</string>
+    <string name="week_avg">Ortalama: %1$s/gün</string>
+    <string name="week_reached">Hedef: %1$d/7 gün</string>
+    <string name="week_change">Önceki 7 güne göre: %1$s</string>
+    <string name="week_change_new">Önceki 7 güne göre: yeni</string>
+    <string name="week_change_pct">%%%1$s%2$d</string>
+    <string name="week_change_pct_max">%%%1$d+</string>
+    <string name="week_empty">Son 7 günde henüz dinleme yok. Bir istasyon seçip başla.</string>
+    <string name="week_cd_summary">Son 7 gün: toplam %1$s, %2$d gün hedef tuttu</string>
+    <string-array name="calendar_weekdays_letter">
+        <item>Pt</item>
+        <item>Sa</item>
+        <item>Ça</item>
+        <item>Pe</item>
+        <item>Cu</item>
+        <item>Ct</item>
+        <item>Pz</item>
+    </string-array>
     <string-array name="calendar_weekdays_short">
         <item>Pzt</item>
         <item>Sal</item>
@@ -122,6 +162,7 @@
     <string name="cd_play">Oynat</string>
     <string name="cd_pause">Duraklat</string>
     <string name="cd_sleep_timer">Uyku zamanlayıcı</string>
+    <string name="cd_sleep_remaining">Uyku zamanlayıcı: %1$s kaldı</string>
     <string name="cd_prev_month">Önceki ay</string>
     <string name="cd_next_month">Sonraki ay</string>
 </resources>
