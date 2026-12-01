@@ -13,6 +13,10 @@ import androidx.annotation.Nullable;
 import androidx.annotation.WorkerThread;
 
 import java.io.File;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Android DownloadManager sarmalayıcısı (izin gerektirmez). Dosyalar:
@@ -49,8 +53,13 @@ public final class PodcastDownloads {
     public static void start(Context c, Episode e, boolean allowMetered) {
         final Context app = c.getApplicationContext();
         // Transkript de birlikte kaydedilsin (önbellekteyse ağ yok).
-        if (e.hasTranscriptPage()) {
+        if (e.hasTranscript()) {
             PodcastRepository.get(app).loadTranscript(e, (t, fromCache, error) -> { });
+        }
+        final String audio = e.audioUri();
+        if (audio == null) {
+            Log.w(TAG, "Bölümün ses adresi yok: " + e.id);
+            return;
         }
         AppExecutors.diskIO().execute(() -> {
             Info current = query(app, e.id);
@@ -65,7 +74,7 @@ public final class PodcastDownloads {
             String name = PodcastStore.sha1(e.id) + ".mp3";
             File target = new File(dir, name);
             if (target.exists() && !target.delete()) Log.w(TAG, "Eski dosya silinemedi");
-            DownloadManager.Request req = new DownloadManager.Request(Uri.parse(BbcAudioUrl.fromVpid(e.vpid)))
+            DownloadManager.Request req = new DownloadManager.Request(Uri.parse(audio))
                     .setTitle(e.title)
                     .setMimeType("audio/mpeg")
                     .setAllowedOverMetered(allowMetered)
@@ -78,6 +87,7 @@ public final class PodcastDownloads {
                 prefs(app).edit()
                         .putLong(PodcastStore.sha1(e.id), id)
                         .putBoolean(wifiKey(PodcastStore.sha1(e.id)), !allowMetered)
+                        .putString(guidKey(PodcastStore.sha1(e.id)), e.id) // queryAll için ters eşleme
                         .apply();
             } catch (RuntimeException ex) {
                 Log.w(TAG, "İndirme başlatılamadı", ex);
@@ -98,16 +108,65 @@ public final class PodcastDownloads {
     @WorkerThread
     public static Info query(Context c, String episodeId) {
         Context app = c.getApplicationContext();
-        String key = PodcastStore.sha1(episodeId);
-        File file = fileFor(app, key);
-        long id = prefs(app).getLong(key, -1L);
+        return queryKey(app, prefs(app), (DownloadManager) app.getSystemService(Context.DOWNLOAD_SERVICE),
+                app.getExternalFilesDir(DIR), PodcastStore.sha1(episodeId));
+    }
+
+    /**
+     * Toplu durum (F15): yalnız indirme kaydı ya da dosyası olan bölümler; guid ⇒ Info (NONE olanlar yok).
+     * Klasör ve DownloadManager bir kez alınır. Kayıtta guid yoksa (Tur 4 indirmesi) feed önbelleklerinden çözülür.
+     */
+    @WorkerThread
+    public static Map<String, Info> queryAll(Context c) {
+        Context app = c.getApplicationContext();
+        SharedPreferences p = prefs(app);
+        File dir = app.getExternalFilesDir(DIR);
+        DownloadManager dm = (DownloadManager) app.getSystemService(Context.DOWNLOAD_SERVICE);
+        Set<String> keys = new HashSet<>();
+        for (Map.Entry<String, ?> en : p.getAll().entrySet()) {
+            if (en.getValue() instanceof Long) keys.add(en.getKey());
+        }
+        File[] files = dir != null ? dir.listFiles((d, n) -> n.endsWith(".mp3")) : null;
+        if (files != null) {
+            for (File f : files) keys.add(f.getName().substring(0, f.getName().length() - 4));
+        }
+        Map<String, Info> out = new HashMap<>();
+        if (keys.isEmpty()) return out;
+        Map<String, String> guids = new HashMap<>();
+        Set<String> unresolved = new HashSet<>();
+        for (String k : keys) {
+            String g = p.getString(guidKey(k), null);
+            if (g != null) guids.put(k, g); else unresolved.add(k);
+        }
+        if (!unresolved.isEmpty()) {
+            for (PodcastShow s : PodcastCatalog.all()) {
+                PodcastStore.Feed f = PodcastStore.loadFeed(app, s.id);
+                if (f == null) continue;
+                for (Episode e : f.episodes) {
+                    String k = PodcastStore.sha1(e.id);
+                    if (unresolved.remove(k)) guids.put(k, e.id);
+                }
+                if (unresolved.isEmpty()) break;
+            }
+        }
+        for (Map.Entry<String, String> en : guids.entrySet()) {
+            Info info = queryKey(app, p, dm, dir, en.getKey());
+            if (info.status != Status.NONE) out.put(en.getValue(), info);
+        }
+        return out;
+    }
+
+    @WorkerThread
+    private static Info queryKey(Context app, SharedPreferences prefs, @Nullable DownloadManager dm,
+                                 @Nullable File dir, String key) {
+        File file = dir == null ? null : new File(dir, key + ".mp3");
+        long id = prefs.getLong(key, -1L);
         if (id < 0) {
             return new Info(file != null && file.isFile() && file.length() > 0 ? Status.DONE : Status.NONE,
                     file != null && file.isFile() ? 100 : 0);
         }
-        DownloadManager dm = (DownloadManager) app.getSystemService(Context.DOWNLOAD_SERVICE);
         if (dm == null) return new Info(Status.NONE, 0);
-        boolean wifiOnly = prefs(app).getBoolean(wifiKey(key), false);
+        boolean wifiOnly = prefs.getBoolean(wifiKey(key), false);
         try (Cursor cur = dm.query(new DownloadManager.Query().setFilterById(id))) {
             if (cur == null || !cur.moveToFirst()) {
                 // Kayıt sistemden silinmiş: dosya duruyorsa bitmiş say.
@@ -235,7 +294,7 @@ public final class PodcastDownloads {
                     // zaten yok
                 }
             }
-            prefs(app).edit().remove(key).remove(wifiKey(key)).apply();
+            prefs(app).edit().remove(key).remove(wifiKey(key)).remove(guidKey(key)).apply();
         }
         File f = fileFor(app, key);
         if ((deleteFile || id >= 0) && f != null && f.exists() && !f.delete()) {
@@ -251,6 +310,10 @@ public final class PodcastDownloads {
 
     private static String wifiKey(String sha1) {
         return sha1 + ":wifi";
+    }
+
+    private static String guidKey(String sha1) {
+        return sha1 + ":guid";
     }
 
     private static SharedPreferences prefs(Context app) {

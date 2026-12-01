@@ -131,6 +131,20 @@
                     app:tint="@color/on_accent" />
             </RelativeLayout>
 
+            <!-- Tur 4c §2.2: canlı yayında şu an çalan (ICY/ID3 başlığı); boşsa GONE -->
+            <TextView
+                android:id="@+id/nowPlayingText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/on_accent"
+                android:textSize="13sp"
+                android:visibility="gone"
+                tools:text="♪ The World Tonight"
+                tools:visibility="visible" />
+
             <!-- Oynatma durumu (U1) -->
             <TextView
                 android:id="@+id/playerStatusText"
@@ -236,7 +250,26 @@
             android:text="@string/tab_podcast" />
     </com.google.android.material.tabs.TabLayout>
 
-    <!-- İstasyon Listesi (RecyclerView) — 6 istasyon için kaydırılabilir -->
+    <!-- Tur 4c §2.3: bölge chip'leri (yalnız Radyo sekmesinde); chip'ler koddan eklenir -->
+    <HorizontalScrollView
+        android:id="@+id/regionScroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:scrollbars="none">
+
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/regionChipGroup"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:contentDescription="@string/cd_region_filter"
+            app:chipSpacingHorizontal="6dp"
+            app:selectionRequired="true"
+            app:singleLine="true"
+            app:singleSelection="true" />
+    </HorizontalScrollView>
+
+    <!-- İstasyon / podcast listesi (RecyclerView) -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/stationRecyclerView"
         android:layout_width="match_parent"

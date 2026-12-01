@@ -115,9 +115,14 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.EpisodeV
         }
         cd.append(", ").append(h.meta.getText());
 
-        boolean hasText = e.hasTranscriptPage();
+        boolean hasText = e.hasTranscript();
         h.badge.setVisibility(hasText ? View.VISIBLE : View.GONE);
-        if (hasText) cd.append(", ").append(c.getString(R.string.badge_transcript));
+        if (hasText) {
+            // Tur 4c: VTT/SRT metni çalan yeri izler; rozet bunu söyler.
+            int badgeRes = e.hasSyncedTranscript() ? R.string.show_badge_synced : R.string.badge_transcript;
+            h.badge.setText(badgeRes);
+            cd.append(", ").append(c.getString(badgeRes));
+        }
 
         boolean done = st != null && st.everCompleted;
         h.done.setVisibility(done ? View.VISIBLE : View.GONE);

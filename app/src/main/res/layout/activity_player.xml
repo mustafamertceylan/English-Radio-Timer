@@ -128,21 +128,89 @@
             android:requiresFadingEdge="vertical"
             android:visibility="gone">
 
-            <TextView
-                android:id="@+id/transcriptText"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:contentDescription="@null"
-                android:lineSpacingMultiplier="1.4"
-                android:paddingHorizontal="20dp"
-                android:paddingTop="12dp"
-                android:paddingBottom="24dp"
-                android:textColor="@color/text_primary"
-                android:textColorHighlight="@color/transcript_selection"
-                android:textIsSelectable="true"
-                android:textSize="18sp"
-                tools:text="Neil: Hello, this is 6 Minute English from BBC Learning English." />
+                android:orientation="vertical">
+
+                <!-- Tur 4c §3.3 / F11: yalnız senkron metinde; "Anladım" ile kalıcı kapanır -->
+                <LinearLayout
+                    android:id="@+id/syncHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="20dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="8dp"
+                    android:visibility="gone"
+                    tools:visibility="visible">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/transcript_sync_hint"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/syncHintDismiss"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:text="@string/tip_dismiss"
+                        android:textColor="@color/accent_strong_text" />
+                </LinearLayout>
+
+                <!-- F4: otomatik oluşturulmuş metin uyarısı -->
+                <TextView
+                    android:id="@+id/autoNote"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingHorizontal="20dp"
+                    android:paddingTop="4dp"
+                    android:text="@string/transcript_auto_note"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp"
+                    android:textStyle="italic"
+                    android:visibility="gone"
+                    tools:visibility="visible" />
+
+                <TextView
+                    android:id="@+id/transcriptText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="@null"
+                    android:lineSpacingMultiplier="1.4"
+                    android:paddingHorizontal="20dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="72dp"
+                    android:textColor="@color/text_primary"
+                    android:textColorHighlight="@color/transcript_selection"
+                    android:textIsSelectable="true"
+                    android:textSize="18sp"
+                    tools:text="Neil: Hello, this is 6 Minute English from BBC Learning English." />
+            </LinearLayout>
         </androidx.core.widget.NestedScrollView>
+
+        <!-- Tur 4c §3.3: elle kaydırınca takip durur; bu düğme takibi geri getirir -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnFollow"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="8dp"
+            android:contentDescription="@string/cd_follow_transcript"
+            android:minHeight="48dp"
+            android:text="@string/follow_transcript"
+            android:textSize="13sp"
+            android:visibility="gone"
+            app:icon="@drawable/ic_subject"
+            app:iconSize="18dp"
+            tools:visibility="visible" />
 
         <!-- Metin yükleniyor / yok / gizli -->
         <LinearLayout

@@ -45,4 +45,10 @@
          accent_strong_text = yüzey üstünde accent metin (seçili sekme, "Şu an çalıyor") -->
     <color name="accent_strong">#00806A</color>
     <color name="accent_strong_text">#00806A</color>
+
+    <!-- Tur 4c: "Yeni" rozeti (metin rozet zemininde ~6:1) ve senkron metinde çalan paragraf
+         (zemin #FFF5C2: text_primary ile ~12:1, transcript_speaker ile ~4,6:1) -->
+    <color name="badge_new_bg">#FFE8D6</color>
+    <color name="badge_new_text">#A2440E</color>
+    <color name="transcript_highlight">#FFF5C2</color>
 </resources>

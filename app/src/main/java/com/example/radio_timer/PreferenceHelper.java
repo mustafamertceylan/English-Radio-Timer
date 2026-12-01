@@ -26,6 +26,15 @@ public class PreferenceHelper {
     private static final String KEY_DOWNLOAD_WIFI_ONLY = "download_wifi_only";
     private static final String KEY_MAIN_TAB = "main_tab";
     private static final String KEY_TRANSCRIPT_TIP_SHOWN = "transcript_tip_shown";
+    private static final String KEY_USER_LEVEL = "user_level";
+    private static final String KEY_STATION_REGION = "station_region";
+    private static final String KEY_SYNC_HINT_DISMISSED = "sync_hint_dismissed";
+    /** Kullanıcı seviyeleri (Tur 4c §4); "" = Bilmiyorum. */
+    public static final String LEVEL_A2 = "A2";
+    public static final String LEVEL_B1 = "B1";
+    public static final String LEVEL_B2 = "B2";
+    public static final String LEVEL_C1 = "C1";
+    public static final String LEVEL_UNKNOWN = "";
     public static final int MIN_TRANSCRIPT_SP = 14;
     public static final int MAX_TRANSCRIPT_SP = 24;
     private static final int DEFAULT_TRANSCRIPT_SP = 18;
@@ -112,9 +121,10 @@ public class PreferenceHelper {
         prefs.edit().putString(KEY_LAST_REMINDER_DATE, dateKey).apply();
     }
 
+    /** Son istasyonun adresi; eski CBC adresi güncel adrese çevrilmiş olarak döner (Tur 4c §1). */
     @Nullable
     public String getLastStationUrl() {
-        return prefs.getString(KEY_LAST_STATION_URL, null);
+        return StationRepository.canonicalUrl(prefs.getString(KEY_LAST_STATION_URL, null));
     }
 
     @Nullable
@@ -206,5 +216,43 @@ public class PreferenceHelper {
 
     public void setTranscriptTipShown() {
         prefs.edit().putBoolean(KEY_TRANSCRIPT_TIP_SHOWN, true).apply();
+    }
+
+    // ------------------------------------------------------------------ Tur 4c: seviye ve bölge
+
+    /** "A2" | "B1" | "B2" | "C1" | "" (Bilmiyorum, varsayılan). Bilinmeyen kayıt "" sayılır. */
+    public String getUserLevel() {
+        return normalizeLevel(prefs.getString(KEY_USER_LEVEL, LEVEL_UNKNOWN));
+    }
+
+    public void setUserLevel(@Nullable String level) {
+        prefs.edit().putString(KEY_USER_LEVEL, normalizeLevel(level)).apply();
+    }
+
+    static String normalizeLevel(@Nullable String level) {
+        if (LEVEL_A2.equals(level) || LEVEL_B1.equals(level) || LEVEL_B2.equals(level) || LEVEL_C1.equals(level)) {
+            return level;
+        }
+        return LEVEL_UNKNOWN;
+    }
+
+    /** Radyo sekmesinde seçili bölge ({@code Station.REGION_*}); "" = Tümü (varsayılan). Bilinmeyen kayıt "" sayılır. */
+    public String getStationRegion() {
+        String r = prefs.getString(KEY_STATION_REGION, "");
+        return r != null && StationRepository.regions().contains(r) ? r : "";
+    }
+
+    /** Senkron metin ipucu "Anladım" ile kapatıldı mı (F11); kapatılınca bir daha gösterilmez. */
+    public boolean isSyncHintDismissed() {
+        return prefs.getBoolean(KEY_SYNC_HINT_DISMISSED, false);
+    }
+
+    public void setSyncHintDismissed() {
+        prefs.edit().putBoolean(KEY_SYNC_HINT_DISMISSED, true).apply();
+    }
+
+    public void setStationRegion(@Nullable String region) {
+        String r = region != null && StationRepository.regions().contains(region) ? region : "";
+        prefs.edit().putString(KEY_STATION_REGION, r).apply();
     }
 }

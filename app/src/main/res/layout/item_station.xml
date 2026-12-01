@@ -26,6 +26,7 @@
             android:layout_width="28dp"
             android:layout_height="28dp"
             android:contentDescription="@string/cd_play"
+            android:importantForAccessibility="no"
             android:src="@android:drawable/ic_media_play"
             app:tint="@color/accent" />
 
@@ -36,29 +37,62 @@
             android:layout_weight="1"
             android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/stationName"
-                android:layout_width="wrap_content"
+            <!-- Tur 4c: iki harfli rozet (emoji bayrak yok) + ad -->
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:textColor="@color/text_primary"
-                android:textSize="16sp"
-                android:textStyle="bold"
-                tools:text="BBC World Service" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <!-- Aksan etiketi (U2) -->
-            <TextView
-                android:id="@+id/stationAccent"
-                android:layout_width="wrap_content"
+                <TextView
+                    android:id="@+id/stationBadge"
+                    style="@style/BadgeText"
+                    android:background="@drawable/bg_accent_label"
+                    android:textColor="@color/accent_strong_text"
+                    tools:text="UK" />
+
+                <TextView
+                    android:id="@+id/stationName"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="@color/text_primary"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    tools:text="BBC World Service" />
+            </LinearLayout>
+
+            <!-- "Bölge · Tür · ~Seviye" + isteğe bağlı "Müzik ağırlıklı" -->
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:background="@drawable/bg_accent_label"
-                android:paddingHorizontal="6dp"
-                android:paddingVertical="2dp"
-                android:textColor="@color/accent"
-                android:textSize="11sp"
-                tools:text="İngiliz aksanı" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/stationMeta"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp"
+                    tools:text="Britanya · Haber · ~B2–C1" />
+
+                <TextView
+                    android:id="@+id/stationMusic"
+                    style="@style/BadgeText"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_warning"
+                    android:text="@string/station_music_heavy"
+                    android:textColor="@color/warning_text"
+                    android:visibility="gone"
+                    tools:visibility="visible" />
+            </LinearLayout>
         </LinearLayout>
 
         <ProgressBar
@@ -67,6 +101,7 @@
             android:layout_width="16dp"
             android:layout_height="16dp"
             android:layout_marginStart="8dp"
+            android:importantForAccessibility="no"
             android:indeterminateTint="@color/accent"
             android:visibility="gone" />
 
@@ -75,7 +110,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
-            android:textColor="@color/accent"
+            android:textColor="@color/accent_strong_text"
             android:textSize="12sp"
             tools:text="Bağlanıyor…" />
     </LinearLayout>

@@ -8,8 +8,11 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.StringRes;
+import androidx.core.view.ViewCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -17,59 +20,156 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Tur 4: ana ekranın "Podcast" sekmesi. Her dizi için bir kart: başlık, açıklama, "Metinli" etiketi,
- * seviye · uzunluk ve en yeni bölüm kısayolu ("Yeni: … ▶").
+ * Ana ekranın "Podcast" sekmesi. Tur 4c: diziler seviye başlıkları altında gruplanır
+ * (sıra {@link PodcastCatalog#groupOrder}); kart rozetleri (aksan, Metinli / Senkron metin, Yeni),
+ * seviye · uzunluk ve "Devam et: … ▶" ya da "Yeni: … ▶" kısayolu.
  */
-public class PodcastShowAdapter extends RecyclerView.Adapter<PodcastShowAdapter.ShowViewHolder> {
+public class PodcastShowAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
     public interface Listener {
         void onOpenShow(@NonNull PodcastShow show);
 
-        void onOpenLatest(@NonNull PodcastShow show, @NonNull Episode latest);
+        /** Oynatıcıyı açar ve bölümü başlatır ("Yeni" ya da "Devam et"). */
+        void onOpenEpisode(@NonNull PodcastShow show, @NonNull Episode episode);
     }
 
-    private final List<PodcastShow> shows;
+    /** Kartın kısayol bilgisi (MainActivity hesaplar). */
+    public static final class ShowInfo {
+        @Nullable final Episode latest;
+        @Nullable final Episode resume;
+        final boolean isNew;
+
+        public ShowInfo(@Nullable Episode latest, @Nullable Episode resume, boolean isNew) {
+            this.latest = latest;
+            this.resume = resume;
+            this.isNew = isNew;
+        }
+    }
+
+    private static final int TYPE_HEADER = 0;
+    private static final int TYPE_SHOW = 1;
+
     private final Listener listener;
-    private final Map<String, Episode> latest = new HashMap<>();
+    /** Öğeler: Integer (seviye grubu başlığı) ya da PodcastShow. */
+    private final List<Object> items = new ArrayList<>();
+    private final Map<String, ShowInfo> infos = new HashMap<>();
     private final Set<String> failed = new HashSet<>();
 
-    public PodcastShowAdapter(@NonNull List<PodcastShow> shows, @NonNull Listener listener) {
-        this.shows = shows;
+    public PodcastShowAdapter(@NonNull Listener listener) {
         this.listener = listener;
     }
 
-    public void setLatest(@NonNull String showId, @Nullable Episode episode) {
-        if (episode != null) {
-            latest.put(showId, episode);
-            failed.remove(showId);
-        } else {
-            failed.add(showId);
+    /**
+     * Listeyi seviye gruplarına göre kurar.
+     * @param order grup sırası (PodcastShow.LEVEL_* değerleri); boş grup başlığı gösterilmez.
+     */
+    public void setShows(@NonNull List<PodcastShow> shows, @NonNull List<Integer> order) {
+        items.clear();
+        for (int group : order) {
+            boolean headerAdded = false;
+            for (PodcastShow s : shows) {
+                if (s.levelGroup != group) continue;
+                if (!headerAdded) {
+                    items.add(group);
+                    headerAdded = true;
+                }
+                items.add(s);
+            }
         }
-        notifyItemRangeChanged(0, shows.size());
+        notifyDataSetChanged();
+    }
+
+    public void setInfo(@NonNull String showId, @NonNull ShowInfo info) {
+        infos.put(showId, info);
+        failed.remove(showId);
+        notifyShowChanged(showId);
+    }
+
+    /** Bölümler (önbellek dahil) alınamadı: kısayol satırı bölüm listesini açar. */
+    public void setFailed(@NonNull String showId) {
+        if (infos.containsKey(showId)) return; // eski veri gösterilmeye devam eder
+        failed.add(showId);
+        notifyShowChanged(showId);
+    }
+
+    private void notifyShowChanged(@NonNull String showId) {
+        for (int i = 0; i < items.size(); i++) {
+            Object o = items.get(i);
+            if (o instanceof PodcastShow && ((PodcastShow) o).id.equals(showId)) notifyItemChanged(i);
+        }
+    }
+
+    @StringRes
+    static int levelGroupLabel(int group) {
+        if (group == PodcastShow.LEVEL_ADVANCED) return R.string.level_group_advanced;
+        if (group == PodcastShow.LEVEL_INTERMEDIATE) return R.string.level_group_intermediate;
+        return R.string.level_group_beginner;
+    }
+
+    /** "UK · Senkron metin · Yaklaşık B1 · ~6 dk" (bölüm listesi başlığı için). */
+    @NonNull
+    static String metaLine(@NonNull Context c, @NonNull PodcastShow show) {
+        return c.getString(R.string.show_meta_full, show.badge,
+                c.getString(show.syncedTranscript ? R.string.show_badge_synced : R.string.show_badge_transcript),
+                c.getString(show.levelRes), c.getString(show.lengthRes));
+    }
+
+    @Override
+    public int getItemViewType(int position) {
+        return items.get(position) instanceof PodcastShow ? TYPE_SHOW : TYPE_HEADER;
     }
 
     @NonNull
     @Override
-    public ShowViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        View v = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_podcast_show, parent, false);
-        return new ShowViewHolder(v);
+    public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        LayoutInflater inf = LayoutInflater.from(parent.getContext());
+        if (viewType == TYPE_HEADER) {
+            View v = inf.inflate(R.layout.item_list_header, parent, false);
+            ViewCompat.setAccessibilityHeading(v, true);
+            return new HeaderViewHolder(v);
+        }
+        return new ShowViewHolder(inf.inflate(R.layout.item_podcast_show, parent, false));
     }
 
     @Override
-    public void onBindViewHolder(@NonNull ShowViewHolder h, int position) {
+    public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
+        Object item = items.get(position);
+        if (holder instanceof HeaderViewHolder) {
+            ((HeaderViewHolder) holder).text.setText(levelGroupLabel((Integer) item));
+            return;
+        }
+        ShowViewHolder h = (ShowViewHolder) holder;
         Context c = h.itemView.getContext();
-        PodcastShow show = shows.get(position);
+        PodcastShow show = (PodcastShow) item;
+        ShowInfo info = infos.get(show.id);
+
         h.title.setText(show.title);
         h.desc.setText(show.descRes);
+        h.accentBadge.setText(show.badge);
+        h.badge.setText(show.syncedTranscript ? R.string.show_badge_synced : R.string.show_badge_transcript);
+        boolean isNew = info != null && info.isNew;
+        h.newBadge.setVisibility(isNew ? View.VISIBLE : View.GONE);
         h.meta.setText(c.getString(R.string.episode_meta, c.getString(show.levelRes), c.getString(show.lengthRes)));
+
+        StringBuilder cd = new StringBuilder(show.title)
+                .append(", ").append(c.getString(show.descRes))
+                .append(", ").append(metaLine(c, show));
+        if (isNew) cd.append(", ").append(c.getString(R.string.show_badge_new));
+        h.header.setContentDescription(cd);
         h.header.setOnClickListener(v -> listener.onOpenShow(show));
 
-        Episode ep = latest.get(show.id);
-        if (ep != null) {
-            h.latestText.setText(c.getString(R.string.show_latest, ep.title));
-            h.latestRow.setContentDescription(c.getString(R.string.cd_play_latest, ep.title));
+        Episode resume = info != null ? info.resume : null;
+        Episode latest = info != null ? info.latest : null;
+        if (resume != null) {
+            h.latestText.setText(c.getString(R.string.show_continue, resume.title));
+            h.latestRow.setContentDescription(c.getString(R.string.cd_continue_episode, resume.title));
             h.latestIcon.setVisibility(View.VISIBLE);
-            h.latestRow.setOnClickListener(v -> listener.onOpenLatest(show, ep));
+            h.latestRow.setOnClickListener(v -> listener.onOpenEpisode(show, resume));
+        } else if (latest != null) {
+            h.latestText.setText(c.getString(R.string.show_latest, latest.title));
+            h.latestRow.setContentDescription(c.getString(R.string.cd_play_latest, latest.title));
+            h.latestIcon.setVisibility(View.VISIBLE);
+            h.latestRow.setOnClickListener(v -> listener.onOpenEpisode(show, latest));
         } else {
             h.latestText.setText(failed.contains(show.id)
                     ? R.string.show_latest_error : R.string.show_latest_loading);
@@ -81,13 +181,25 @@ public class PodcastShowAdapter extends RecyclerView.Adapter<PodcastShowAdapter.
 
     @Override
     public int getItemCount() {
-        return shows.size();
+        return items.size();
+    }
+
+    static final class HeaderViewHolder extends RecyclerView.ViewHolder {
+        final TextView text;
+
+        HeaderViewHolder(@NonNull View v) {
+            super(v);
+            text = (TextView) v;
+        }
     }
 
     static final class ShowViewHolder extends RecyclerView.ViewHolder {
         final View header;
         final TextView title;
         final TextView desc;
+        final TextView accentBadge;
+        final TextView badge;
+        final TextView newBadge;
         final TextView meta;
         final View latestRow;
         final TextView latestText;
@@ -98,6 +210,9 @@ public class PodcastShowAdapter extends RecyclerView.Adapter<PodcastShowAdapter.
             header = v.findViewById(R.id.showHeader);
             title = v.findViewById(R.id.showTitle);
             desc = v.findViewById(R.id.showDesc);
+            accentBadge = v.findViewById(R.id.showAccentBadge);
+            badge = v.findViewById(R.id.showBadge);
+            newBadge = v.findViewById(R.id.showNewBadge);
             meta = v.findViewById(R.id.showMeta);
             latestRow = v.findViewById(R.id.latestRow);
             latestText = v.findViewById(R.id.latestText);

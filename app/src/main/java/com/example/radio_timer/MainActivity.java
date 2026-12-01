@@ -32,6 +32,8 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.chip.Chip;
+import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.tabs.TabLayout;
@@ -40,7 +42,9 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 
 public class MainActivity extends AppCompatActivity {
@@ -73,6 +77,28 @@ public class MainActivity extends AppCompatActivity {
     private PodcastShowAdapter podcastShowAdapter;
     private MaterialButton openPlayerButton;
     private boolean podcastLatestLoaded = false;
+
+    // ===== Tur 4c: bölgeler, "şu an çalan", podcast kısayolları =====
+    private static final long NEW_EPISODE_WINDOW_MS = 7L * 24 * 60 * 60 * 1000;
+    /** F9: "Devam et" için en az dinlenmiş ve en az kalan süre. */
+    private static final long RESUME_MIN_POSITION_MS = 30_000L;
+    private static final long RESUME_MIN_REMAINING_MS = 60_000L;
+    /** F5: NPR kısayolunda bölümün en az bu kadar eski olması (metin yayımlanmış olsun). */
+    private static final long NPR_TRANSCRIPT_DELAY_MS = 24L * 60 * 60 * 1000;
+    private View regionScroll;
+    private ChipGroup regionChipGroup;
+    private TextView nowPlayingText;
+    /** "" = Tümü. */
+    private String selectedRegion = "";
+    /** Listede "Son çalınan" olarak gösterilen istasyon URL'si (değişince liste yenilenir). */
+    @Nullable private String shownRecentUrl;
+    /** Dizi id → bölümler (yeniden eskiye). */
+    private final Map<String, List<Episode>> episodesByShow = new HashMap<>();
+    @Nullable private Map<String, EpisodeState> podcastStates;
+    @Nullable private String shownUserLevel;
+    @Nullable private String shownNowPlaying;
+    /** Son canlı yayındaki istasyon; liste yalnız bu değişince yenilenir (saniyelik yayında değil). */
+    @Nullable private String lastLiveStationUrl;
     /** Son yayında bölüm modu mu; bölüm kimlikleri "Oynatıcı ve metin" düğmesi için. */
     private boolean episodeMode = false;
     private boolean lastIsPlaying = false;
@@ -156,14 +182,22 @@ public class MainActivity extends AppCompatActivity {
             if (episodeMode) {
                 // Tur 4: bölüm modu. Kart bölümü gösterir, sayaç tamamlanınca artar; istasyon satırı vurgulanmaz.
                 showEpisodeCard(intent, playerState, errorCode, isPlaying);
+                showNowPlaying(null);
                 stationAdapter.setPlaybackState(stationUrl, false, RadioService.STATE_IDLE);
             } else {
                 openPlayerButton.setVisibility(View.GONE);
                 currentShowId = null;
                 currentEpisodeId = null;
                 if (stationName != null) stationNameTop.setText(stationName);
+                showNowPlaying(intent.getStringExtra(RadioService.EXTRA_NOW_PLAYING));
                 showPlayerState(playerState, errorCode, isPlaying);
                 stationAdapter.setPlaybackState(stationUrl, isPlaying, playerState);
+                // "Son çalınan" bölümü yeni istasyona geçer (servis son istasyonu kaydetmiştir).
+                if (stationUrl != null && !stationUrl.equals(shownRecentUrl)
+                        && !stationUrl.equals(lastLiveStationUrl)) {
+                    lastLiveStationUrl = stationUrl;
+                    refreshStationList();
+                }
             }
             showSleepTimer(sleepRemaining);
             lastBroadcastStationUrl = stationUrl;
@@ -196,6 +230,9 @@ public class MainActivity extends AppCompatActivity {
         preferenceHelper = new PreferenceHelper(this);
 
         stationNameTop = findViewById(R.id.stationNameTop);
+        nowPlayingText = findViewById(R.id.nowPlayingText);
+        regionScroll = findViewById(R.id.regionScroll);
+        regionChipGroup = findViewById(R.id.regionChipGroup);
         playerStatusText = findViewById(R.id.playerStatusText);
         percentageText = findViewById(R.id.percentageText);
         totalDailyTime = findViewById(R.id.totalDailyTime);
@@ -216,19 +253,21 @@ public class MainActivity extends AppCompatActivity {
 
         // İstasyon listesi tek kaynaktan (H6)
         stationRecyclerView.setLayoutManager(new LinearLayoutManager(this));
-        stationAdapter = new StationAdapter(StationRepository.getStations(), this::playStation);
+        stationAdapter = new StationAdapter(this::playStation);
         stationRecyclerView.setAdapter(stationAdapter);
-        podcastShowAdapter = new PodcastShowAdapter(PodcastCatalog.all(), new PodcastShowAdapter.Listener() {
+        setupRegionChips();
+        podcastShowAdapter = new PodcastShowAdapter(new PodcastShowAdapter.Listener() {
             @Override
             public void onOpenShow(@NonNull PodcastShow show) {
                 startActivity(EpisodeListActivity.intent(MainActivity.this, show.id));
             }
 
             @Override
-            public void onOpenLatest(@NonNull PodcastShow show, @NonNull Episode latest) {
-                startActivity(PlayerActivity.intent(MainActivity.this, show.id, latest.id, true));
+            public void onOpenEpisode(@NonNull PodcastShow show, @NonNull Episode episode) {
+                startActivity(PlayerActivity.intent(MainActivity.this, show.id, episode.id, true));
             }
         });
+        applyUserLevelOrder();
         setupTabs();
         openPlayerButton.setOnClickListener(v -> {
             if (currentShowId != null && currentEpisodeId != null) {
@@ -337,6 +376,9 @@ public class MainActivity extends AppCompatActivity {
         shownDateKey = null;
         hasServiceState = false;
         lastGoalReached = null;
+        refreshStationList();
+        applyUserLevelOrder();
+        if (stationRecyclerView.getAdapter() == podcastShowAdapter) loadPodcastStates();
         showInitialState();
         requestServiceState();
         loadStreak();
@@ -370,6 +412,7 @@ public class MainActivity extends AppCompatActivity {
         Station last = StationRepository.findByUrl(preferenceHelper.getLastStationUrl());
         if (last == null) last = StationRepository.getDefault();
         stationNameTop.setText(last.getName());
+        showNowPlaying(null);
 
         final String today = DateKeys.today();
         showDate(today);
@@ -414,14 +457,89 @@ public class MainActivity extends AppCompatActivity {
 
     private void showTab(int position) {
         if (position == TAB_PODCAST) {
+            regionScroll.setVisibility(View.GONE);
             stationRecyclerView.setAdapter(podcastShowAdapter);
             loadLatestEpisodes();
+            loadPodcastStates();
         } else {
+            regionScroll.setVisibility(View.VISIBLE);
             stationRecyclerView.setAdapter(stationAdapter);
         }
     }
 
-    /** Her dizinin en yeni bölümünü (önce önbellekten) yükler; "Yeni: ..." kısayolu için. */
+    // ===== Tur 4c: bölge chip'leri ve istasyon listesi =====
+
+    /** "Tümü" + StationRepository.regions() sırasıyla tek seçimli chip'ler; seçim prefs'te. */
+    private void setupRegionChips() {
+        String saved = preferenceHelper.getStationRegion();
+        List<String> regions = StationRepository.regions();
+        selectedRegion = saved != null && regions.contains(saved) ? saved : "";
+        regionChipGroup.removeAllViews();
+        addRegionChip("", R.string.region_all);
+        for (String region : regions) addRegionChip(region, StationAdapter.regionLabel(region));
+        regionChipGroup.setOnCheckedStateChangeListener((group, checkedIds) -> {
+            if (checkedIds.isEmpty()) return;
+            View chip = group.findViewById(checkedIds.get(0));
+            Object tag = chip != null ? chip.getTag() : null;
+            String region = tag instanceof String ? (String) tag : "";
+            if (region.equals(selectedRegion)) return;
+            selectedRegion = region;
+            preferenceHelper.setStationRegion(region);
+            refreshStationList();
+            stationRecyclerView.scrollToPosition(0);
+        });
+    }
+
+    private void addRegionChip(@NonNull String region, int labelRes) {
+        Chip chip = (Chip) getLayoutInflater().inflate(R.layout.item_region_chip, regionChipGroup, false);
+        chip.setId(View.generateViewId());
+        chip.setTag(region);
+        chip.setText(labelRes);
+        regionChipGroup.addView(chip);
+        if (region.equals(selectedRegion)) chip.setChecked(true);
+    }
+
+    /** Seçili bölgeye göre listeyi kurar; "Tümü"de bölge başlıkları ve en üstte "Son çalınan". */
+    private void refreshStationList() {
+        boolean all = selectedRegion.isEmpty();
+        String lastUrl = preferenceHelper.getLastStationUrl();
+        Station recent = all ? StationRepository.findByUrl(lastUrl) : null;
+        // findByUrl eski CBC adresini yeni istasyona eşler; karşılaştırma gösterilen URL ile yapılır.
+        shownRecentUrl = recent != null ? recent.getUrl() : lastUrl;
+        stationAdapter.setStations(StationRepository.byRegion(all ? null : selectedRegion), all, recent);
+    }
+
+    /** §2.2: canlı yayında ICY/ID3 başlığı; boşsa satır gizlenir. */
+    private void showNowPlaying(@Nullable String title) {
+        String t = title != null ? title.trim() : "";
+        if (t.isEmpty()) {
+            shownNowPlaying = null;
+            nowPlayingText.setVisibility(View.GONE);
+            return;
+        }
+        if (!t.equals(shownNowPlaying)) {
+            shownNowPlaying = t;
+            nowPlayingText.setText(getString(R.string.now_playing_line, t));
+            nowPlayingText.setContentDescription(getString(R.string.cd_now_playing, t));
+        }
+        nowPlayingText.setVisibility(View.VISIBLE);
+    }
+
+    // ===== Tur 4c: podcast sekmesi =====
+
+    /** Seviye tercihi değiştiyse (Ayarlar) grup sırasını yeniden kurar. */
+    private void applyUserLevelOrder() {
+        String level = preferenceHelper.getUserLevel();
+        if (level == null) level = "";
+        if (level.equals(shownUserLevel)) return;
+        shownUserLevel = level;
+        podcastShowAdapter.setShows(PodcastCatalog.all(), PodcastCatalog.groupOrder(level));
+    }
+
+    /**
+     * Her dizinin bölümlerini yükler: önce önbellek, eskiyse ağ (PodcastRepository networkIO'da,
+     * aynı anda en çok 2 istek). Callback iki kez gelebilir (önbellek, ardından ağ).
+     */
     private void loadLatestEpisodes() {
         if (podcastLatestLoaded) return;
         podcastLatestLoaded = true;
@@ -432,23 +550,68 @@ public class MainActivity extends AppCompatActivity {
                 if (isFinishing()) return;
                 if (data == null || data.isEmpty()) {
                     if (error != null) {
-                        podcastShowAdapter.setLatest(id, null);
+                        podcastShowAdapter.setFailed(id);
                         podcastLatestLoaded = false; // bir sonraki gösterimde tekrar dene
                     }
                     return;
                 }
                 List<Episode> sorted = new ArrayList<>(data);
                 Collections.sort(sorted, (a, b) -> Long.compare(b.pubDateMillis, a.pubDateMillis));
-                Episode latest = null;
-                for (Episode e : sorted) {
-                    if (e.hasTranscriptPage()) {
-                        latest = e;
-                        break;
-                    }
-                }
-                podcastShowAdapter.setLatest(id, latest != null ? latest : sorted.get(0));
+                episodesByShow.put(id, sorted);
+                updateShowInfo(id);
             });
         }
+    }
+
+    /** "Devam et" ve "Yeni" rozeti bölüm durumlarına bağlı; oynatıcıdan dönünce yenilenir. */
+    private void loadPodcastStates() {
+        PodcastRepository.get(this).loadStates((data, fromCache, error) -> {
+            if (isFinishing() || data == null) return;
+            podcastStates = data;
+            for (String id : episodesByShow.keySet()) updateShowInfo(id);
+        });
+    }
+
+    private void updateShowInfo(@NonNull String showId) {
+        List<Episode> sorted = episodesByShow.get(showId);
+        if (sorted == null || sorted.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        // F5: NPR metni yayından birkaç saat sonra çıkar; kısayol 24 saatten eski en yeni bölümü seçer.
+        PodcastShow show = PodcastCatalog.find(showId);
+        boolean npr = show != null && PodcastShow.SOURCE_NPR.equals(show.source);
+        Episode latest = null;
+        for (Episode e : sorted) {
+            if (!e.hasTranscript()) continue;
+            if (npr && e.pubDateMillis > 0 && now - e.pubDateMillis < NPR_TRANSCRIPT_DELAY_MS) continue;
+            latest = e;
+            break;
+        }
+        if (latest == null) latest = sorted.get(0);
+
+        Episode resume = null;
+        boolean isNew = false;
+        Map<String, EpisodeState> states = podcastStates;
+        if (states != null) {
+            // F9: aday = konum ≥ 30 sn VE kalan ≥ 60 sn (süre bilinmiyorsa yalnız konum) VE hiç tamamlanmamış.
+            // En son dinlenen (lastPlayedAt) seçilir; eşitlikte (ör. eski kayıtlarda 0) yayın tarihi yeni olan.
+            // Liste yeniden eskiye sıralı olduğundan yalnız daha büyük lastPlayedAt seçimi değiştirir.
+            long bestPlayedAt = -1L;
+            for (Episode e : sorted) {
+                EpisodeState st = states.get(e.id);
+                if (st == null || st.everCompleted || st.positionMs < RESUME_MIN_POSITION_MS) continue;
+                long dur = e.durationMs > 0 ? e.durationMs : st.durationMs;
+                if (dur > 0 && dur - st.positionMs < RESUME_MIN_REMAINING_MS) continue;
+                if (st.lastPlayedAt > bestPlayedAt) {
+                    bestPlayedAt = st.lastPlayedAt;
+                    resume = e;
+                }
+            }
+            Episode newest = sorted.get(0);
+            long age = now - newest.pubDateMillis;
+            isNew = newest.pubDateMillis > 0 && age >= 0 && age <= NEW_EPISODE_WINDOW_MS
+                    && states.get(newest.id) == null;
+        }
+        podcastShowAdapter.setInfo(showId, new PodcastShowAdapter.ShowInfo(latest, resume, isNew));
     }
 
     // ===== Tur 4: bölüm modunda üst kart =====

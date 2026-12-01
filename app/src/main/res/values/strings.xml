@@ -56,11 +56,6 @@
     <string name="error_with_hint">%1$s %2$s</string>
     <string name="station_row_error">Hata</string>
 
-    <!-- Aksan etiketleri -->
-    <string name="accent_uk">İngiliz aksanı</string>
-    <string name="accent_us">Amerikan aksanı</string>
-    <string name="accent_ca">Kanada aksanı</string>
-
     <!-- Bildirim izni (T1) -->
     <string name="notif_permission_warning">Bildirimler kapalı, oynatma kontrolleri görünmüyor. Açmak için dokun.</string>
 
@@ -170,21 +165,16 @@
     <string name="notif_episode_pending">Bitince +%1$s</string>
     <string name="notif_action_replay10">10 sn geri</string>
     <string name="state_completed">Bölüm tamamlandı</string>
-    <string name="show_6me_desc">BBC · Yavaş ve net sohbet, her bölümde 6 yeni kelime</string>
-    <string name="show_tews_desc">BBC · Kısa bölümlerde günlük deyimler</string>
-    <string name="show_6me_level">Yaklaşık B1</string>
-    <string name="show_tews_level">Yaklaşık B1–B2</string>
-    <string name="show_6me_length">~6 dk</string>
-    <string name="show_tews_length">~2,5 dk</string>
+    <!-- Dizi açıklama/seviye/uzunluk metinleri Tur 4c'de values/strings_content.xml'e (Backend) taşındı. -->
 
     <!-- ===== Tur 4 — Podcast arayüzü ===== -->
     <string name="tab_radio">Radyo</string>
     <string name="tab_podcast">Podcast</string>
     <string name="show_badge_transcript">Metinli</string>
-    <string name="show_latest">Yeni: %1$s</string>
+    <string name="show_latest">Son bölüm: %1$s</string>
     <string name="show_latest_loading">Bölümler yükleniyor…</string>
     <string name="show_latest_error">Bölümleri görmek için dokun</string>
-    <string name="cd_play_latest">En yeni bölümü aç: %1$s</string>
+    <string name="cd_play_latest">Son bölümü aç: %1$s</string>
     <string name="cd_refresh">Yenile</string>
     <string name="cd_more">Diğer seçenekler</string>
     <string name="badge_transcript">Metin var</string>
@@ -271,4 +261,49 @@
     <string name="feed_parse_error">Bölüm listesi okunamadı. Daha sonra tekrar dene.</string>
     <string name="transcript_load_error">Metin yüklenemedi. İnternet bağlantını kontrol et.</string>
     <string name="two_lines">%1$s\n%2$s</string>
+
+    <!-- ===== Tur 4c — İçerik çeşitlendirme (UI) ===== -->
+    <!-- Radyo sekmesi: bölgeler (§2.3) -->
+    <string name="region_all">Tümü</string>
+    <string name="region_uk">Britanya</string>
+    <string name="region_na">Kuzey Amerika</string>
+    <string name="region_ie">İrlanda</string>
+    <string name="region_oc">Okyanusya</string>
+    <string name="region_af">Afrika</string>
+    <string name="region_as">Asya</string>
+    <string name="cd_region_filter">Bölgeye göre istasyon filtresi</string>
+    <string name="station_section_recent">Son çalınan</string>
+    <string name="station_meta">%1$s · ~%2$s</string>
+    <string name="station_meta_no_genre">~%1$s</string>
+    <string name="station_music_heavy">Müzik ağırlıklı</string>
+    <!-- Üst kart: şu an çalan (§2.2) -->
+    <string name="now_playing_line">♪ %1$s</string>
+    <string name="cd_now_playing">Şu an çalan: %1$s</string>
+
+    <!-- Podcast sekmesi (§4) -->
+    <string name="level_group_beginner">Başlangıç (A2–B1)</string>
+    <string name="level_group_intermediate">Orta (B1–B2)</string>
+    <string name="level_group_advanced">İleri (B2–C1)</string>
+    <string name="show_badge_synced">Senkron metin</string>
+    <string name="show_badge_new">Yeni</string>
+    <string name="show_continue">Devam et: %1$s</string>
+    <string name="cd_continue_episode">Kaldığın yerden devam et: %1$s</string>
+    <string name="show_meta_full">%1$s · %2$s · %3$s · %4$s</string>
+
+    <!-- Ayarlar: seviye (§4) -->
+    <string name="settings_level_title">Seviyem</string>
+    <string name="settings_level_desc">Seviyene uygun diziler Podcast sekmesinde önce gelir; hiçbir dizi gizlenmez.</string>
+    <string name="level_a2">A2</string>
+    <string name="level_b1">B1</string>
+    <string name="level_b2">B2</string>
+    <string name="level_c1">C1</string>
+    <string name="level_unknown">Bilmiyorum</string>
+    <string name="cd_level_chip">Seviye %1$s</string>
+
+    <!-- Oynatıcı: senkron metin (§3.3) -->
+    <string name="follow_transcript">Takip et</string>
+    <string name="cd_follow_transcript">Metni yeniden çalan yerle birlikte kaydır</string>
+    <string name="transcript_sync_hint">Paragrafa dokun: oradan dinle. Uzun bas: metni seç.</string>
+    <string name="transcript_auto_note">Bu metin otomatik oluşturulmuş; küçük hatalar olabilir. Emin olmadığın yeri dinleyerek kontrol et.</string>
+    <string name="transcript_not_ready">NPR metni genelde yayından birkaç saat sonra çıkar. Şimdilik metinsiz dinleyebilir, sonra tekrar deneyebilirsin.</string>
 </resources>

@@ -38,4 +38,9 @@
     <!-- Tur 4b (Q4): bar/mini oynatıcı beyaz metinle 4,9:1; metin rengi #1E1E1E üstünde ~9:1 -->
     <color name="accent_strong">#00806A</color>
     <color name="accent_strong_text">#4DD0B1</color>
+
+    <!-- Tur 4c: "Yeni" rozeti ve çalan paragraf (zemin #4A4215: text_primary ile ~8:1, speaker ile ~5:1) -->
+    <color name="badge_new_bg">#3D2A1A</color>
+    <color name="badge_new_text">#FFB38A</color>
+    <color name="transcript_highlight">#4A4215</color>
 </resources>

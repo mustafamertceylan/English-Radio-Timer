@@ -42,10 +42,15 @@ public final class PodcastStore {
     public static final class Feed {
         public final List<Episode> episodes;
         public final long fetchedAtMillis;
+        /** Koşullu GET doğrulayıcıları (yoksa null). */
+        @Nullable public final String etag;
+        @Nullable public final String lastModified;
 
-        Feed(List<Episode> episodes, long fetchedAtMillis) {
+        Feed(List<Episode> episodes, long fetchedAtMillis, @Nullable String etag, @Nullable String lastModified) {
             this.episodes = episodes;
             this.fetchedAtMillis = fetchedAtMillis;
+            this.etag = etag;
+            this.lastModified = lastModified;
         }
     }
 
@@ -54,6 +59,8 @@ public final class PodcastStore {
         public long positionMs;
         public long durationMs;
         public boolean everCompleted;
+        /** Konumun son kaydedildiği an (epoch ms); eski kayıtta 0. */
+        public long lastPlayedAt;
         @Nullable public String creditDay;
         public int creditCount;
         /** Açık oturumun başlangıcı (epoch ms); 0 ⇒ açık oturum yok. */
@@ -163,20 +170,55 @@ public final class PodcastStore {
             JSONArray arr = o.getJSONArray("episodes");
             List<Episode> list = new ArrayList<>(arr.length());
             for (int i = 0; i < arr.length(); i++) {
-                JSONObject e = arr.getJSONObject(i);
-                list.add(new Episode(e.getString("id"), showId, e.getString("title"),
-                        e.isNull("page") ? null : e.optString("page", null),
-                        e.getString("vpid"), e.optLong("pub"), e.optLong("dur")));
+                Episode ep = episodeFromJson(arr.getJSONObject(i), showId);
+                if (ep != null) list.add(ep);
             }
-            return new Feed(list, o.optLong("fetchedAt"));
+            return new Feed(list, o.optLong("fetchedAt"), optStringOrNull(o, "etag"), optStringOrNull(o, "lastMod"));
         } catch (JSONException e) {
             Log.w(TAG, "Feed önbelleği bozuk: " + showId, e);
             return null;
         }
     }
 
+    /**
+     * Bölüm JSON'u ⇒ Episode (Tur 4 önbelleğiyle geriye uyumlu): {@code tType} yoksa {@code page} doluysa
+     * BBC sayfası sayılır ve {@code tUrl = page}. {@code vpid} ve {@code audio} ikisi de yoksa null (atlanır).
+     */
+    @Nullable
+    static Episode episodeFromJson(JSONObject e, String showId) throws JSONException {
+        String page = optStringOrNull(e, "page");
+        String vpid = optStringOrNull(e, "vpid");
+        String audio = optStringOrNull(e, "audio");
+        if (vpid == null && audio == null) return null;
+        String tType;
+        String tUrl;
+        if (e.has("tType")) {
+            tType = e.optString("tType", Episode.TT_NONE);
+            tUrl = optStringOrNull(e, "tUrl");
+        } else {
+            tType = page != null ? Episode.TT_BBC_PAGE : Episode.TT_NONE;
+            tUrl = page;
+        }
+        return new Episode(e.getString("id"), showId, e.getString("title"), page, vpid, audio, tUrl, tType,
+                e.optLong("pub"), e.optLong("dur"));
+    }
+
+    @Nullable
+    private static String optStringOrNull(JSONObject o, String key) {
+        if (!o.has(key) || o.isNull(key)) return null;
+        String v = o.optString(key, null);
+        return v == null || v.isEmpty() ? null : v;
+    }
+
     @WorkerThread
     public static void saveFeed(Context c, String showId, List<Episode> episodes, long fetchedAt) {
+        saveFeed(c, showId, episodes, fetchedAt, null, null);
+    }
+
+    /** Feed'i doğrulayıcılarıyla (ETag / Last-Modified) kaydeder. */
+    @WorkerThread
+    public static void saveFeed(Context c, String showId, List<Episode> episodes, long fetchedAt,
+                                @Nullable String etag, @Nullable String lastModified) {
         try {
             JSONArray arr = new JSONArray();
             for (Episode e : episodes) {
@@ -184,13 +226,18 @@ public final class PodcastStore {
                 o.put("id", e.id);
                 o.put("title", e.title);
                 o.put("page", e.pageUrl == null ? JSONObject.NULL : e.pageUrl);
-                o.put("vpid", e.vpid);
+                if (e.vpid != null) o.put("vpid", e.vpid);
+                if (e.audioUrl != null) o.put("audio", e.audioUrl);
+                if (e.transcriptUrl != null) o.put("tUrl", e.transcriptUrl);
+                o.put("tType", e.transcriptType);
                 o.put("pub", e.pubDateMillis);
                 o.put("dur", e.durationMs);
                 arr.put(o);
             }
             JSONObject root = new JSONObject();
             root.put("fetchedAt", fetchedAt);
+            if (etag != null) root.put("etag", etag);
+            if (lastModified != null) root.put("lastMod", lastModified);
             root.put("episodes", arr);
             writeAtomic(feedFile(c, showId), root.toString());
         } catch (JSONException | IOException e) {
@@ -212,9 +259,9 @@ public final class PodcastStore {
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject p = arr.getJSONObject(i);
                 list.add(new Transcript.Paragraph(p.isNull("speaker") ? null : p.optString("speaker", null),
-                        p.getString("text"), p.optBoolean("heading")));
+                        p.getString("text"), p.optBoolean("heading"), p.optLong("s", -1L), p.optLong("e", -1L)));
             }
-            return new Transcript(list, o.optString("source"));
+            return new Transcript(list, o.optString("source"), o.optBoolean("auto"));
         } catch (JSONException e) {
             Log.w(TAG, "Transkript önbelleği bozuk", e);
             return null;
@@ -230,10 +277,13 @@ public final class PodcastStore {
                 o.put("speaker", p.speaker == null ? JSONObject.NULL : p.speaker);
                 o.put("text", p.text);
                 o.put("heading", p.heading);
+                if (p.startMs >= 0) o.put("s", p.startMs);
+                if (p.endMs >= 0) o.put("e", p.endMs);
                 arr.put(o);
             }
             JSONObject root = new JSONObject();
             root.put("source", t.sourceUrl);
+            if (t.autoGenerated) root.put("auto", true);
             root.put("paragraphs", arr);
             writeAtomic(transcriptFile(c, guid), root.toString());
         } catch (JSONException | IOException e) {
@@ -266,6 +316,7 @@ public final class PodcastStore {
                 o.put("pos", r.positionMs);
                 o.put("dur", r.durationMs);
                 o.put("ever", r.everCompleted);
+                if (r.lastPlayedAt > 0) o.put("lp", r.lastPlayedAt);
                 if (r.creditDay != null) {
                     o.put("creditDay", r.creditDay);
                     o.put("creditCount", r.creditCount);
@@ -306,6 +357,7 @@ public final class PodcastStore {
                     r.positionMs = o.optLong("pos");
                     r.durationMs = o.optLong("dur");
                     r.everCompleted = o.optBoolean("ever");
+                    r.lastPlayedAt = o.optLong("lp");
                     r.creditDay = o.has("creditDay") ? o.optString("creditDay") : null;
                     r.creditCount = o.optInt("creditCount");
                     r.sessionStart = o.optLong("session");
@@ -335,7 +387,7 @@ public final class PodcastStore {
         for (Map.Entry<String, EpisodeRecord> en : state(c).records.entrySet()) {
             EpisodeRecord r = en.getValue();
             out.put(en.getKey(), new EpisodeState(r.positionMs, r.durationMs,
-                    r.creditsOn(todayKey), r.everCompleted));
+                    r.creditsOn(todayKey), r.everCompleted, r.lastPlayedAt));
         }
         return out;
     }

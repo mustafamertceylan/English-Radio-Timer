@@ -23,6 +23,7 @@ import androidx.core.app.NotificationManagerCompat;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
@@ -65,6 +66,13 @@ public class RadioService extends Service {
     public static final String EXTRA_STATION_NAME = "station_name";
     /** long: uyku zamanlayıcı yoksa 0, varsa kalan ms (>0). */
     public static final String EXTRA_SLEEP_REMAINING_MS = "sleep_remaining_ms";
+    /**
+     * String (Tur 4c §2.2): canlı yayının "şu an çalan" başlığı (ICY StreamTitle / HLS ID3). Her yayında
+     * bulunur; yoksa, bölüm modunda, istasyon değişince ve durunca "".
+     */
+    public static final String EXTRA_NOW_PLAYING = "now_playing";
+    /** "Şu an çalan" başlığının en uzun hali (karakter). */
+    static final int MAX_NOW_PLAYING_CHARS = 120;
     /** String: {@link #MEDIA_LIVE} | {@link #MEDIA_EPISODE}. */
     public static final String EXTRA_MEDIA_TYPE = "media_type";
     /** String; bölüm modunda dolu (PLAY_EPISODE'un da girdisi). */
@@ -145,8 +153,12 @@ public class RadioService extends Service {
     private static final long SLEEP_FADE_MS = 30_000L;
     private static final long SLEEP_FADE_STEP_MS = 1000L;
 
-    private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-            + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36";
+    /**
+     * Uygulamaya özgü UA. Tarayıcı UA'sı (Mozilla/Chrome) KULLANILMAZ: StreamTheWorld (CBC, C-SPAN, RTÉ,
+     * SAfm, CNA938) tarayıcılara yalnız 32 KB önizleme verip bağlantıyı kesiyor, NPR ise hiç yanıt vermiyor
+     * (curl + cihaz, 2026-12-01; docs/tur4c-kararlar.md §8). 17 istasyonun hepsi bu UA ile akış veriyor.
+     */
+    private static final String USER_AGENT = "RadioTimer/1.0 (Linux; Android) ExoPlayerLib/1.2.1";
 
     /**
      * Çalma oturumu var mı (playWhenReady açık ve idle/error değil). ReminderReceiver okur;
@@ -210,6 +222,8 @@ public class RadioService extends Service {
 
     private String currentStationUrl;
     private String currentStationName;
+    /** Canlı moddaki "şu an çalan" başlığı; yoksa "". */
+    private String nowPlaying = "";
 
     // Sayaç / kalıcılık
     private String currentDayKey;
@@ -390,7 +404,12 @@ public class RadioService extends Service {
             public void onPlaybackStateChanged(int playbackState) {
                 if (playbackState == Player.STATE_READY) {
                     isPlayerReady = true;
+                    boolean wasSwitching = isSwitchingSource;
                     isSwitchingSource = false;
+                    if (wasSwitching && !episodeMode && exoPlayer != null) {
+                        // Kaynak değişirken gelen ilk ICY/ID3 başlığı (READY'den önce) kaçmasın.
+                        nowPlaying = cleanNowPlaying(exoPlayer.getMediaMetadata().title, currentStationName);
+                    }
                 }
                 deriveState();
             }
@@ -412,6 +431,13 @@ public class RadioService extends Service {
             @Override
             public void onPlayerError(PlaybackException error) {
                 handlePlayerError(error);
+            }
+
+            @Override
+            public void onMediaMetadataChanged(MediaMetadata mediaMetadata) {
+                // §2.2: ICY StreamTitle / HLS ID3 başlığı yalnız canlı modda; kaynak değişirken gelen eskisi alınmaz.
+                if (episodeMode || isSwitchingSource) return;
+                setNowPlaying(cleanNowPlaying(mediaMetadata.title, currentStationName));
             }
 
             @Override
@@ -488,6 +514,7 @@ public class RadioService extends Service {
 
         int ps = exoPlayer.getPlaybackState();
         if (prepare || !hasMedia || ps == Player.STATE_IDLE || ps == Player.STATE_ENDED) {
+            nowPlaying = ""; // yeni kaynak: eski başlık taşınmaz
             isSwitchingSource = true;
             exoPlayer.setPlayWhenReady(false);
             exoPlayer.stop();
@@ -533,6 +560,7 @@ public class RadioService extends Service {
         inError = false;
         errorCode = null;
         errorMessage = null;
+        nowPlaying = "";
         setState(STATE_IDLE);
         saveIfDirty();
         broadcastState();
@@ -874,6 +902,28 @@ public class RadioService extends Service {
         });
     }
 
+    // ------------------------------------------------------------------ şu an çalan (Tur 4c §2.2)
+
+    private void setNowPlaying(String value) {
+        if (value.equals(nowPlaying)) return;
+        nowPlaying = value;
+        updateNotification(false);
+        broadcastState();
+    }
+
+    /**
+     * Saf: yayın başlığı ⇒ gösterilecek metin. Boşluklar sadeleşir, en çok {@link #MAX_NOW_PLAYING_CHARS}
+     * karakter; boşsa ya da istasyon adına eşitse (büyük/küçük harf duyarsız) "".
+     */
+    static String cleanNowPlaying(@Nullable CharSequence title, @Nullable String stationName) {
+        if (title == null) return "";
+        String t = title.toString().replace('\u00A0', ' ').replaceAll("\\s+", " ").trim();
+        if (t.isEmpty()) return "";
+        if (stationName != null && t.equalsIgnoreCase(stationName.trim())) return "";
+        if (t.length() > MAX_NOW_PLAYING_CHARS) t = t.substring(0, MAX_NOW_PLAYING_CHARS).trim();
+        return t;
+    }
+
     // ------------------------------------------------------------------ broadcast
 
     private void broadcastState() {
@@ -899,6 +949,7 @@ public class RadioService extends Service {
         i.putExtra(EXTRA_STATION_URL, currentStationUrl);
         i.putExtra(EXTRA_STATION_NAME, currentStationName);
         i.putExtra(EXTRA_SLEEP_REMAINING_MS, sleepRemainingMs());
+        i.putExtra(EXTRA_NOW_PLAYING, episodeMode ? "" : nowPlaying);
         i.putExtra(EXTRA_MEDIA_TYPE, episodeMode ? MEDIA_EPISODE : MEDIA_LIVE);
         i.putExtra(EXTRA_LAST_CREDIT_ID, lastCreditId);
         i.putExtra(EXTRA_LAST_CREDIT_MS, lastCreditMs);
@@ -958,6 +1009,7 @@ public class RadioService extends Service {
             case STATE_INTERRUPTED:
                 return getString(R.string.notif_interrupted);
             default: {
+                if (!nowPlaying.isEmpty()) return nowPlaying; // §2.2: çalan parça/program
                 long goal = prefs.getGoalFor(currentDayKey);
                 if (timePlayedToday >= goal) {
                     return getString(R.string.notif_goal_done_ongoing,
@@ -1180,6 +1232,7 @@ public class RadioService extends Service {
             saveIfDirty();
         }
         episodeMode = true;
+        nowPlaying = "";
         currentEpisode = null;
         currentEpisodeUri = null;
         currentShowId = showId;
@@ -1223,7 +1276,12 @@ public class RadioService extends Service {
         Uri uri = null;
         if (e != null) {
             try {
-                uri = local != null ? Uri.fromFile(local) : Uri.parse(BbcAudioUrl.fromVpid(e.vpid));
+                String remote = e.audioUri();
+                if (local != null) {
+                    uri = Uri.fromFile(local);
+                } else if (remote != null) {
+                    uri = Uri.parse(remote);
+                }
             } catch (IllegalArgumentException ex) {
                 Log.w(TAG, "Bölüm URL'si kurulamadı", ex);
             }
@@ -1266,7 +1324,8 @@ public class RadioService extends Service {
             if (path == null || !new File(path).isFile()) {
                 // P3: indirilen dosya silinmiş: akışa düş.
                 try {
-                    currentEpisodeUri = Uri.parse(BbcAudioUrl.fromVpid(currentEpisode.vpid));
+                    String remote = currentEpisode.audioUri();
+                    if (remote != null) currentEpisodeUri = Uri.parse(remote);
                 } catch (IllegalArgumentException ex) {
                     Log.w(TAG, "Akış URL'si kurulamadı", ex);
                 }
@@ -1443,6 +1502,7 @@ public class RadioService extends Service {
             PodcastStore.StateData st = PodcastStore.state(app);
             PodcastStore.EpisodeRecord r = st.getOrCreate(guid);
             r.positionMs = pos;
+            r.lastPlayedAt = System.currentTimeMillis();
             if (dur > 0) r.durationMs = dur;
             long granted = 0L;
             boolean limited = false;
@@ -1510,6 +1570,7 @@ public class RadioService extends Service {
         return lastSaveFuture = AppExecutors.diskIO().submit(() -> {
             PodcastStore.EpisodeRecord r = PodcastStore.state(app).getOrCreate(guid);
             r.positionMs = pos;
+            r.lastPlayedAt = System.currentTimeMillis();
             if (dur > 0) r.durationMs = dur;
             r.sessionStart = session;
             r.coverage = cov;

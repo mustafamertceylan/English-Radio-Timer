@@ -174,6 +174,8 @@ public class SettingsActivity extends AppCompatActivity {
         });
         updateReminderUi();
 
+        setupLevelChips();
+
         // ===== İndirilenler (Tur 4) =====
         downloadsSummary = findViewById(R.id.downloadsSummary);
         downloadsDeleteAll = findViewById(R.id.downloadsDeleteAll);
@@ -211,6 +213,35 @@ public class SettingsActivity extends AppCompatActivity {
         updateReminderUi();
         wifiOnlySwitch.setChecked(preferenceHelper.isDownloadWifiOnly());
         refreshDownloadsSummary();
+    }
+
+    // ===== Seviyem (Tur 4c §4) =====
+
+    /** Chip id'leri ile PreferenceHelper seviye değerleri aynı sırada ("" = Bilmiyorum). */
+    private static final int[] LEVEL_CHIP_IDS = {
+            R.id.chipLevelA2, R.id.chipLevelB1, R.id.chipLevelB2, R.id.chipLevelC1, R.id.chipLevelUnknown
+    };
+    private static final String[] LEVEL_VALUES = {"A2", "B1", "B2", "C1", ""};
+
+    /** Kayıtlı seviyeyi işaretler; dokunuş anında kaydeder (programatik işaretleme kaydetmez). */
+    private void setupLevelChips() {
+        ChipGroup group = findViewById(R.id.levelChipGroup);
+        String saved = preferenceHelper.getUserLevel();
+        int checked = R.id.chipLevelUnknown;
+        for (int i = 0; i < LEVEL_VALUES.length; i++) {
+            if (LEVEL_VALUES[i].equals(saved)) checked = LEVEL_CHIP_IDS[i];
+            if (!LEVEL_VALUES[i].isEmpty()) {
+                findViewById(LEVEL_CHIP_IDS[i]).setContentDescription(
+                        getString(R.string.cd_level_chip, LEVEL_VALUES[i]));
+            }
+        }
+        group.check(checked);
+        group.setOnCheckedStateChangeListener((g, ids) -> {
+            if (ids.isEmpty() || suppressChipSave) return;
+            for (int i = 0; i < LEVEL_CHIP_IDS.length; i++) {
+                if (LEVEL_CHIP_IDS[i] == ids.get(0)) preferenceHelper.setUserLevel(LEVEL_VALUES[i]);
+            }
+        });
     }
 
     // ===== İndirilenler (Tur 4) =====

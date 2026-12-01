@@ -11,6 +11,7 @@ import androidx.annotation.WorkerThread;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -21,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>Callback birden çok kez çağrılabilir: önce önbellek ({@code fromCache=true}), ardından ağ sonucu
  * ({@code fromCache=false}). Hata durumunda {@code error != null} ve {@code data} eldeki önbellek
  * (yoksa null) olur. Hata kodları: {@link #ERROR_NETWORK}, {@link #ERROR_PARSE}, {@link #ERROR_NO_PAGE},
- * {@link #ERROR_UNKNOWN_SHOW}.
+ * {@link #ERROR_NOT_READY}, {@link #ERROR_UNKNOWN_SHOW}.
  */
 public final class PodcastRepository {
     private static final String TAG = "PodcastRepository";
@@ -30,6 +31,8 @@ public final class PodcastRepository {
     public static final String ERROR_PARSE = "parse";
     public static final String ERROR_NO_PAGE = "no_page";
     public static final String ERROR_UNKNOWN_SHOW = "unknown_show";
+    /** NPR: metin sayfası henüz yayımlanmamış (aynı gün); önbelleğe yazılmaz, sonra tekrar denenebilir. */
+    public static final String ERROR_NOT_READY = "not_ready";
 
     /** Önbellek bu süreden eskiyse ağdan yenilenir. */
     public static final long FEED_MAX_AGE_MS = 6L * 60 * 60 * 1000;
@@ -46,6 +49,8 @@ public final class PodcastRepository {
     private final Handler main = new Handler(Looper.getMainLooper());
     /** guid ⇒ bölüm (yüklenen feed'lerden). */
     private final Map<String, Episode> byId = new ConcurrentHashMap<>();
+    /** showId ⇒ süren feed isteğini bekleyen callback'ler (F14). */
+    private final Map<String, List<Callback<List<Episode>>>> inFlight = new HashMap<>();
 
     private PodcastRepository(Context app) {
         this.app = app;
@@ -65,7 +70,12 @@ public final class PodcastRepository {
         return r;
     }
 
-    /** Önce önbellek; önbellek yoksa, 6 saatten eskiyse ya da forceRefresh ise ağdan yeniler. */
+    /**
+     * Önce önbellek; önbellek yoksa, 6 saatten eskiyse ya da forceRefresh ise ağdan yeniler.
+     * Aynı dizi için süren ağ isteği varsa yenisi açılmaz; callback o isteğin sonucuna eklenir (F14).
+     * Önbellekte ETag/Last-Modified varsa koşullu GET yapılır; 304 ⇒ yalnız fetchedAt güncellenir ve önbellek
+     * listesi {@code fromCache=false} ile döner (F13c).
+     */
     public void loadEpisodes(final String showId, final boolean forceRefresh, final Callback<List<Episode>> cb) {
         final PodcastShow show = PodcastCatalog.find(showId);
         if (show == null) {
@@ -73,7 +83,7 @@ public final class PodcastRepository {
             return;
         }
         AppExecutors.diskIO().execute(() -> {
-            PodcastStore.Feed cached = PodcastStore.loadFeed(app, showId);
+            final PodcastStore.Feed cached = PodcastStore.loadFeed(app, showId);
             final List<Episode> cachedList = cached != null ? cached.episodes : null;
             if (cachedList != null) {
                 remember(cachedList);
@@ -83,30 +93,70 @@ public final class PodcastRepository {
                     || System.currentTimeMillis() - cached.fetchedAtMillis > FEED_MAX_AGE_MS
                     || cached.fetchedAtMillis > System.currentTimeMillis(); // saat geri alındıysa
             if (!forceRefresh && !stale) return;
-            AppExecutors.networkIO().execute(() -> {
-                final List<Episode> fresh;
-                try {
-                    fresh = RssParser.parse(HttpFetcher.fetchText(show.feedUrl, HttpFetcher.MAX_FEED_BYTES), showId);
-                } catch (Exception e) {
-                    Log.w(TAG, "Feed indirilemedi: " + showId, e);
-                    main.post(() -> cb.onResult(cachedList, true, ERROR_NETWORK));
+            synchronized (inFlight) {
+                List<Callback<List<Episode>>> waiting = inFlight.get(showId);
+                if (waiting != null) {
+                    waiting.add(cb); // F14: aynı dizi için ikinci istek açılmaz
                     return;
                 }
-                if (fresh.isEmpty()) {
-                    main.post(() -> cb.onResult(cachedList, true, ERROR_PARSE));
-                    return;
-                }
-                final List<Episode> list = Collections.unmodifiableList(new ArrayList<>(fresh));
-                remember(list);
-                AppExecutors.diskIO().execute(() -> {
-                    PodcastStore.saveFeed(app, showId, list, System.currentTimeMillis());
-                    main.post(() -> cb.onResult(list, false, null));
-                });
-            });
+                waiting = new ArrayList<>();
+                waiting.add(cb);
+                inFlight.put(showId, waiting);
+            }
+            AppExecutors.networkIO().execute(() -> fetchFeed(show, cached));
         });
     }
 
-    /** Önce dosya önbelleği; yoksa bölüm sayfası indirilip ayrıştırılır ve önbelleğe yazılır. */
+    @WorkerThread
+    private void fetchFeed(PodcastShow show, @Nullable PodcastStore.Feed cached) {
+        final String showId = show.id;
+        final List<Episode> cachedList = cached != null ? cached.episodes : null;
+        final HttpFetcher.Response resp;
+        try {
+            resp = HttpFetcher.fetchFeed(show.feedUrl, HttpFetcher.feedLimitFor(showId),
+                    cached != null ? cached.etag : null, cached != null ? cached.lastModified : null);
+        } catch (Exception e) {
+            Log.w(TAG, "Feed indirilemedi: " + showId, e);
+            finishFeed(showId, cachedList, true, ERROR_NETWORK);
+            return;
+        }
+        if (resp.notModified && cachedList != null) {
+            AppExecutors.diskIO().execute(() -> {
+                PodcastStore.saveFeed(app, showId, cachedList, System.currentTimeMillis(),
+                        resp.etag, resp.lastModified);
+                finishFeed(showId, cachedList, false, null);
+            });
+            return;
+        }
+        List<Episode> fresh = RssParser.parse(resp.body, show);
+        if (fresh.isEmpty()) {
+            finishFeed(showId, cachedList, true, ERROR_PARSE);
+            return;
+        }
+        final List<Episode> list = Collections.unmodifiableList(new ArrayList<>(fresh));
+        remember(list);
+        AppExecutors.diskIO().execute(() -> {
+            PodcastStore.saveFeed(app, showId, list, System.currentTimeMillis(), resp.etag, resp.lastModified);
+            finishFeed(showId, list, false, null);
+        });
+    }
+
+    /** Bekleyen bütün callback'lere sonucu ana thread'de iletir ve isteği kapatır. */
+    private void finishFeed(String showId, @Nullable List<Episode> data, boolean fromCache, @Nullable String error) {
+        final List<Callback<List<Episode>>> waiting;
+        synchronized (inFlight) {
+            waiting = inFlight.remove(showId);
+        }
+        if (waiting == null) return;
+        main.post(() -> {
+            for (Callback<List<Episode>> c : waiting) c.onResult(data, fromCache, error);
+        });
+    }
+
+    /**
+     * Önce dosya önbelleği; yoksa metin {@link Episode#transcriptType}'a göre indirilip ayrıştırılır
+     * (BBC sayfası, VTT, SRT, NPR sayfası) ve yalnız başarılıysa önbelleğe yazılır.
+     */
     public void loadTranscript(final Episode e, final Callback<Transcript> cb) {
         AppExecutors.diskIO().execute(() -> {
             Transcript cached = PodcastStore.loadTranscript(app, e.id);
@@ -114,19 +164,26 @@ public final class PodcastRepository {
                 main.post(() -> cb.onResult(cached, true, null));
                 return;
             }
-            if (!e.hasTranscriptPage() || !BbcAudioUrl.isSecure(e.pageUrl)) {
+            final String url = e.transcriptUrl;
+            if (!e.hasTranscript() || !BbcAudioUrl.isSecure(url)) {
                 main.post(() -> cb.onResult(null, false, ERROR_NO_PAGE));
                 return;
             }
             AppExecutors.networkIO().execute(() -> {
-                final Transcript t;
+                final String body;
                 try {
-                    t = TranscriptParser.parse(HttpFetcher.fetchText(e.pageUrl, HttpFetcher.MAX_HTML_BYTES), e.pageUrl);
+                    body = HttpFetcher.fetchText(url, HttpFetcher.MAX_HTML_BYTES);
                 } catch (Exception ex) {
-                    Log.w(TAG, "Bölüm sayfası indirilemedi", ex);
+                    Log.w(TAG, "Metin indirilemedi", ex);
                     main.post(() -> cb.onResult(null, false, ERROR_NETWORK));
                     return;
                 }
+                // F5: işaretçi yok + "no-transcript" ⇒ henüz yayımlanmadı; yalnız işaretçi yoksa PARSE.
+                if (Episode.TT_NPR_PAGE.equals(e.transcriptType) && NprTranscriptParser.isNotReady(body)) {
+                    main.post(() -> cb.onResult(null, false, ERROR_NOT_READY));
+                    return;
+                }
+                final Transcript t = parseTranscript(e.transcriptType, body, url, e.showId);
                 if (t == null) {
                     main.post(() -> cb.onResult(null, false, ERROR_PARSE));
                     return;
@@ -137,6 +194,28 @@ public final class PodcastRepository {
                 });
             });
         });
+    }
+
+    /** Türüne göre ayrıştırır; başarısızsa null. */
+    @Nullable
+    static Transcript parseTranscript(String type, @Nullable String body, String url, @Nullable String showId) {
+        try {
+            switch (type) {
+                case Episode.TT_BBC_PAGE:
+                    return TranscriptParser.parse(body, url);
+                case Episode.TT_NPR_PAGE:
+                    return NprTranscriptParser.parse(body, url);
+                case Episode.TT_VTT:
+                case Episode.TT_SRT:
+                    return TimedTextParser.toTranscript(body, url, showId);
+                default:
+                    return null;
+            }
+        } catch (RuntimeException ex) {
+            // Ayrıştırıcı hatası uygulamayı düşürmesin (ör. beklenmedik biçimde regex taşması).
+            Log.w(TAG, "Metin ayrıştırılamadı: " + type, ex);
+            return null;
+        }
     }
 
     /** guid ⇒ durum (kaldığın yer, bugünkü kredi, tamamlandı mı). */

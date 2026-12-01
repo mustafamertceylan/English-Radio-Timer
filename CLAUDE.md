@@ -1,7 +1,7 @@
 # Radio_Timer — Proje Hatırlatıcısı
 
 ## Amaç
-İngilizce öğrenmek için İngilizce radyo istasyonlarını ve metinli öğrenci podcast'lerini (BBC 6 Minute English, The English We Speak) dinleten ve kullanıcının belirlediği **günlük dinleme hedefini** (varsayılan 4 saat, 1 dk – 24 sa arası; isteğe bağlı ayrı hafta sonu hedefi) takip eden Android uygulaması. Canlı radyoda sayaç yalnızca ses gerçekten çalarken (`STATE_PLAYING`) ilerler; bağlantı koparsa durur. Podcast'te sayaç ilerlemez: bölüm **tamamlanınca** (kapsam ≥%90 + son 30 sn/ENDED) yavaşlatılmamış içerik süresi tek seferde eklenir (aynı bölüm günde en çok 2 kez). Geliştirmeye açık bir proje. Kullanıcı Türkçe iletişim kurar; arayüz Türkçe.
+İngilizce öğrenmek için dünyanın farklı bölgelerinden 17 İngilizce radyo istasyonunu ve 10 metinli podcast dizisini (BBC, senkron VTT/SRT metinli öğrenci podcast'leri, NPR) dinleten ve kullanıcının belirlediği **günlük dinleme hedefini** (varsayılan 4 saat, 1 dk – 24 sa arası; isteğe bağlı ayrı hafta sonu hedefi) takip eden Android uygulaması. Canlı radyoda sayaç yalnızca ses gerçekten çalarken (`STATE_PLAYING`) ilerler; bağlantı koparsa durur. Podcast'te sayaç ilerlemez: bölüm **tamamlanınca** (kapsam ≥%90 + son 30 sn/ENDED) yavaşlatılmamış içerik süresi tek seferde eklenir (aynı bölüm günde en çok 2 kez). Geliştirmeye açık bir proje. Kullanıcı Türkçe iletişim kurar; arayüz Türkçe.
 
 ## Teknoloji
 - Java 11, Android (compileSdk/targetSdk 35, minSdk 24), AGP 8.10.1, Gradle Kotlin DSL, tüm sürümler `gradle/libs.versions.toml`'da
@@ -18,11 +18,11 @@
 | `CalendarActivity` | Kendi ay ızgarası (RecyclerView, `GridLayoutManager(7)`), Türkçe ay/gün adları, Pazartesi başlangıç. Yeşil = hedef tuttu, kırmızı = kayıtlı geçmiş gün tutmadı, bugün halka, gelecek soluk. Ok tuşlarıyla ay değişimi (seçim sıfırlanır), güne dokununca detay; ay/seçim döndürmede korunur. | UI |
 | `MonthGridAdapter` | Takvim hücreleri (`item_calendar_day.xml`); null hücre boş/tıklanamaz; kayıtsız geçmiş gün nötr. | UI |
 | `WeekBarsView` | Haftalık kartın özel View'u (onDraw): 7 çubuk, gün hedefi çentiği, sütun dokunma. | UI |
-| `PodcastShowAdapter` | Podcast sekmesindeki 2 dizi kartı (Metinli etiketi, seviye/uzunluk, "Yeni: … ▶" kısayolu). | UI |
+| `PodcastShowAdapter` | Podcast sekmesi: seviye grupları (`PodcastCatalog.groupOrder(userLevel)`), dizi kartı rozetleri (aksan, Metinli/Senkron metin, Yeni), "Devam et"/"Son bölüm" kısayolu. | UI |
 | `EpisodeListActivity` / `EpisodeAdapter` | Bölüm listesi: "Yalnız metinli"/"İndirilenler" filtreleri, Tamamlandı ✓, kaldığın yer çubuğu, indirme durumu (Wi-Fi diyaloğu), mini oynatıcı; satıra dokunma oynatıcıyı açar ve çalar. | UI |
-| `PlayerActivity` | Tam ekran oynatıcı + seçilebilir metin (varsayılan görünür, gizle/göster, A−/A+), ⟲10/⟳10, hız 0,75/0,9/1/1,25×, kredi Snackbar'ı ve tamamlanma sayfası (yalnız COMPLETED'e geçişte). Ortak `playEpisode`/`stateLabel` yardımcıları burada. | UI |
-| `TranscriptFormatter` / `TranscriptSelectionCallback` | Metin span'leri (konuşmacı kalın/renkli, başlık); seçim menüsü (Kopyala, sistem Çevir; "Kelime kartına ekle" gizli, Tur 6). | UI |
-| `StationAdapter` | İstasyon satırları: aksan etiketi, çalma ikonu, bağlanıyor/hata göstergesi (`interrupted` = çalıyor gibi). | UI |
+| `PlayerActivity` | Tam ekran oynatıcı + seçilebilir metin; senkron metinde çalan paragraf vurgusu, otomatik takip + "Takip et", tek dokunuşla paragrafa atlama (uzun basma seçimi korunur), otomatik metin notu (varsayılan görünür, gizle/göster, A−/A+), ⟲10/⟳10, hız 0,75/0,9/1/1,25×, kredi Snackbar'ı ve tamamlanma sayfası (yalnız COMPLETED'e geçişte). Ortak `playEpisode`/`stateLabel` yardımcıları burada. | UI |
+| `TranscriptFormatter` / `TranscriptSelectionCallback` | Metin span'leri (konuşmacı kalın/renkli, başlık, paragraf aralıkları, senkron vurgu `ParagraphHighlightSpan`); seçim menüsü (Kopyala, sistem Çevir; "Kelime kartına ekle" gizli, Tur 6). | UI |
+| `StationAdapter` | İstasyon satırları: bölge başlıkları, "Son çalınan", iki harfli rozet, "Tür · ~Seviye", müzik ağırlıklı etiketi, çalma/bağlanıyor/hata göstergesi (`interrupted` = çalıyor gibi). Bölge chip'leri `MainActivity`'de. | UI |
 | `RadioService` | Foreground service, **canlı + bölüm modu** (tek player; `PLAY_EPISODE`/`SEEK`/`SET_SPEED`, kapsam takibi, kredi, `STATE_COMPLETED`, konum kaydı, ⟲10 bildirim eylemi), durum makinesi (`PlaybackDecisions` ile), ExoPlayer (`ensurePlayer()` ile lazy), audio focus/noisy/wake, saniyelik Handler tick (`tickRunning` bayrağıyla, yalnız aktif durumlarda), 15 sn'de bir + `onTaskRemoved`/`onDestroy`'da kayıt, gün değişimi, uyku zamanlayıcı (son 30 sn ses kısma, bitince `handleStop`), bildirimler (oynatma ID 1, kutlama ID 2). | Backend |
 | `GoalRules` | Saf: `goalFor(dateKey, weekday, weekend, enabled)` (Cmt/Paz hafta sonu). | Backend |
 | `ReminderMath` | Saf: `nextTriggerMillis` (DST güvenli), `shouldNotify`, `isSameDay`. | Backend |
@@ -31,26 +31,27 @@
 | `SystemEventsReceiver` | BOOT_COMPLETED / MY_PACKAGE_REPLACED / TIME_SET / TIMEZONE_CHANGED ⇒ `ReminderScheduler.sync`. | Backend |
 | `NotificationChannels` | `ensure(ctx)`: `radio_playback`, `goal_events`, `daily_reminder` kanalları (servis, receiver, MainActivity çağırır). | Backend |
 | `EpisodeProgressMath` | Saf: kapsam aralıkları, tick kabulü (hızdan bağımsız), tamamlanma eşiği, kredi, günlük 2 sınırı, kaldığın yer. | Backend |
-| `PodcastCatalog` / `PodcastShow` / `Episode` / `Transcript` / `EpisodeState` | Sabit 2 dizi (6me, tews) ve veri modelleri (guid birincil anahtar). | Backend |
-| `PodcastRepository` | Feed/metin/durum yükleme (önce önbellek, 6 sa'ten eskiyse ağ); callback'ler ana thread'de. | Backend |
+| `PodcastCatalog` / `PodcastShow` / `Episode` / `Transcript` / `EpisodeState` | Sabit 10 dizi (6me, tews, work, send, easy, quiet, dtbe, sw, pm, uf; `source` BBC/RSS/NPR, `levelGroup`, `badge`) ve modeller: `Episode.audioUri()`/`transcriptType` (bbc/vtt/srt/npr), `Transcript` paragraf `startMs/endMs` + `indexAt` + `autoGenerated`, `EpisodeState.lastPlayedAt`. | Backend |
+| `TimedTextParser` / `NprTranscriptParser` | Saf: VTT/SRT → cümle paragrafları (jenerik konuşmacı gizlenir); npr.org transkript sayfası (`ERROR_NOT_READY` ayrımı). | Backend |
+| `PodcastRepository` | Feed/metin/durum yükleme (önce önbellek, 6 sa'ten eskiyse ağ; ETag/Last-Modified koşullu GET; dizi başına süren istek birleştirme); callback'ler ana thread'de. | Backend |
 | `PodcastStore` | `filesDir/podcasts/` JSON (feeds, transcripts, state.json); atomik yazma, yalnız diskIO. | Backend |
 | `PodcastDownloads` | Android DownloadManager sarmalayıcısı (`getExternalFilesDir("podcasts")`, Wi-Fi-only, durum eşleme). | Backend |
-| `HttpFetcher` / `RssParser` / `TranscriptParser` / `BbcAudioUrl` | Yalnız-https indirme (boyut sınırları); string tabanlı RSS; BBC sayfasından metin çıkarma; vpid → HTTPS mediaselector ses URL'si (feed'deki http enclosure KULLANILMAZ). | Backend |
+| `HttpFetcher` / `RssParser` / `TranscriptParser` / `BbcAudioUrl` | Yalnız-https indirme (gzip; feed sınırda kesilir: send/sw 1,5 MB, diğerleri 4 MB); string tabanlı RSS (BBC/genel `podcast:transcript`/NPR dalları); BBC sayfasından metin çıkarma; vpid → HTTPS mediaselector ses URL'si (feed'deki http enclosure KULLANILMAZ). | Backend |
 | `PlaybackDecisions` | Saf: `resolveState` (8 öncelikli durum kuralı), `decideToggle` (PAUSE/RESUME/REPREPARE, `STALE_PAUSE_MS`=30 sn), `counterShouldRun`, `isSuppressed`. | Backend |
 | `CalendarMath` | Saf: `monthCells` (Pazartesi başlangıçlı, 7'nin katı), `daysInMonth`, `addMonths`, `currentYearMonth`. | Backend |
-| `StationRepository` | Sabit 6 istasyon listesi (tek kaynak), `getDefault()`, `findByUrl()`. | Backend |
-| `Station` | Değişmez model: ad, URL, aksan (`ACCENT_*`). | Backend |
+| `StationRepository` | Sabit 17 istasyon (6 bölge; tek kaynak), `regions()`, `byRegion()`, `getDefault()` (BBC WS), `findByUrl()` (eski CBC URL'si takma ad). | Backend |
+| `Station` | Değişmez model: ad, URL, bölge (`REGION_*`), rozet, tür, seviye, müzik ağırlıklı. | Backend |
 | `AppDatabase` / `ListeningDao` / `ListeningLog` | Room v1, `listening_logs(date PK "yyyy-MM-dd", durationMillis, isGoalReached)`. DAO: `getLogByDate`, `getLogsForMonth`, `getTotalTimeForMonth` (COALESCE), `getReachedDates`, `markGoalReachedIfAtLeast`. | Backend |
-| `PreferenceHelper` | `getGoalFor(dateKey)` (tek giriş noktası; `daily_goal` = hafta içi), hafta sonu hedefi/anahtarı, hatırlatma (açık/dakika/son tarih), son istasyon, son kutlama tarihi, bildirim izni soruldu mu. `getDailyGoal` YOK. | Backend |
+| `PreferenceHelper` | `getGoalFor(dateKey)` (tek giriş noktası; `daily_goal` = hafta içi), hafta sonu hedefi/anahtarı, seviye (`getUserLevel`), bölge filtresi, senkron ipucu, hatırlatma (açık/dakika/son tarih), son istasyon, son kutlama tarihi, bildirim izni soruldu mu. `getDailyGoal` YOK. | Backend |
 | `StatsHelper` | Yüzde (0–100), seri hesabı, `recomputeGoalFlag` (günün kendi hedefiyle), `WeekSummary`/`weekSummary` (son 7 gün + önceki 7 gün), `loadWeekSummary` (diskIO). | Backend |
 | `TimeFormatter` / `DateKeys` | "sa/dk/sn" biçimleri, geri sayımlar için `roundUpToMinute`; Locale.US tarih anahtarları, `addDays`/`dayOfWeekIso`/`isWeekend` (UTC aritmetik). | Backend |
 | `AppExecutors` | Tek thread'li `diskIO()` (tüm DB/dosya işleri, sıra korunur) + 2 thread'li `networkIO()`. | Backend |
 
-Testler: `app/src/test/.../DateKeysTest`, `StatsHelperTest`, `TimeFormatterTest`, `PlaybackDecisionsTest`, `CalendarMathTest`, `GoalRulesTest`, `ReminderMathTest`, `EpisodeProgressMathTest`, `TranscriptParserTest`, `RssParserTest`, `BbcAudioUrlTest` (136 test; fixture'lar `app/src/test/resources/podcast/`).
-Kaynaklar: tüm metinler `res/values/strings.xml`'de; renkler token olarak `values/colors.xml` + `values-night/colors.xml`.
+Testler: `app/src/test/.../DateKeysTest`, `StatsHelperTest`, `TimeFormatterTest`, `PlaybackDecisionsTest`, `CalendarMathTest`, `GoalRulesTest`, `ReminderMathTest`, `EpisodeProgressMathTest`, `TranscriptParserTest`, `RssParserTest`, `BbcAudioUrlTest`, `TimedTextParserTest`, `NprTranscriptParserTest`, `TranscriptIndexTest`, `StationRepositoryTest`, `PodcastCatalogTest`, `HttpFetcherTest` (191 test; fixture'lar `app/src/test/resources/podcast/`).
+Kaynaklar: UI metinleri `res/values/strings.xml`'de, katalog metinleri (dizi açıklama/seviye/uzunluk, istasyon türleri) `res/values/strings_content.xml`'de (Backend); renkler token olarak `values/colors.xml` + `values-night/colors.xml`.
 
-## Servis ⇄ Activity sözleşmesi (ayrıntı: `docs/tur1-kararlar.md` §2, `docs/tur2-kararlar.md` §3, `docs/tur3-kararlar.md` §3, §9, `docs/tur4-kararlar.md` §2–3, §7)
-- Servis → UI broadcast: `RadioService.ACTION_STATE_UPDATE` (`setPackage` ile; UI `ContextCompat.registerReceiver(..., RECEIVER_NOT_EXPORTED)`). Extra'lar: `millis_played, daily_goal, goal_reached, date_key, is_playing, player_state, error_code, error_message, station_url, station_name, sleep_remaining_ms` — her zaman `RadioService.EXTRA_*` sabitleriyle kullan.
+## Servis ⇄ Activity sözleşmesi (ayrıntı: `docs/tur1-kararlar.md` §2, `docs/tur2-kararlar.md` §3, `docs/tur3-kararlar.md` §3, §9, `docs/tur4-kararlar.md` §2–3, §7, `docs/tur4c-kararlar.md` §2–5, §8)
+- Servis → UI broadcast: `RadioService.ACTION_STATE_UPDATE` (`setPackage` ile; UI `ContextCompat.registerReceiver(..., RECEIVER_NOT_EXPORTED)`). Extra'lar: `millis_played, daily_goal, goal_reached, date_key, is_playing, player_state, error_code, error_message, station_url, station_name, sleep_remaining_ms, now_playing` (canlı modda ICY/HLS başlığı, yoksa "") — her zaman `RadioService.EXTRA_*` sabitleriyle kullan.
 - `player_state`: `idle | connecting | buffering | playing | paused | interrupted | error`; `error_code`: `network | source | unknown`. `interrupted` = playWhenReady açık ama oynatma bastırılmış (kısa focus kaybı); sayaç ilerlemez.
 - `is_playing` kesin olarak playWhenReady demek (connecting/buffering/playing/interrupted ⇒ true).
 - `daily_goal` = `getGoalFor(currentDayKey)`; `goal_reached` = bugünün DB bayrağı **veya** `played >= goal`. Gece yarısında eski günün kaydı eski günün hedefiyle yazılır.
@@ -66,6 +67,8 @@ Kaynaklar: tüm metinler `res/values/strings.xml`'de; renkler token olarak `valu
 - Uçak modu testi: `adb shell cmd connectivity airplane-mode enable|disable` (test sonunda MUTLAKA kapat).
 - Gerçek cihaz: Redmi `23021RAAEG` (API 35, MIUI), USB hata ayıklama. Kilitliyse ekran görüntüsü siyah gelir → kullanıcıdan açmasını iste; test sırasında `adb shell svc power stayon usb`, sonunda `false`.
 - Emülatör: AVD `research` (API 34). `adb` komutlarında Git Bash için `MSYS_NO_PATHCONV=1` gerekir. Emülatör açılışta "System UI isn't responding" verebilir → "Wait".
+- Servis UA'sı `RadioTimer/1.0 (Linux; Android) ExoPlayerLib/1.2.1`: tarayıcı UA'sı KULLANILMAZ (StreamTheWorld 32 KB'ta keser, NPR yanıt vermez). Akış sorunu teşhisinde geçici `EventLogger` işe yarar.
+- MIUI USB kurulumunda telefonda "Yükle" onayı ister (`INSTALL_FAILED_USER_RESTRICTED`).
 - Media3'ün `@UnstableApi` sınıflarını kullanan metotlara `@OptIn(markerClass = UnstableApi.class)` ekle, yoksa lint hata verir.
 
 ## Ekip çalışma modeli (alt ajanlar)
@@ -86,7 +89,7 @@ Akış: (4,5 rapor) → 1 karar → (2,3 paralel uygulama) → derleme → (4,5 
 7. Lint uyarıları (hata yok): bağımlılık sürümleri, `NotifyDataSetChanged`, `PluralsCandidate`, `MonochromeLauncherIcon`, mini oynatıcı Overdraw, kullanılmayan `ic_launcher_foreground`, gereksiz label.
 8. Cihazda canlı denenmeyenler: uyku zamanlayıcının bitişi, `interrupted`, hatırlatmadaki "Dinlemeye başla", hafta sonu gününde etiket, Wi-Fi bekleyen indirme diyaloğu (ölçülü ağda), "Tekrar dinle" ile ikinci kredi. Android 7.x'te hiç denenmedi.
 9. BBC içerik koşulları: metin ve ses yalnız cihazda önbelleğe alınır, yeniden dağıtılmaz (kişisel, ticari olmayan kullanım; risk orta).
-10. Avustralya/Yeni Zelanda istasyonu yok.
+10. Tur 4c backlog'u (`docs/tur4c-kararlar.md` §8.3–8.4): Afrika/Asya chip birleştirme, uzun bölümde ilerleme metni, TalkBack ile paragraftan dinleme, `syncHint`/`autoNote`'un kaydırma alanı dışına taşınması, dinamik reklamın senkronu kaydırması, Radio Scotland cihazda denenmedi, BBC `pool_…/ww` HLS yolları belgelenmemiş (değişirse yeniden tarama). SEND metinleri otomatik (hatalı olabilir); Footglish metinsiz olduğu için çıkarıldı.
 
 ## Değişiklik Günlüğü
 - **2026-11-25 — İlk analiz.** Bu dosya oluşturuldu. Tespit: NPR URL'si 404, CBC URL'si geçersiz ve HLS desteklenmiyordu (son commit "new radio station added but not working"un nedeni).
@@ -126,3 +129,15 @@ Akış: (4,5 rapor) → 1 karar → (2,3 paralel uygulama) → derleme → (4,5 
   - İndirme: DownloadManager, Wi-Fi-only varsayılan + [Wi-Fi'yi bekle][Şimdi indir][İptal]; metin de önbellekte; Ayarlar'da İndirilenler.
   - 4b: tamamlanma sayfası yalnız COMPLETED'de, "Tekrar dinle" yeni oturum açar; satıra dokununca çalar; atlanan bölüm için "süre eklenmedi" metni; süre/hız biçimi her yerde tek (formatShort, "0,75×"); `accent_strong` kontrast token'ları; metin/hata cilaları.
 - **Doğrulama (Tur 4):** `assembleDebug` + 136/136 test + lint (0 hata). Redmi (API 35): sekmeler ve feed'ler, TEWS bölümü 0,75× ile tamamlandı → günlük toplam 5:55 → 8:20 (+2:25, yavaşlatılmamış), tamamlanma sayfası; 6ME bölümü indirildi (6,5 MB) ve **uçak modunda** çaldı + metni göründü; satıra dokununca çalma; bildirim metni tutarlı. Çökme yok.
+- **2026-11-26 — İçerik çeşitlendirme raporu.** Ekip (Ajan 4/5/2) → `docs/icerik-cesitlendirme.md`: curl ile doğrulanmış 8+ yeni radyo (Radio 4, Scotland, RTÉ, Newstalk, ABC, RNZ, SAfm, CNA938…), metinli podcast adayları (BBC For Work; VTT/SRT zaman damgalı: Simple English News Daily, Easy English, Footglish; NPR Short Wave telif riskli), arayüz önerisi (bölge grupları, seviye grupları, senkron metin). Paketler A (dünya radyoları) · B (BBC For Work) · C (senkron metinli podcast'ler) · D (NPR) · E (seviye/keşif); ekip önerisi A+B+C+E. Ürün sahibi 2026-12-01'de **bütün paketleri (A–E)** seçti; telif riski kişisel kullanım için kabul edildi.
+- **2026-12-01 — Tur 4c "İçerik çeşitlendirme" + 4c-b düzeltmeleri.** Karar dokümanı `docs/tur4c-kararlar.md` (Ajan 5 curl doğrulaması §1/§7, düzeltme turu §8).
+  - **Radyo (A):** 17 istasyon, 6 bölge (Britanya · Kuzey Amerika · İrlanda · Okyanusya · Afrika · Asya). Yeni gelenler: BBC Radio 4 ve Scotland (ww HLS), RTÉ, Newstalk, ABC NewsRadio ve RN, RNZ, SAfm, CNA938, C-SPAN, KCRW News24.
+    - Bölge chip'leri, "Son çalınan", rozet ve "Tür · ~Seviye" satırı, üst kartta "♪ Şu an çalan" (ICY).
+    - CBC URL'si aslında CBC Music'ti; Radio One'a düzeltildi (eski URL takma ad).
+  - **Podcast (B/C/D):** BBC For Work; senkron VTT/SRT metinli Simple English News Daily, Easy English, Quiet English, Down to Business English; NPR Short Wave, Planet Money, Up First (npr.org metni).
+    - Senkron metin: vurgu (çubuk + arka plan), takip/"Takip et", dokun-atla, otomatik metin notu.
+  - **Seviye (E):** Ayarlar'da "Seviyem" (A2–C1/Bilmiyorum), podcast seviye grupları, "Yeni"/"Devam et" (son dinlenen, ≥30 sn).
+  - **Ağ:** gzip, koşullu GET (ETag), dizi başına istek birleştirme, büyük feed'lerde kesme, toplu indirme durumu sorgusu.
+  - **Cihazda bulunan kritik hata:** servisin tarayıcı UA'sı StreamTheWorld istasyonlarını 1,6 sn'de kesiyordu (5 istasyon + yeni CBC) → uygulamaya özgü UA.
+  - Şema, bağımlılık ve izin değişmedi.
+- **Doğrulama (Tur 4c):** `assembleDebug` + 191/191 test + lint (0 hata). Redmi (API 35): 16/17 istasyon çaldı; KEXP'te "şu an çalan"; podcast seviye grupları; SEND'de senkron vurgu + dokun-atla + uzun basma seçimi; Up First'te NPR metni ve ses. Çökme yok.

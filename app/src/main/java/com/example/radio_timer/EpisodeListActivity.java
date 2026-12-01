@@ -124,11 +124,16 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
         TextView title = findViewById(R.id.showTitleBar);
         title.setText(show.title);
         ViewCompat.setAccessibilityHeading(title, true);
+        TextView info = findViewById(R.id.showInfo);
+        info.setText(getString(R.string.two_lines, PodcastShowAdapter.metaLine(this, show), getString(show.descRes)));
         findViewById(R.id.btnBack).setOnClickListener(v -> finish());
         findViewById(R.id.btnRefresh).setOnClickListener(v -> load(true));
 
         chipTranscriptOnly = findViewById(R.id.chipTranscriptOnly);
         chipDownloaded = findViewById(R.id.chipDownloaded);
+        // F12: bölümlerinin çoğu metinsiz dizilerde filtre açık başlar. Kullanıcının değişikliği oturum
+        // içinde korunur (Chip işaret durumunu döndürmede kendisi geri yükler; bu satırdan sonra).
+        chipTranscriptOnly.setChecked(PodcastShow.ID_EASY.equals(show.id) || PodcastShow.ID_WORK.equals(show.id));
         chipTranscriptOnly.setOnCheckedChangeListener((b, checked) -> applyFilter());
         chipDownloaded.setOnCheckedChangeListener((b, checked) -> applyFilter());
 
@@ -219,9 +224,11 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
         final List<Episode> snapshot = new ArrayList<>(episodes);
         final Context app = getApplicationContext();
         AppExecutors.diskIO().execute(() -> {
+            // F15: tek toplu sorgu; yalnız bu dizinin bölümleri tutulur (başka dizinin indirmesi yoklamayı sürdürmesin).
+            final Map<String, PodcastDownloads.Info> all = PodcastDownloads.queryAll(app);
             final Map<String, PodcastDownloads.Info> result = new HashMap<>();
             for (Episode e : snapshot) {
-                PodcastDownloads.Info info = PodcastDownloads.query(app, e.id);
+                PodcastDownloads.Info info = all.get(e.id);
                 if (info != null) result.put(e.id, info);
             }
             runOnUiThread(() -> onDownloads(result));
@@ -259,7 +266,7 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
     private void applyFilter() {
         List<Episode> filtered = new ArrayList<>();
         for (Episode e : episodes) {
-            if (chipTranscriptOnly.isChecked() && !e.hasTranscriptPage()) continue;
+            if (chipTranscriptOnly.isChecked() && !e.hasTranscript()) continue;
             if (chipDownloaded.isChecked()
                     && EpisodeAdapter.statusOf(downloads.get(e.id)) != PodcastDownloads.Status.DONE) continue;
             filtered.add(e);
