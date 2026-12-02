@@ -170,4 +170,51 @@ public class EpisodeProgressMathTest {
         assertEquals(1f, EpisodeProgressMath.normalizeSpeed(-1f), 0f);
         for (float s : EpisodeProgressMath.SPEEDS) assertEquals(s, EpisodeProgressMath.normalizeSpeed(s), 0f);
     }
+    @Test
+    public void progressPercentStep5_roundsDownInStepsOf5() {
+        assertEquals(0, EpisodeProgressMath.progressPercentStep5(0L, 600_000L));
+        assertEquals(0, EpisodeProgressMath.progressPercentStep5(29_999L, 600_000L)); // %4,99
+        assertEquals(5, EpisodeProgressMath.progressPercentStep5(30_000L, 600_000L));
+        assertEquals(85, EpisodeProgressMath.progressPercentStep5(539_999L, 600_000L)); // %89,99
+        assertEquals(90, EpisodeProgressMath.progressPercentStep5(540_000L, 600_000L));
+        assertEquals(95, EpisodeProgressMath.progressPercentStep5(599_999L, 600_000L));
+        assertEquals(100, EpisodeProgressMath.progressPercentStep5(600_000L, 600_000L));
+    }
+
+    @Test
+    public void progressPercentStep5_edgeCases() {
+        assertEquals(0, EpisodeProgressMath.progressPercentStep5(10_000L, 0L));   // süre bilinmiyor
+        assertEquals(0, EpisodeProgressMath.progressPercentStep5(10_000L, -5L));
+        assertEquals(0, EpisodeProgressMath.progressPercentStep5(-1L, 600_000L));
+        assertEquals(100, EpisodeProgressMath.progressPercentStep5(700_000L, 600_000L)); // covered > duration
+        // 3 saatlik bölüm
+        assertEquals(50, EpisodeProgressMath.progressPercentStep5(5_400_000L, 10_800_000L));
+    }
+
+    @Test
+    public void canStillComplete_threshold90() {
+        long dur = 600_000L; // %90 = 540 000
+        // Baştan, hiç dinlenmemiş: kalan tamamı ⇒ mümkün
+        assertTrue(EpisodeProgressMath.canStillComplete(0L, dur, 0L));
+        // Tam eşik: 300 000 + (600 000 − 360 000) = 540 000 ⇒ mümkün
+        assertTrue(EpisodeProgressMath.canStillComplete(300_000L, dur, 360_000L));
+        // Eşiğin 1 ms altı ⇒ değil
+        assertFalse(EpisodeProgressMath.canStillComplete(299_999L, dur, 360_000L));
+        // Baştan %20 atlanıp sonra dinlendi: kapsam 0, konum 120 000 ⇒ 480 000 < 540 000
+        assertFalse(EpisodeProgressMath.canStillComplete(0L, dur, 120_000L));
+        // Kapsam zaten ≥ %90 ⇒ her konumda mümkün
+        assertTrue(EpisodeProgressMath.canStillComplete(540_000L, dur, dur));
+    }
+
+    @Test
+    public void canStillComplete_edgeCases() {
+        assertTrue(EpisodeProgressMath.canStillComplete(0L, 0L, 50_000L));  // süre bilinmiyor ⇒ uyarı yok
+        assertTrue(EpisodeProgressMath.canStillComplete(0L, -1L, 0L));
+        // covered > duration ⇒ mümkün
+        assertTrue(EpisodeProgressMath.canStillComplete(700_000L, 600_000L, 600_000L));
+        // Konum süreyi aşarsa süreye kırpılır: kalan 0
+        assertFalse(EpisodeProgressMath.canStillComplete(100_000L, 600_000L, 900_000L));
+        // Negatif konum 0'a kırpılır
+        assertTrue(EpisodeProgressMath.canStillComplete(0L, 600_000L, -10_000L));
+    }
 }

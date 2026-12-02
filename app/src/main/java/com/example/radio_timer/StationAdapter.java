@@ -86,7 +86,7 @@ public class StationAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         notifyDataSetChanged();
     }
 
-    /** Bölge sabitinin Türkçe adı (chip'ler ve başlıklar). */
+    /** Bölge sabitinin ya da filtre grubunun Türkçe adı (chip'ler ve başlıklar). */
     @StringRes
     static int regionLabel(@Nullable String region) {
         if (Station.REGION_UK.equals(region)) return R.string.region_uk;
@@ -95,6 +95,8 @@ public class StationAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         if (Station.REGION_OCEANIA.equals(region)) return R.string.region_oc;
         if (Station.REGION_AFRICA.equals(region)) return R.string.region_af;
         if (Station.REGION_ASIA.equals(region)) return R.string.region_as;
+        // Tur 4d K13: filtre grubu (yalnız chip); eksik olursa chip sessizce "Tümü" görünürdü.
+        if (Station.FILTER_AFRICA_ASIA.equals(region)) return R.string.region_afas;
         return R.string.region_all;
     }
 
@@ -120,6 +122,7 @@ public class StationAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         Object item = items.get(position);
         if (vh instanceof HeaderViewHolder) {
             ((HeaderViewHolder) vh).text.setText((Integer) item);
+            ViewCompat.setAccessibilityHeading(vh.itemView, true); // G10
             return;
         }
         StationViewHolder holder = (StationViewHolder) vh;

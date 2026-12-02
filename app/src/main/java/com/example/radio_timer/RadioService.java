@@ -91,6 +91,8 @@ public class RadioService extends Service {
     /** Son verilen kredi (her yayında taşınır; yoksa "" / 0). UI aynı kimliği ikinci kez göstermez. */
     public static final String EXTRA_LAST_CREDIT_ID = "last_credit_id";
     public static final String EXTRA_LAST_CREDIT_MS = "last_credit_ms";
+    /** long: bölümde dinlenmiş benzersiz içerik süresi (kapsam toplamı); canlı modda 0 (docs/tur4d-kararlar.md K11). */
+    public static final String EXTRA_COVERED_MS = "covered_ms";
 
     public static final String MEDIA_LIVE = "live";
     public static final String MEDIA_EPISODE = "episode";
@@ -120,12 +122,20 @@ public class RadioService extends Service {
     public static final String ACTION_SLEEP_TIMER = "com.example.radio_timer.action.SLEEP_TIMER";
     /** int: 0 = iptal; servis 1..180 aralığına sıkıştırır. */
     public static final String EXTRA_SLEEP_MINUTES = "sleep_minutes";
-    /** EXTRA_SHOW_ID + EXTRA_EPISODE_ID; startForegroundService. */
+    /**
+     * EXTRA_SHOW_ID + EXTRA_EPISODE_ID; startForegroundService. İsteğe bağlı EXTRA_SEEK_TO_MS (long):
+     * kaldığın yer yerine o konumdan başlar (K8).
+     */
     public static final String ACTION_PLAY_EPISODE = "com.example.radio_timer.action.PLAY_EPISODE";
     /** EXTRA_SEEK_DELTA_MS (long) VEYA EXTRA_SEEK_TO_MS (long); startService + try/catch. Canlı modda yok sayılır. */
     public static final String ACTION_SEEK = "com.example.radio_timer.action.SEEK";
     public static final String EXTRA_SEEK_DELTA_MS = "seek_delta_ms";
     public static final String EXTRA_SEEK_TO_MS = "seek_to_ms";
+    /**
+     * boolean (SEEK için, varsayılan false): true ise seek'ten sonra çalmaya başlar; {@code completed} durumunda
+     * seek_to_ms ile birlikte gelirse bölüm o konumdan yeni oturumla yeniden oynatılır (K7).
+     */
+    public static final String EXTRA_PLAY = "play";
     /** EXTRA_SPEED (float: 0.75/0.9/1/1.25); startService + try/catch. Canlı modda yok sayılır. */
     public static final String ACTION_SET_SPEED = "com.example.radio_timer.action.SET_SPEED";
 
@@ -263,6 +273,11 @@ public class RadioService extends Service {
     private long lastEpisodeSaveElapsed = 0L;
     private String lastCreditId = "";
     private long lastCreditMs = 0L;
+    /**
+     * K8: bölüm çözülürken istenen başlangıç konumu (PLAY_EPISODE seek_to_ms ya da SEEK; son gelen kazanır);
+     * yoksa -1. Hazırlanınca kaldığın yerin yerine kullanılır; hata/durdurma/başka kaynak temizler.
+     */
+    private long pendingSeekMs = -1L;
 
     // ------------------------------------------------------------------ yaşam döngüsü
 
@@ -287,7 +302,8 @@ public class RadioService extends Service {
         String action = intent.getAction();
         if (isSleepTimerExpired()) {
             if (ACTION_PLAY_STATION.equals(action) || ACTION_TOGGLE.equals(action)
-                    || ACTION_SLEEP_TIMER.equals(action) || ACTION_PLAY_EPISODE.equals(action)) {
+                    || ACTION_SLEEP_TIMER.equals(action) || ACTION_PLAY_EPISODE.equals(action)
+                    || (ACTION_SEEK.equals(action) && intent.getBooleanExtra(EXTRA_PLAY, false))) {
                 // V1: kullanıcı yeni bir şey istedi; gecikmiş zamanlayıcıyı iptal et, komutu uygula.
                 Log.d(TAG, "Uyku zamanlayıcı süresi geçmiş, iptal edildi; komut uygulanıyor");
                 cancelSleepTimer();
@@ -309,9 +325,13 @@ public class RadioService extends Service {
             toggle();
         } else if (ACTION_PLAY_EPISODE.equals(action)) {
             if (!startForegroundCompat()) return START_NOT_STICKY;
-            handlePlayEpisode(intent.getStringExtra(EXTRA_SHOW_ID), intent.getStringExtra(EXTRA_EPISODE_ID));
+            handlePlayEpisode(intent.getStringExtra(EXTRA_SHOW_ID), intent.getStringExtra(EXTRA_EPISODE_ID),
+                    intent.hasExtra(EXTRA_SEEK_TO_MS) ? Math.max(0L, intent.getLongExtra(EXTRA_SEEK_TO_MS, 0L)) : -1L);
         } else if (ACTION_SEEK.equals(action)) {
-            if (!handleSeek(intent)) handleRequestState(startId);
+            // G1: SEEK startForegroundService ile de gelebilir (servis yokken "atla + çal"); 5 sn kuralı için
+            // her zaman önce ön plana geç. Zaten ön plandaysa yalnız bildirim tazelenir.
+            if (!startForegroundCompat()) return START_NOT_STICKY;
+            if (!handleSeek(intent)) handleSeekWithoutSession(intent);
         } else if (ACTION_SET_SPEED.equals(action)) {
             if (!handleSetSpeed(intent.getFloatExtra(EXTRA_SPEED, 1f))) handleRequestState(startId);
         } else if (ACTION_STOP.equals(action)) {
@@ -544,6 +564,7 @@ public class RadioService extends Service {
         }
         cancelSleepTimer();
         accountPlayTime();
+        pendingSeekMs = -1L; // K8c
         if (episodeMode) {
             captureEpisodePosition();
             saveEpisodeProgress();
@@ -695,6 +716,7 @@ public class RadioService extends Service {
             return;
         }
         Log.w(TAG, "Oynatma hatası: " + error.getErrorCodeName(), error);
+        pendingSeekMs = -1L; // K8c
         isSwitchingSource = false;
         inError = true;
         errorCode = classifyError(error.errorCode);
@@ -955,6 +977,7 @@ public class RadioService extends Service {
         i.putExtra(EXTRA_LAST_CREDIT_MS, lastCreditMs);
         i.putExtra(EXTRA_PENDING_CREDIT_MS, pendingCreditMs());
         i.putExtra(EXTRA_CREDIT_BLOCKED, creditBlocked());
+        i.putExtra(EXTRA_COVERED_MS, episodeMode && currentEpisode != null ? coverage.coveredMs() : 0L); // K11
         if (episodeMode) {
             i.putExtra(EXTRA_SHOW_ID, currentShowId);
             i.putExtra(EXTRA_EPISODE_ID, currentEpisode != null ? currentEpisode.id : requestedEpisodeId);
@@ -1199,8 +1222,11 @@ public class RadioService extends Service {
 
     // ------------------------------------------------------------------ bölüm modu (Tur 4)
 
-    /** PLAY_EPISODE: canlı moddan ya da başka bölümden geçiş; bölüm diskIO'da çözülür. */
-    private void handlePlayEpisode(@Nullable String showId, @Nullable String episodeId) {
+    /**
+     * PLAY_EPISODE: canlı moddan ya da başka bölümden geçiş; bölüm diskIO'da çözülür.
+     * {@code seekToMs} ≥ 0 ise kaldığın yer yerine o konumdan başlar (K8a); -1 = yok.
+     */
+    private void handlePlayEpisode(@Nullable String showId, @Nullable String episodeId, long seekToMs) {
         checkDayChange();
         if (episodeId == null || episodeId.isEmpty()) {
             Log.w(TAG, "PLAY_EPISODE: episode_id eksik, istek yok sayıldı");
@@ -1215,6 +1241,11 @@ public class RadioService extends Service {
         ensurePlayer();
         restoreVolume();
         if (episodeMode && currentEpisode != null && currentEpisode.id.equals(episodeId)) {
+            if (seekToMs >= 0) {
+                // K8a: aynı bölüm etkin: o konuma atla ve çal (SEEK play=true ile aynı yol).
+                seekEpisode(seekToMs, true);
+                return;
+            }
             // Aynı bölüm: çalıyorsa dokunma, değilse devam ettir.
             if (isPlayingIntent()) {
                 broadcastState();
@@ -1222,6 +1253,17 @@ public class RadioService extends Service {
             } else {
                 episodeToggle();
             }
+            return;
+        }
+        if (episodeMode && currentEpisode == null && episodeId.equals(requestedEpisodeId)
+                && !STATE_ERROR.equals(playerState)) {
+            // Aynı bölüm hâlâ çözülüyor: yeniden başlatma; yalnız istenen konumu güncelle (K8b).
+            if (seekToMs >= 0) {
+                pendingSeekMs = seekToMs;
+                episodePosMs = seekToMs; // K9
+            }
+            broadcastState();
+            updateNotification(true);
             return;
         }
         if (episodeMode) {
@@ -1237,7 +1279,8 @@ public class RadioService extends Service {
         currentEpisodeUri = null;
         currentShowId = showId;
         requestedEpisodeId = episodeId;
-        episodePosMs = 0L;
+        pendingSeekMs = seekToMs; // K8c: başka bölüm ⇒ eski bekleyen seek silinir
+        episodePosMs = Math.max(0L, seekToMs); // K9: başlayacağı konum (kaldığın yer çözülünce gelir)
         newSession();
         speed = prefs.getPodcastSpeed();
         inError = false;
@@ -1288,6 +1331,7 @@ public class RadioService extends Service {
         }
         if (e == null || uri == null) {
             Log.w(TAG, "Bölüm bulunamadı: " + requestedEpisodeId);
+            pendingSeekMs = -1L; // K8c
             isSwitchingSource = false;
             inError = true;
             errorCode = ERROR_SOURCE;
@@ -1304,6 +1348,14 @@ public class RadioService extends Service {
         creditCount = cCount;
         long knownDur = savedDur > 0 ? savedDur : e.durationMs;
         long resume = EpisodeProgressMath.resumePosition(savedPos, knownDur);
+        // Oturum sürekliliği kayıtlı konuma bağlıdır; bekleyen seek yalnız başlangıç konumunu değiştirir (K8).
+        long start = resume;
+        if (pendingSeekMs >= 0) {
+            // G12: player'ın gerçek süresi burada henüz bilinmez; feed/kayıtlı süreye kırpılmaz.
+            // Sondan öteye seek'i ExoPlayer ele alır (ENDED ⇒ COMPLETED kuralları).
+            start = pendingSeekMs;
+            pendingSeekMs = -1L;
+        }
         if (savedSession > 0 && resume > 0) {
             // Kapanıp açılan uygulamada aynı oturum sürer (§2).
             sessionStart = savedSession;
@@ -1313,7 +1365,7 @@ public class RadioService extends Service {
         } else {
             newSession();
         }
-        prepareEpisodeAt(resume);
+        prepareEpisodeAt(start);
     }
 
     /** Mevcut bölümü verilen konumdan hazırlar ve çalar (hata sonrası yeniden deneme dahil). */
@@ -1393,24 +1445,87 @@ public class RadioService extends Service {
         }
     }
 
-    /** SEEK: canlı modda false (yok sayılır). */
+    /** SEEK: canlı modda false (yok sayılır). Bölüm çözülürken seek_to_ms bekletilir (K8b). */
     private boolean handleSeek(Intent intent) {
-        if (!episodeMode || exoPlayer == null || currentEpisode == null) return false;
-        long dur = durationMs();
+        if (!episodeMode || exoPlayer == null) return false;
+        boolean play = intent.getBooleanExtra(EXTRA_PLAY, false);
+        if (currentEpisode == null) {
+            if (requestedEpisodeId == null || STATE_ERROR.equals(playerState)) return false;
+            // Çözülme penceresi: mutlak hedef saklanır (son gelen kazanır); hazırlanınca zaten çalınır,
+            // bu yüzden play bayrağı ayrıca tutulmaz. Göreli (⟲10) atlama henüz bir konuma bağlanamaz: yok sayılır.
+            if (intent.hasExtra(EXTRA_SEEK_TO_MS)) {
+                pendingSeekMs = Math.max(0L, intent.getLongExtra(EXTRA_SEEK_TO_MS, 0L));
+                episodePosMs = pendingSeekMs; // K9
+            }
+            broadcastState();
+            return true;
+        }
         long target = intent.hasExtra(EXTRA_SEEK_TO_MS)
                 ? intent.getLongExtra(EXTRA_SEEK_TO_MS, 0L)
                 : livePositionMs() + intent.getLongExtra(EXTRA_SEEK_DELTA_MS, 0L);
+        seekEpisode(target, play);
+        return true;
+    }
+
+    /**
+     * G1: SEEK etkin bir bölüme uygulanamadı. Canlı oturum sürüyorsa yok sayılır (durum yayını).
+     * Oturum yoksa/boştaysa ve bölüm bilgisi (intent'teki show_id/episode_id, yoksa bu servisin son bölümü)
+     * ile seek_to_ms varsa bölüm o konumdan başlatılır (play=false gelse de: kullanıcı konum seçti).
+     * Hiçbiri yoksa ve oturum boştaysa ön plan bırakılır ve servis kapanır.
+     */
+    private void handleSeekWithoutSession(Intent intent) {
+        checkDayChange();
+        boolean idle = STATE_IDLE.equals(playerState) || exoPlayer == null;
+        boolean errorEpisode = episodeMode && currentEpisode == null && STATE_ERROR.equals(playerState);
+        if (!idle && !errorEpisode) {
+            // Canlı yayın (SEEK yok sayılır) ya da bölüm çözülürken göreli atlama.
+            broadcastState();
+            updateNotification(true);
+            return;
+        }
+        String episodeId = intent.getStringExtra(EXTRA_EPISODE_ID);
+        String showId = intent.getStringExtra(EXTRA_SHOW_ID);
+        if (episodeId == null || episodeId.isEmpty()) {
+            episodeId = currentEpisode != null ? currentEpisode.id : requestedEpisodeId;
+            showId = currentShowId;
+        }
+        if (episodeId != null && !episodeId.isEmpty() && intent.hasExtra(EXTRA_SEEK_TO_MS)) {
+            handlePlayEpisode(showId, episodeId, Math.max(0L, intent.getLongExtra(EXTRA_SEEK_TO_MS, 0L)));
+        } else if (idle) {
+            handleStop(); // idle yayını + stopForeground + stopSelf
+        } else {
+            broadcastState();
+            updateNotification(true);
+        }
+    }
+
+    /**
+     * Etkin bölümde atlama; {@code play} true ise ardından çalar (K7). COMPLETED'de play=true ⇒ "Tekrar dinle"
+     * ile aynı kurallar: yeni oturum (RESTART gibi). Player boşta ya da hatadaysa o konumdan yeniden hazırlar.
+     */
+    private void seekEpisode(long target, boolean play) {
+        if (exoPlayer == null || currentEpisode == null) return;
+        long dur = durationMs();
         if (dur > 0) target = Math.min(target, dur);
         target = Math.max(0L, target);
+        boolean completed = STATE_COMPLETED.equals(playerState);
         // P1: sayılmış oturumdan sonra "tekrar dinle" (SEEK_TO_MS=0 vb.) yeni oturum başlatır.
-        if (sessionEvaluated) newSession();
+        // K7: tamamlanmış bölüm o konumdan yeniden çalınırsa her durumda yeni oturum (RESTART ile aynı).
+        if (sessionEvaluated || (completed && play)) newSession();
+        if (play && (inError || exoPlayer.getPlaybackState() == Player.STATE_IDLE)) {
+            prepareEpisodeAt(target); // hatadan/boştan: o konumdan yeniden hazırla ve çal
+            return;
+        }
         exoPlayer.seekTo(target);
         episodePosMs = target;
         tracker.resync(target);
         saveEpisodeProgress();
+        if (play) {
+            exoPlayer.setPlayWhenReady(true);
+            deriveState();
+        }
         broadcastState();
         updateNotification(true);
-        return true;
     }
 
     /** SET_SPEED: canlı modda false (yok sayılır). Perde korunur (PlaybackParameters(speed)). */
@@ -1434,6 +1549,7 @@ public class RadioService extends Service {
         currentEpisodeUri = null;
         currentShowId = null;
         requestedEpisodeId = null;
+        pendingSeekMs = -1L; // K8c
         speed = 1f;
         if (exoPlayer != null) exoPlayer.setPlaybackParameters(PlaybackParameters.DEFAULT);
         // Bölüm modunda PLAYING iken canlıya geçişte eski referansla süre eklenmesin.

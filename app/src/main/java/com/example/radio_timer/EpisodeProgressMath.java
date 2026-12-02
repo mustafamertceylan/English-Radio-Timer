@@ -63,6 +63,29 @@ public final class EpisodeProgressMath {
         return creditsToday < MAX_CREDITS_PER_DAY;
     }
 
+    /**
+     * Kapsam yüzdesi, %5'lik adımlarla aşağı yuvarlanmış (0–100; docs/tur4d-kararlar.md K11).
+     * Süre bilinmiyorsa (≤ 0) ya da kapsam ≤ 0 ise 0; kapsam süreyi aşarsa 100.
+     */
+    public static int progressPercentStep5(long coveredMs, long durationMs) {
+        if (durationMs <= 0 || coveredMs <= 0) return 0;
+        if (coveredMs >= durationMs) return 100;
+        int percent = (int) (coveredMs * 100L / durationMs);
+        return percent - percent % 5;
+    }
+
+    /**
+     * Kalan içerik (konumdan sona) tamamen dinlense kapsam %90'a ulaşabilir mi:
+     * {@code covered + (duration − position) ≥ 0,9 × duration}. Süre bilinmiyorsa (≤ 0) true (uyarı gösterilmez).
+     * Konum [0, süre] aralığına kırpılır. (Kalan kısım kapsamla çakışabileceği için iyimser bir üst sınırdır.)
+     */
+    public static boolean canStillComplete(long coveredMs, long durationMs, long positionMs) {
+        if (durationMs <= 0) return true;
+        long pos = Math.max(0L, Math.min(positionMs, durationMs));
+        long best = Math.max(0L, coveredMs) + (durationMs - pos);
+        return best * 100L >= durationMs * COVERAGE_PERCENT;
+    }
+
     /** Kaldığın yer: {@code konum < süre − 30 sn} ise konum, değilse 0. Süre bilinmiyorsa konum. */
     public static long resumePosition(long savedPositionMs, long durationMs) {
         if (savedPositionMs <= 0) return 0L;

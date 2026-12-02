@@ -271,6 +271,7 @@
     <string name="region_oc">Okyanusya</string>
     <string name="region_af">Afrika</string>
     <string name="region_as">Asya</string>
+    <string name="region_afas">Afrika ve Asya</string>
     <string name="cd_region_filter">Bölgeye göre istasyon filtresi</string>
     <string name="station_section_recent">Son çalınan</string>
     <string name="station_meta">%1$s · ~%2$s</string>
@@ -281,9 +282,18 @@
     <string name="cd_now_playing">Şu an çalan: %1$s</string>
 
     <!-- Podcast sekmesi (§4) -->
-    <string name="level_group_beginner">Başlangıç (A2–B1)</string>
-    <string name="level_group_intermediate">Orta (B1–B2)</string>
-    <string name="level_group_advanced">İleri (B2–C1)</string>
+    <!-- Tur 4d K14: içerik seviyesi "~" ile, kullanıcı seviyesi "~" olmadan yazılır -->
+    <string name="level_group_beginner">Kolay (~A2–B1)</string>
+    <string name="level_group_intermediate">Orta (~B1–B2)</string>
+    <string name="level_group_advanced">İleri (~B2–C1)</string>
+    <string name="level_group_name_beginner">Kolay</string>
+    <string name="level_group_name_intermediate">Orta</string>
+    <string name="level_group_name_advanced">İleri</string>
+    <string name="level_range_beginner" translatable="false">A2–B1</string>
+    <string name="level_range_intermediate" translatable="false">B1–B2</string>
+    <string name="level_range_advanced" translatable="false">B2–C1</string>
+    <string name="level_group_yours">%1$s · senin seviyen</string>
+    <string name="cd_level_group">%1$s, yaklaşık seviye %2$s</string>
     <string name="show_badge_synced">Senkron metin</string>
     <string name="show_badge_new">Yeni</string>
     <string name="show_continue">Devam et: %1$s</string>
@@ -306,4 +316,21 @@
     <string name="transcript_sync_hint">Paragrafa dokun: oradan dinle. Uzun bas: metni seç.</string>
     <string name="transcript_auto_note">Bu metin otomatik oluşturulmuş; küçük hatalar olabilir. Emin olmadığın yeri dinleyerek kontrol et.</string>
     <string name="transcript_not_ready">NPR metni genelde yayından birkaç saat sonra çıkar. Şimdilik metinsiz dinleyebilir, sonra tekrar deneyebilirsin.</string>
+
+    <!-- ===== Tur 4d — Tur 4c backlog'u (UI) ===== -->
+    <!-- K2: otomatik metin notu (tek satır; dokununca tam metin) -->
+    <string name="transcript_auto_short">Otomatik metin · küçük hatalar olabilir</string>
+    <string name="a11y_show_detail">Ayrıntıyı göster</string>
+    <string name="a11y_hide_detail">Ayrıntıyı gizle</string>
+    <!-- K8: bölüm bağlanırken paragrafa dokunma -->
+    <string name="seek_pending">Bölüm yükleniyor; hazır olunca bu paragraftan başlayacak</string>
+    <!-- K11: uzun bölümde kapsam ilerlemesi (%1$d = %5'lik adımlı yüzde, %2$s = kredi süresi) -->
+    <string name="episode_progress">%%%1$d dinlendi · bitince +%2$s</string>
+    <string name="episode_progress_only">%%%1$d dinlendi</string>
+    <string name="episode_progress_gap">%%%1$d dinlendi · sürenin eklenmesi için atladığın yerleri de dinle</string>
+    <!-- K12: TalkBack özel eylemleri (senkron metin) -->
+    <string name="a11y_play_current">Vurgulu paragrafı baştan dinle</string>
+    <string name="a11y_play_prev">Önceki paragraftan dinle</string>
+    <string name="a11y_play_next">Sonraki paragraftan dinle</string>
+    <string name="sync_hint_a11y">Eylemler menüsünden paragraftan dinleyebilirsin.</string>
 </resources>

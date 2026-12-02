@@ -11,6 +11,8 @@ public final class Station {
     public static final String REGION_OCEANIA = "oc";
     public static final String REGION_AFRICA = "af";
     public static final String REGION_ASIA = "as";
+    /** Yalnız filtre (chip) değeri: Afrika ∪ Asya (docs/tur4d-kararlar.md K13). İstasyon bölgesi olarak kullanılmaz. */
+    public static final String FILTER_AFRICA_ASIA = "afas";
 
     private final String name;
     private final String url;

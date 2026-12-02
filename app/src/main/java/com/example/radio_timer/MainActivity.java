@@ -464,19 +464,23 @@ public class MainActivity extends AppCompatActivity {
         } else {
             regionScroll.setVisibility(View.VISIBLE);
             stationRecyclerView.setAdapter(stationAdapter);
+            scrollToSelectedChip();
         }
     }
 
     // ===== Tur 4c: bölge chip'leri ve istasyon listesi =====
 
-    /** "Tümü" + StationRepository.regions() sırasıyla tek seçimli chip'ler; seçim prefs'te. */
+    /**
+     * "Tümü" + StationRepository.filterGroups() sırasıyla tek seçimli chip'ler; seçim prefs'te.
+     * Tur 4d K13: Afrika ve Asya tek chip ("afas"); eski "af"/"as" tercihi PreferenceHelper'da göç eder.
+     */
     private void setupRegionChips() {
         String saved = preferenceHelper.getStationRegion();
-        List<String> regions = StationRepository.regions();
-        selectedRegion = saved != null && regions.contains(saved) ? saved : "";
+        List<String> groups = StationRepository.filterGroups();
+        selectedRegion = saved != null && groups.contains(saved) ? saved : "";
         regionChipGroup.removeAllViews();
         addRegionChip("", R.string.region_all);
-        for (String region : regions) addRegionChip(region, StationAdapter.regionLabel(region));
+        for (String group : groups) addRegionChip(group, StationAdapter.regionLabel(group));
         regionChipGroup.setOnCheckedStateChangeListener((group, checkedIds) -> {
             if (checkedIds.isEmpty()) return;
             View chip = group.findViewById(checkedIds.get(0));
@@ -488,6 +492,7 @@ public class MainActivity extends AppCompatActivity {
             refreshStationList();
             stationRecyclerView.scrollToPosition(0);
         });
+        scrollToSelectedChip();
     }
 
     private void addRegionChip(@NonNull String region, int labelRes) {
@@ -499,6 +504,24 @@ public class MainActivity extends AppCompatActivity {
         if (region.equals(selectedRegion)) chip.setChecked(true);
     }
 
+    /** G8: seçili bölge chip'i (ör. sondaki "Afrika ve Asya") açılışta ve sekmeye dönüşte görünür alana kaydırılır. */
+    private void scrollToSelectedChip() {
+        regionScroll.post(() -> {
+            View chip = regionChipGroup.findViewById(regionChipGroup.getCheckedChipId());
+            if (chip == null) return;
+            int margin = Math.round(16 * getResources().getDisplayMetrics().density);
+            int left = chip.getLeft() + regionChipGroup.getLeft();
+            int right = chip.getRight() + regionChipGroup.getLeft();
+            int x = regionScroll.getScrollX();
+            int width = regionScroll.getWidth();
+            if (left - margin < x) {
+                regionScroll.scrollTo(Math.max(0, left - margin), 0);
+            } else if (right + margin > x + width) {
+                regionScroll.scrollTo(right + margin - width, 0);
+            }
+        });
+    }
+
     /** Seçili bölgeye göre listeyi kurar; "Tümü"de bölge başlıkları ve en üstte "Son çalınan". */
     private void refreshStationList() {
         boolean all = selectedRegion.isEmpty();
@@ -506,7 +529,8 @@ public class MainActivity extends AppCompatActivity {
         Station recent = all ? StationRepository.findByUrl(lastUrl) : null;
         // findByUrl eski CBC adresini yeni istasyona eşler; karşılaştırma gösterilen URL ile yapılır.
         shownRecentUrl = recent != null ? recent.getUrl() : lastUrl;
-        stationAdapter.setStations(StationRepository.byRegion(all ? null : selectedRegion), all, recent);
+        stationAdapter.setStations(all ? StationRepository.byRegion(null)
+                : StationRepository.byFilter(selectedRegion), all, recent);
     }
 
     /** §2.2: canlı yayında ICY/ID3 başlığı; boşsa satır gizlenir. */
@@ -533,7 +557,8 @@ public class MainActivity extends AppCompatActivity {
         if (level == null) level = "";
         if (level.equals(shownUserLevel)) return;
         shownUserLevel = level;
-        podcastShowAdapter.setShows(PodcastCatalog.all(), PodcastCatalog.groupOrder(level));
+        podcastShowAdapter.setShows(PodcastCatalog.all(), PodcastCatalog.groupOrder(level),
+                PodcastShowAdapter.userGroupFor(level));
     }
 
     /**

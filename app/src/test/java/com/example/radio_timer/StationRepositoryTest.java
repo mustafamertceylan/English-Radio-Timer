@@ -132,4 +132,57 @@ public class StationRepositoryTest {
         assertTrue(cleaned.length() <= RadioService.MAX_NOW_PLAYING_CHARS);
         assertTrue(cleaned.startsWith("abcde abcde"));
     }
+    @Test
+    public void filterGroups_orderAndAfricaAsiaMerged() {
+        assertEquals(Arrays.asList("uk", "na", "ie", "oc", "afas"), StationRepository.filterGroups());
+        assertEquals("afas", Station.FILTER_AFRICA_ASIA);
+        // Bölgeler değişmedi (satır başlıkları af/as kalır)
+        assertEquals(Arrays.asList("uk", "na", "ie", "oc", "af", "as"), StationRepository.regions());
+    }
+
+    @Test
+    public void byFilter_allSingleRegionAndAfricaAsia() {
+        assertSame(StationRepository.getStations(), StationRepository.byFilter(""));
+        assertSame(StationRepository.getStations(), StationRepository.byFilter(null));
+        assertEquals(StationRepository.byRegion(Station.REGION_UK), StationRepository.byFilter(Station.REGION_UK));
+        assertEquals(StationRepository.byRegion(Station.REGION_OCEANIA),
+                StationRepository.byFilter(Station.REGION_OCEANIA));
+
+        List<Station> afas = StationRepository.byFilter(Station.FILTER_AFRICA_ASIA);
+        List<Station> expected = new java.util.ArrayList<>(StationRepository.byRegion(Station.REGION_AFRICA));
+        expected.addAll(StationRepository.byRegion(Station.REGION_ASIA));
+        assertEquals(expected, afas); // bölge sırasıyla: önce Afrika, sonra Asya
+        assertEquals(2, afas.size());
+        assertEquals("SAfm", afas.get(0).getName());
+        assertEquals("CNA938", afas.get(1).getName());
+        for (Station s : afas) assertTrue(s.getRegion().equals("af") || s.getRegion().equals("as"));
+
+        assertTrue(StationRepository.byFilter("xx").isEmpty());
+    }
+
+    @Test
+    public void filtersCoverEveryStationExactlyOnce() {
+        int total = 0;
+        Set<String> urls = new HashSet<>();
+        for (String f : StationRepository.filterGroups()) {
+            for (Station s : StationRepository.byFilter(f)) {
+                total++;
+                urls.add(s.getUrl());
+            }
+        }
+        assertEquals(StationRepository.getStations().size(), total);
+        assertEquals(total, urls.size());
+    }
+
+    @Test
+    public void stationFilterMigration_oldAfricaAsiaBecomesAfas() {
+        assertEquals("afas", PreferenceHelper.migrateStationFilter("af"));
+        assertEquals("afas", PreferenceHelper.migrateStationFilter("as"));
+        assertEquals("afas", PreferenceHelper.migrateStationFilter("afas"));
+        assertEquals("uk", PreferenceHelper.migrateStationFilter("uk"));
+        assertEquals("oc", PreferenceHelper.migrateStationFilter("oc"));
+        assertEquals("", PreferenceHelper.migrateStationFilter(""));
+        assertEquals("", PreferenceHelper.migrateStationFilter(null));
+        assertEquals("", PreferenceHelper.migrateStationFilter("eu"));
+    }
 }

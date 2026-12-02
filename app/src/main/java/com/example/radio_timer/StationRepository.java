@@ -25,6 +25,11 @@ public final class StationRepository {
             Station.REGION_UK, Station.REGION_NA, Station.REGION_IE,
             Station.REGION_OCEANIA, Station.REGION_AFRICA, Station.REGION_ASIA));
 
+    /** Filtre chip sırası (K13): Afrika ve Asya tek chip'te. */
+    private static final List<String> FILTER_GROUPS = Collections.unmodifiableList(Arrays.asList(
+            Station.REGION_UK, Station.REGION_NA, Station.REGION_IE,
+            Station.REGION_OCEANIA, Station.FILTER_AFRICA_ASIA));
+
     private static final List<Station> STATIONS;
 
     static {
@@ -118,6 +123,28 @@ public final class StationRepository {
         List<Station> out = new ArrayList<>();
         for (Station s : STATIONS) if (region.equals(s.getRegion())) out.add(s);
         return Collections.unmodifiableList(out);
+    }
+
+    /** Filtre chip sırası: uk, na, ie, oc, afas (docs/tur4d-kararlar.md K13). */
+    public static List<String> filterGroups() {
+        return FILTER_GROUPS;
+    }
+
+    /**
+     * Filtrenin istasyonları (liste sırasıyla): null ya da "" ⇒ hepsi; {@code afas} ⇒ af ∪ as (bölge sırasıyla);
+     * tek bölge ⇒ {@link #byRegion}. Bilinmeyen değer ⇒ boş liste.
+     */
+    public static List<Station> byFilter(@Nullable String filter) {
+        if (Station.FILTER_AFRICA_ASIA.equals(filter)) {
+            List<Station> out = new ArrayList<>();
+            for (Station s : STATIONS) {
+                if (Station.REGION_AFRICA.equals(s.getRegion()) || Station.REGION_ASIA.equals(s.getRegion())) {
+                    out.add(s);
+                }
+            }
+            return Collections.unmodifiableList(out);
+        }
+        return byRegion(filter);
     }
 
     /** BBC World Service (değişmez). */

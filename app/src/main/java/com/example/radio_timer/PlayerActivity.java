@@ -12,13 +12,16 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.Layout;
 import android.text.Spannable;
 import android.text.Spanned;
 import android.util.TypedValue;
 import android.view.GestureDetector;
+import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.accessibility.AccessibilityManager;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
@@ -32,6 +35,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.widget.NestedScrollView;
 
@@ -64,12 +68,23 @@ public class PlayerActivity extends AppCompatActivity {
     static final String CREDIT_BLOCKED_LIMIT = RadioService.CREDIT_BLOCKED_LIMIT;
 
     private static final long SEEK_STEP_MS = 10_000L;
-    private static final long RESUME_TAIL_MS = 30_000L;
     private static final long AUTOPLAY_WAIT_MS = 700L;
     private static final int TEXT_SP_MIN = 14;
     private static final int TEXT_SP_MAX = 24;
     private static final int TEXT_SP_STEP = 2;
     private static final int MAX_CREDITS_PER_DAY = 2;
+    /** K11: ilerleme satırı yalnız bu süreden uzun bölümlerde. */
+    private static final long PROGRESS_MIN_DURATION_MS = 10 * 60_000L;
+    /** K6: programatik kaydırmanın en uzun süresi (smoothScrollTo ~250 ms); sonra bayrak kendiliğinden düşer. */
+    private static final long AUTO_SCROLL_GUARD_MS = 800L;
+    /** K6: düzen değişiminden (şerit, yazı boyu, metin) doğan kaydırma olayları bu süre boyunca sayılmaz. */
+    private static final long LAYOUT_SCROLL_GUARD_MS = 400L;
+    /** G2: ekran yüksekliği bundan azsa (yatay telefon) ipuçları gizlenir ve kontroller tek satıra iner. */
+    private static final int COMPACT_HEIGHT_DP = 500;
+    /** G9: devre dışı ⟲10/⟳10 görünürlüğü. */
+    private static final float DISABLED_ALPHA = 0.38f;
+    private static final String STATE_FOLLOWING = "player_following";
+    private static final String STATE_AUTO_NOTE_EXPANDED = "player_auto_note_expanded";
     private static final float[] SPEEDS = {0.75f, 0.9f, 1f, 1.25f};
     private static final int[] SPEED_BUTTON_IDS = {R.id.speed075, R.id.speed09, R.id.speed1, R.id.speed125};
 
@@ -103,16 +118,52 @@ public class PlayerActivity extends AppCompatActivity {
 
     // ===== Tur 4c §3.3: senkron metin =====
     private MaterialButton btnFollow;
+    private View transcriptInfoBar;
     private View syncHint;
-    private View autoNote;
+    private TextView syncHintText;
+    private TextView autoNote;
+    /** K2: otomatik metin notu açık mı (yalnız oturumda). */
+    private boolean autoNoteExpanded = false;
+    private TextView episodeProgressText;
+    /** K11: servisten gelen kapsam (benzersiz dinlenen içerik). */
+    private long coveredMs = 0L;
     @Nullable private TranscriptFormatter.Result formatted;
     /** Vurgulanan paragraf; -1 = yok. */
     private int highlightedIndex = -1;
     /** true: vurgulanan paragraf görünür alana kaydırılır. Elle kaydırınca false olur. */
     private boolean following = true;
     @Nullable private Object highlightBgSpan;
-    /** Paragrafa dokunuldu ama bölüm etkin değildi: başlayınca bu konuma atlanır (-1 = yok). */
-    private long pendingSeekMs = -1L;
+    /**
+     * K8: paragrafa dokunulduğunda (bölüm bağlanırken ya da etkin değilken) vurgunun tutulacağı hedef konum;
+     * servis bölümü hazırlayıp oynatmaya geçince (ya da hata / başka medya) temizlenir. -1 = yok.
+     * Atlamanın kendisi servistedir (PLAY_EPISODE + seek_to_ms ya da bekleyen SEEK); UI yalnız vurguyu tutar.
+     */
+    private long highlightTargetMs = -1L;
+    /** highlightTargetMs kurulduktan sonra bu bölüm servis tarafında etkin görüldü mü. */
+    private boolean targetSeenCurrent = false;
+    /** K8: "bölüm yükleniyor" Snackbar'ı bu bağlanma sırasında gösterildi mi. */
+    private boolean seekPendingSnackShown = false;
+    /** K6: programatik kaydırmanın hedefi (-1 = yok); bu sürerken gelen kaydırma olayları takibi bırakmaz. */
+    private int autoScrollTarget = -1;
+    private long ignoreScrollUntil = 0L;
+    private final Runnable clearAutoScroll = () -> autoScrollTarget = -1;
+    /**
+     * V5-11: Activity yeniden kurulunca NestedScrollView eski konumu geri yükler; bu olay elle kaydırma
+     * sayılmamalı. İlk programatik kaydırmaya (ya da en geç {@link #RESTORE_GUARD_MS}) kadar kaydırma yok sayılır.
+     */
+    private boolean restoreGuard = false;
+    private static final long RESTORE_GUARD_MS = 5000L;
+    private final Runnable clearRestoreGuard = () -> restoreGuard = false;
+    /** K12: eklenen erişilebilirlik eylemlerinin kimlikleri (0 = yok). */
+    private int a11yCurrentId = 0;
+    private int a11yPrevId = 0;
+    private int a11yNextId = 0;
+    /** G2: alçak ekran (yatay telefon): tipBanner ve syncHint gizli, kontroller tek satır. */
+    private boolean compactHeight = false;
+    @Nullable private AccessibilityManager accessibilityManager;
+    /** G5: TalkBack açılıp kapanınca ipucu metni ve dokun-atla (G4) anında güncellenir. */
+    private final AccessibilityManager.TouchExplorationStateChangeListener touchExplorationListener =
+            enabled -> renderSyncNotes();
     /** Dokunuş başladığında metinde seçim var mıydı (varsa dokunuş seçimi kapatır, atlamaz). */
     private boolean touchHadSelection = false;
     /** Metin yayımlanmamış (NPR, aynı gün): tekrar denenebilir. */
@@ -218,10 +269,16 @@ public class PlayerActivity extends AppCompatActivity {
     }
 
     static void playEpisode(@NonNull Context c, @NonNull String showId, @NonNull String episodeId) {
+        playEpisode(c, showId, episodeId, -1L);
+    }
+
+    /** Tur 4d K8: seekToMs ≥ 0 ⇒ servis kaldığın yer yerine o konumdan başlar (EXTRA_SEEK_TO_MS). */
+    static void playEpisode(@NonNull Context c, @NonNull String showId, @NonNull String episodeId, long seekToMs) {
         Intent i = new Intent(c, RadioService.class)
                 .setAction(RadioService.ACTION_PLAY_EPISODE)
                 .putExtra(RadioService.EXTRA_SHOW_ID, showId)
                 .putExtra(RadioService.EXTRA_EPISODE_ID, episodeId);
+        if (seekToMs >= 0) i.putExtra(RadioService.EXTRA_SEEK_TO_MS, seekToMs);
         startForegroundCompat(c, i);
     }
 
@@ -249,6 +306,15 @@ public class PlayerActivity extends AppCompatActivity {
             return;
         }
         autoplayPending = savedInstanceState == null && getIntent().getBooleanExtra(EXTRA_AUTOPLAY, false);
+        if (savedInstanceState != null) {
+            // K5: takip durumu döndürmede korunur (bekleyen atlama serviste tutulur).
+            following = savedInstanceState.getBoolean(STATE_FOLLOWING, true);
+            autoNoteExpanded = savedInstanceState.getBoolean(STATE_AUTO_NOTE_EXPANDED, false);
+            if (following) {
+                restoreGuard = true;
+                handler.postDelayed(clearRestoreGuard, RESTORE_GUARD_MS);
+            }
+        }
 
         titleBar = findViewById(R.id.episodeTitleBar);
         todayText = findViewById(R.id.todayText);
@@ -257,11 +323,18 @@ public class PlayerActivity extends AppCompatActivity {
         transcriptScroll = findViewById(R.id.transcriptScroll);
         transcriptText = findViewById(R.id.transcriptText);
         btnFollow = findViewById(R.id.btnFollow);
+        transcriptInfoBar = findViewById(R.id.transcriptInfoBar);
         syncHint = findViewById(R.id.syncHint);
+        syncHintText = findViewById(R.id.syncHintText);
         autoNote = findViewById(R.id.autoNote);
+        episodeProgressText = findViewById(R.id.episodeProgressText);
         findViewById(R.id.syncHintDismiss).setOnClickListener(v -> {
             preferenceHelper.setSyncHintDismissed();
-            syncHint.setVisibility(View.GONE);
+            renderSyncNotes();
+        });
+        autoNote.setOnClickListener(v -> {
+            autoNoteExpanded = !autoNoteExpanded;
+            renderSyncNotes();
         });
         transcriptState = findViewById(R.id.transcriptState);
         transcriptProgress = findViewById(R.id.transcriptProgress);
@@ -275,6 +348,8 @@ public class PlayerActivity extends AppCompatActivity {
         btnForward = findViewById(R.id.btnForward);
         btnPlay = findViewById(R.id.btnPlay);
         speedGroup = findViewById(R.id.speedGroup);
+        accessibilityManager = (AccessibilityManager) getSystemService(Context.ACCESSIBILITY_SERVICE);
+        applyCompactLayout();
 
         findViewById(R.id.btnBack).setOnClickListener(v -> finish());
         transcriptToggle.setOnClickListener(v -> setTranscriptVisible(!preferenceHelper.isTranscriptVisible()));
@@ -294,7 +369,8 @@ public class PlayerActivity extends AppCompatActivity {
         setupSlider();
         setupSpeedGroup();
 
-        tipBanner.setVisibility(preferenceHelper.wasTranscriptTipShown() ? View.GONE : View.VISIBLE);
+        // G2: alçak ekranda tek seferlik ipucu gösterilmez (kapatılmış sayılmaz; dikeyde yine çıkar).
+        tipBanner.setVisibility(preferenceHelper.wasTranscriptTipShown() || compactHeight ? View.GONE : View.VISIBLE);
         renderTranscriptArea();
         renderControls();
         loadEpisode();
@@ -308,6 +384,10 @@ public class PlayerActivity extends AppCompatActivity {
         receivedState = false;
         startServiceSafe(this, new Intent(this, RadioService.class).setAction(RadioService.ACTION_REQUEST_STATE));
         if (autoplayPending) handler.postDelayed(autoplayTimeout, AUTOPLAY_WAIT_MS);
+        if (accessibilityManager != null) {
+            accessibilityManager.addTouchExplorationStateChangeListener(touchExplorationListener);
+        }
+        renderSyncNotes(); // G5: arka plandayken TalkBack durumu değişmiş olabilir
         loadStates();
     }
 
@@ -315,7 +395,24 @@ public class PlayerActivity extends AppCompatActivity {
     protected void onPause() {
         super.onPause();
         unregisterReceiver(stateReceiver);
+        if (accessibilityManager != null) {
+            accessibilityManager.removeTouchExplorationStateChangeListener(touchExplorationListener);
+        }
         handler.removeCallbacks(autoplayTimeout);
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean(STATE_FOLLOWING, following);
+        outState.putBoolean(STATE_AUTO_NOTE_EXPANDED, autoNoteExpanded);
+    }
+
+    @Override
+    protected void onDestroy() {
+        handler.removeCallbacks(clearAutoScroll);
+        handler.removeCallbacks(clearRestoreGuard);
+        super.onDestroy();
     }
 
     // ===== Veri =====
@@ -384,10 +481,8 @@ public class PlayerActivity extends AppCompatActivity {
                 highlightedIndex = -1;
                 highlightBgSpan = null;
                 selectionCallback.setResult(result);
+                guardLayoutScroll();
                 transcriptText.setText(result.text, TextView.BufferType.SPANNABLE);
-                syncHint.setVisibility(data.isSynced() && !preferenceHelper.isSyncHintDismissed()
-                        ? View.VISIBLE : View.GONE);
-                autoNote.setVisibility(data.isSynced() && data.autoGenerated ? View.VISIBLE : View.GONE);
                 // Senkron metinde ekran açılır açılmaz çalan (ya da kaldığın) paragraf gösterilir.
                 transcriptText.post(() -> updateHighlight(true));
             } else {
@@ -396,6 +491,7 @@ public class PlayerActivity extends AppCompatActivity {
                 transcriptNotReady = PodcastRepository.ERROR_NOT_READY.equals(error);
             }
             renderTranscriptArea();
+            updateA11yActions();
         });
     }
 
@@ -435,17 +531,27 @@ public class PlayerActivity extends AppCompatActivity {
         if (isCurrent) {
             isPlaying = playing;
             playerState = state;
-            positionMs = intent.getLongExtra(RadioService.EXTRA_POSITION_MS, 0L);
+            long pos = intent.getLongExtra(RadioService.EXTRA_POSITION_MS, 0L);
+            if (pos <= 0 && RadioService.STATE_CONNECTING.equals(state)) {
+                // K9 telafisi: bağlanırken anlık position_ms=0 yayını konum/vurgu/slider'ı zıplatmasın;
+                // son bilinen konum (bu bölüm zaten etkindiyse) ya da kaldığın yer korunur.
+                pos = previousState != null ? positionMs
+                        : EpisodeProgressMath.resumePosition(savedPositionMs, durationMs);
+            }
+            positionMs = pos;
             long d = intent.getLongExtra(RadioService.EXTRA_DURATION_MS, 0L);
             if (d > 0) durationMs = d;
             pendingCreditMs = intent.getLongExtra(RadioService.EXTRA_PENDING_CREDIT_MS, -1L);
+            coveredMs = intent.getLongExtra(RadioService.EXTRA_COVERED_MS, 0L);
             creditBlocked = CREDIT_BLOCKED_LIMIT.equals(intent.getStringExtra(RadioService.EXTRA_CREDIT_BLOCKED));
             float speed = intent.getFloatExtra(RadioService.EXTRA_SPEED, preferenceHelper.getPodcastSpeed());
             selectSpeed(speed);
         } else {
             isPlaying = false;
             playerState = null;
+            coveredMs = 0L;
         }
+        updateHighlightTarget();
 
         if (takeNewCredit(this, intent)) {
             long creditMs = intent.getLongExtra(RadioService.EXTRA_LAST_CREDIT_MS, 0L);
@@ -463,13 +569,6 @@ public class PlayerActivity extends AppCompatActivity {
         }
 
         if (first && autoplayPending) resolveAutoplay();
-        if (isCurrent && pendingSeekMs >= 0 && (RadioService.STATE_PLAYING.equals(playerState)
-                || RadioService.STATE_BUFFERING.equals(playerState)
-                || RadioService.STATE_PAUSED.equals(playerState))) {
-            long target = pendingSeekMs;
-            pendingSeekMs = -1L;
-            seekTo(target);
-        }
         renderControls();
         updateHighlight(false);
     }
@@ -489,14 +588,30 @@ public class PlayerActivity extends AppCompatActivity {
     }
 
     private void startEpisode() {
+        startEpisodeAt(-1L);
+    }
+
+    /** K8: seekToMs ≥ 0 ⇒ servis kaldığın yer yerine o konumdan başlar (PLAY_EPISODE + seek_to_ms). */
+    private void startEpisodeAt(long seekToMs) {
         if (otherMediaPlaying) {
             Snackbar.make(playerStatus, R.string.stopped_radio, Snackbar.LENGTH_SHORT).show();
         }
-        playEpisode(this, showId, episodeId);
+        playEpisode(this, showId, episodeId, seekToMs);
     }
 
+    /**
+     * G11: ekranda gösterilen konum (slider, konum metni, vurgu, seçim menüsü). Etkin olmayan bölümde servisin
+     * başlayacağı yer: kayıtlı konum, son 30 sn içindeyse 0 (EpisodeProgressMath.resumePosition).
+     */
     private long currentPositionMs() {
-        return isCurrent ? positionMs : savedPositionMs;
+        if (isCurrent) return positionMs;
+        long dur = durationMs > 0 ? durationMs : (episode != null ? episode.durationMs : 0L);
+        return EpisodeProgressMath.resumePosition(savedPositionMs, dur);
+    }
+
+    /** Servis tarafında bu bölümün canlı bir oturumu var mı (idle değil). */
+    private boolean isSessionAlive() {
+        return isCurrent && playerState != null && !RadioService.STATE_IDLE.equals(playerState);
     }
 
     // ===== Kontroller =====
@@ -523,6 +638,27 @@ public class PlayerActivity extends AppCompatActivity {
                 .setAction(RadioService.ACTION_SEEK)
                 .putExtra(RadioService.EXTRA_SEEK_TO_MS, ms);
         startServiceSafe(this, i);
+    }
+
+    /**
+     * K7: tek komutla "atla + çal" (SEEK + play=true). Duraklatılmış, hata ya da tamamlanmış durumda da
+     * o konumdan çalar; ayrı TOGGLE gönderilmez. Bölüm çözülürken servis hedefi bekletir (K8b).
+     * startForegroundService: TOGGLE gibi duraklatılmış servisi yeniden çalmaya geçirebilir.
+     */
+    private void seekAndPlay(long ms) {
+        if (!isSessionAlive()) {
+            // G1: oturum yoksa (idle / etkin değil) SEEK değil, PLAY_EPISODE(seek_to_ms).
+            startEpisodeAt(ms);
+            return;
+        }
+        // G1: servis bu arada ölmüşse bölümü bu kimliklerden bulup o konumdan başlatır.
+        Intent i = new Intent(this, RadioService.class)
+                .setAction(RadioService.ACTION_SEEK)
+                .putExtra(RadioService.EXTRA_SHOW_ID, showId)
+                .putExtra(RadioService.EXTRA_EPISODE_ID, episodeId)
+                .putExtra(RadioService.EXTRA_SEEK_TO_MS, ms)
+                .putExtra(RadioService.EXTRA_PLAY, true);
+        startForegroundCompat(this, i);
     }
 
     private void setupSlider() {
@@ -581,10 +717,9 @@ public class PlayerActivity extends AppCompatActivity {
     private void renderControls() {
         long dur = durationMs > 0 ? durationMs : (episode != null ? episode.durationMs : 0L);
         long pos = currentPositionMs();
-        if (!isCurrent && dur > 0 && pos >= dur - RESUME_TAIL_MS) pos = 0L; // açılışta baştan başlar (§2)
 
-        // Slider
-        boolean canSeek = isCurrent && dur > 0;
+        // Slider ve ⟲10/⟳10 (K10: aynı koşul — süre biliniyor ve bağlanmıyor)
+        boolean canSeek = isCurrent && dur > 0 && !RadioService.STATE_CONNECTING.equals(playerState);
         if (!userSeeking) {
             updatingSlider = true;
             float to = dur > 0 ? dur / 1000f : 1f;
@@ -601,16 +736,51 @@ public class PlayerActivity extends AppCompatActivity {
         ViewCompat.setStateDescription(seekSlider, getString(R.string.seek_state, TimeFormatter.formatMinSec(pos),
                 dur > 0 ? TimeFormatter.formatMinSec(dur) : "?"));
 
-        btnReplay.setEnabled(isCurrent);
-        btnForward.setEnabled(isCurrent);
+        btnReplay.setEnabled(canSeek);
+        btnForward.setEnabled(canSeek);
+        btnReplay.setAlpha(canSeek ? 1f : DISABLED_ALPHA);
+        btnForward.setAlpha(canSeek ? 1f : DISABLED_ALPHA);
         btnPlay.setEnabled(episode != null);
         btnPlay.setImageResource(isPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
         btnPlay.setContentDescription(getString(isPlaying ? R.string.cd_pause : R.string.cd_play));
 
-        renderStatus(dur);
+        String progress = progressLine(dur);
+        renderStatus(dur, progress != null);
+        renderProgress(progress);
     }
 
-    private void renderStatus(long dur) {
+    /**
+     * K11: uzun bölümde kapsam satırı ("%60 dinlendi · bitince +25 dk"); kısa bölümde ya da bölüm etkin
+     * değilken null. Yüzde %5'lik adımlarla aşağı yuvarlanır (kredi verilmeden %90 görünmez).
+     */
+    @Nullable
+    private String progressLine(long dur) {
+        if (!isCurrent || dur <= PROGRESS_MIN_DURATION_MS) return null;
+        // G3: bağlanırken kapsam henüz yüklenmedi (0 gelir); satır gizli, "Bitince +X" görünür.
+        if (RadioService.STATE_CONNECTING.equals(playerState)) return null;
+        int pct = EpisodeProgressMath.progressPercentStep5(coveredMs, dur);
+        if (creditBlocked || RadioService.STATE_COMPLETED.equals(playerState)) {
+            return getString(R.string.episode_progress_only, pct);
+        }
+        // Parametre sırası EpisodeProgressMath'teki gibi: (kapsam, süre, konum).
+        if (!EpisodeProgressMath.canStillComplete(coveredMs, dur, positionMs)) {
+            return getString(R.string.episode_progress_gap, pct);
+        }
+        long credit = pendingCreditMs > 0 ? pendingCreditMs : dur;
+        return getString(R.string.episode_progress, pct, TimeFormatter.formatShort(credit));
+    }
+
+    private void renderProgress(@Nullable String text) {
+        if (text == null) {
+            episodeProgressText.setVisibility(View.GONE);
+            return;
+        }
+        if (!text.contentEquals(episodeProgressText.getText())) episodeProgressText.setText(text);
+        episodeProgressText.setVisibility(View.VISIBLE);
+    }
+
+    /** @param progressShown true ⇒ "Bitince +X eklenecek" ilerleme satırında yazdığı için burada tekrarlanmaz. */
+    private void renderStatus(long dur, boolean progressShown) {
         StringBuilder sb = new StringBuilder();
         if (isCurrent && playerState != null && !RadioService.STATE_IDLE.equals(playerState)) {
             sb.append(getString(stateLabel(playerState)));
@@ -619,7 +789,10 @@ public class PlayerActivity extends AppCompatActivity {
             }
             sb.append('\n');
         }
-        String credit = creditLine(dur);
+        // İlerleme satırı "bitince +X"i zaten söylüyor; sınır ve "atlandı" metinleri burada kalır.
+        boolean pendingInProgress = progressShown && !creditBlocked
+                && !RadioService.STATE_COMPLETED.equals(playerState);
+        String credit = pendingInProgress ? null : creditLine(dur);
         if (credit != null) sb.append(credit);
         String text = sb.toString().trim();
         if (!text.equals(lastStatusText)) {
@@ -661,6 +834,78 @@ public class PlayerActivity extends AppCompatActivity {
     private void dismissTip() {
         if (!preferenceHelper.wasTranscriptTipShown()) preferenceHelper.setTranscriptTipShown();
         tipBanner.setVisibility(View.GONE);
+        renderSyncNotes(); // K3: tipBanner kapanınca sıra syncHint'te
+    }
+
+    /**
+     * K1–K3: metnin üstündeki sabit şerit; yalnız metin görünür ve yüklenmişken görünür.
+     * syncHint (kapatılabilir) yalnız senkron metinde ve tipBanner kapatıldıktan sonra; autoNote (kapatılamaz,
+     * tek satır) otomatik metinde her zaman. Şerit yüksekliği değişirse takip açıksa çalan paragrafa yeniden kaydırılır.
+     */
+    private void renderSyncNotes() {
+        boolean area = transcript != null && preferenceHelper.isTranscriptVisible()
+                && transcriptScroll.getVisibility() == View.VISIBLE;
+        boolean hint = area && !compactHeight && isSynced() && !preferenceHelper.isSyncHintDismissed()
+                && tipBanner.getVisibility() != View.VISIBLE;
+        boolean auto = area && transcript.autoGenerated;
+
+        boolean changed = false;
+        if (hint) {
+            syncHintText.setText(isTouchExplorationOn() ? R.string.sync_hint_a11y : R.string.transcript_sync_hint);
+        }
+        if (auto) {
+            int maxLines = autoNoteExpanded ? Integer.MAX_VALUE : 1;
+            if (autoNote.getMaxLines() != maxLines) changed = true;
+            autoNote.setText(autoNoteExpanded ? R.string.transcript_auto_note : R.string.transcript_auto_short);
+            autoNote.setMaxLines(maxLines);
+            ViewCompat.replaceAccessibilityAction(autoNote,
+                    AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
+                    getString(autoNoteExpanded ? R.string.a11y_hide_detail : R.string.a11y_show_detail), null);
+        }
+        changed |= setVisibility(syncHint, hint ? View.VISIBLE : View.GONE);
+        changed |= setVisibility(autoNote, auto ? View.VISIBLE : View.GONE);
+        changed |= setVisibility(transcriptInfoBar, hint || auto ? View.VISIBLE : View.GONE);
+        if (changed) {
+            // Görünür alan değişti: "üst 1/6" hedefi korunsun (K1); düzen kaynaklı kaydırma takibi bırakmasın (K6).
+            guardLayoutScroll();
+            transcriptScroll.post(() -> {
+                if (canAutoScroll()) updateHighlight(true);
+            });
+        }
+    }
+
+    /**
+     * G2: alçak ekranda (yatay telefon) düğme satırı ile hız satırı yan yana dizilir, autoNote 32dp'ye iner;
+     * tipBanner ve syncHint gösterilmez. Böylece metin alanı ~96dp'nin üstünde kalır, kontroller kesilmez.
+     */
+    private void applyCompactLayout() {
+        compactHeight = getResources().getConfiguration().screenHeightDp < COMPACT_HEIGHT_DP;
+        if (!compactHeight) return;
+        LinearLayout controls = findViewById(R.id.controlsRow);
+        controls.setOrientation(LinearLayout.HORIZONTAL);
+        View speedScroll = findViewById(R.id.speedScroll);
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) speedScroll.getLayoutParams();
+        lp.topMargin = 0;
+        lp.setMarginStart(dp(16));
+        lp.gravity = Gravity.CENTER_VERTICAL;
+        speedScroll.setLayoutParams(lp);
+        autoNote.setMinHeight(dp(32));
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    /** @return görünürlük değiştiyse true. */
+    private static boolean setVisibility(@NonNull View v, int visibility) {
+        if (v.getVisibility() == visibility) return false;
+        v.setVisibility(visibility);
+        return true;
+    }
+
+    private boolean isTouchExplorationOn() {
+        AccessibilityManager am = accessibilityManager;
+        return am != null && am.isEnabled() && am.isTouchExplorationEnabled();
     }
 
     private void renderTranscriptArea() {
@@ -677,6 +922,7 @@ public class PlayerActivity extends AppCompatActivity {
             transcriptScroll.setVisibility(View.VISIBLE);
             transcriptState.setVisibility(View.GONE);
             renderFollowButton();
+            renderSyncNotes();
             return;
         }
         if (transcriptLoading || (episode == null && !transcriptFailed)) {
@@ -702,6 +948,7 @@ public class PlayerActivity extends AppCompatActivity {
                                      @Nullable View.OnClickListener onClick) {
         transcriptScroll.setVisibility(View.GONE);
         btnFollow.setVisibility(View.GONE);
+        renderSyncNotes(); // K1: metin gizli / yükleniyor / yok / hata ⇒ şerit gizli
         transcriptState.setVisibility(View.VISIBLE);
         transcriptProgress.setVisibility(loading ? View.VISIBLE : View.GONE);
         transcriptStateText.setText(message);
@@ -716,6 +963,7 @@ public class PlayerActivity extends AppCompatActivity {
 
     private void applyTextSize() {
         int sp = clampTextSp(preferenceHelper.getTranscriptTextSp());
+        guardLayoutScroll();
         transcriptText.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
     }
 
@@ -763,12 +1011,12 @@ public class PlayerActivity extends AppCompatActivity {
         }
     }
 
-    // ===== Tur 4c §3.3: senkron metin =====
+    // ===== Tur 4c §3.3 / Tur 4d: senkron metin =====
 
     /**
      * Tek dokunuş paragrafa atlar ({@link GestureDetector#onSingleTapConfirmed}); dokunuş olayı tüketilmez,
      * böylece uzun basma / çift dokunma ile metin seçimi (Kopyala, Çevir) TextView'da aynen çalışır.
-     * Elle kaydırma (NestedScrollView sürüklemeyi devraldığında) takibi durdurur.
+     * K6: programatik olmayan her kaydırma (dokunma, TalkBack, klavye, fare) takibi bırakır.
      */
     @SuppressLint("ClickableViewAccessibility")
     private void setupSyncedTranscript() {
@@ -787,16 +1035,40 @@ public class PlayerActivity extends AppCompatActivity {
             return false;
         });
         transcriptScroll.setOnTouchListener((v, ev) -> {
-            // Kaydırma görünümüne yalnız sürükleme devralındıktan sonra hareket olayı gelir.
-            if (ev.getActionMasked() == MotionEvent.ACTION_MOVE && isSynced() && following) {
-                setFollowing(false);
+            // Sürükleme devralındı: kullanıcı kaydırıyor (sürmekte olan programatik kaydırma iptal olur).
+            if (ev.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                endAutoScroll();
+                if (isSynced() && following) setFollowing(false);
             }
             return false;
         });
+        transcriptScroll.setOnScrollChangeListener((NestedScrollView.OnScrollChangeListener)
+                (v, scrollX, scrollY, oldScrollX, oldScrollY) -> onTranscriptScrolled(scrollY));
         btnFollow.setOnClickListener(v -> {
             setFollowing(true);
             if (highlightedIndex >= 0) scrollToParagraph(highlightedIndex);
         });
+    }
+
+    /** K6: programatik kaydırma (hedefe varana kadar) ve düzen değişimi penceresi dışındaki her kaydırma elle sayılır. */
+    private void onTranscriptScrolled(int scrollY) {
+        if (autoScrollTarget >= 0) {
+            if (scrollY == autoScrollTarget) endAutoScroll();
+            return;
+        }
+        if (restoreGuard) return;
+        if (SystemClock.uptimeMillis() < ignoreScrollUntil) return;
+        if (isSynced() && following) setFollowing(false);
+    }
+
+    private void endAutoScroll() {
+        autoScrollTarget = -1;
+        handler.removeCallbacks(clearAutoScroll);
+    }
+
+    /** K6: şerit / yazı boyu / metin değişimi kaydırma konumunu kırpabilir; bu olaylar takibi bırakmamalı. */
+    private void guardLayoutScroll() {
+        ignoreScrollUntil = SystemClock.uptimeMillis() + LAYOUT_SCROLL_GUARD_MS;
     }
 
     private boolean isSynced() {
@@ -816,26 +1088,75 @@ public class PlayerActivity extends AppCompatActivity {
 
     private void onTranscriptTap(float x, float y) {
         if (!isSynced() || touchHadSelection || transcriptText.hasSelection()) return;
+        // G4: TalkBack'in çift dokunması sentetik dokunuş üretir; erişim yolu K12 eylemleridir.
+        if (isTouchExplorationOn()) return;
         Layout layout = transcriptText.getLayout();
         if (layout == null) return;
         float textY = y - transcriptText.getTotalPaddingTop();
         if (textY < 0 || textY > layout.getHeight()) return; // metnin altındaki boşluk
         int offset = transcriptText.getOffsetForPosition(x, y);
-        int index = formatted.paragraphIndexAt(offset);
-        if (index < 0 || index >= transcript.paragraphs.size()) return;
+        playFromParagraph(formatted.paragraphIndexAt(offset), false);
+    }
+
+    /**
+     * Dokun-atla ve TalkBack eylemlerinin ortak yolu (K7/K8/K12): paragrafın başından çalar.
+     * Etkin bölümde tek SEEK(play=true) — duraklatılmış / tamamlanmış / hata durumunda da çalar;
+     * etkin olmayan bölümde PLAY_EPISODE(seek_to_ms). Vurgu hedef paragrafta kalır.
+     */
+    private void playFromParagraph(int index, boolean scroll) {
+        if (!isSynced() || index < 0 || index >= transcript.paragraphs.size()) return;
         long startMs = transcript.paragraphs.get(index).startMs;
         if (startMs < 0) return;
 
         applyHighlight(index);
         setFollowing(true);
-        if (isCurrent) {
-            seekTo(startMs);
-            // "Tekrar dinle" ile aynı sıra: önce konum, çalmıyorsa ardından TOGGLE.
-            if (!isPlaying) toggle(this);
+        // Bekleyen autoplay, hedefsiz ikinci bir PLAY_EPISODE göndermesin.
+        autoplayPending = false;
+        handler.removeCallbacks(autoplayTimeout);
+        if (isSessionAlive()) {
+            if (RadioService.STATE_CONNECTING.equals(playerState)) {
+                // K8: servis hedefi bekletir; vurgu hazır olana kadar hedefte kalır.
+                setHighlightTarget(startMs);
+                if (!seekPendingSnackShown) {
+                    seekPendingSnackShown = true;
+                    Snackbar.make(playerStatus, R.string.seek_pending, Snackbar.LENGTH_LONG).show();
+                }
+            }
+            seekAndPlay(startMs);
         } else {
-            pendingSeekMs = startMs;
-            startEpisode();
+            setHighlightTarget(startMs);
+            startEpisodeAt(startMs);
         }
+        if (scroll) scrollToParagraph(index); // dokunuşta metin parmağın altından kaymaz
+    }
+
+    private void setHighlightTarget(long ms) {
+        highlightTargetMs = ms;
+        targetSeenCurrent = isCurrent;
+    }
+
+    /**
+     * K8: vurgu hedefi, servis bu bölümü hazırlayıp oynatmaya (ya da duraklatmaya / bitirmeye) geçince bırakılır;
+     * hata, durma ya da başka medya başlarsa da temizlenir. Bağlanma bitince Snackbar bayrağı sıfırlanır.
+     */
+    private void updateHighlightTarget() {
+        boolean connecting = isCurrent && RadioService.STATE_CONNECTING.equals(playerState);
+        if (!connecting) seekPendingSnackShown = false;
+        if (highlightTargetMs < 0) return;
+        if (isCurrent) {
+            targetSeenCurrent = true;
+            boolean idle = playerState == null || RadioService.STATE_IDLE.equals(playerState);
+            // hazır (çalıyor/arabellek/duraklatıldı/bitti) ya da hata ⇒ vurgu artık servisin konumunu izler
+            if (!connecting && !idle) highlightTargetMs = -1L;
+        } else if (targetSeenCurrent) {
+            highlightTargetMs = -1L; // başka bölüm/istasyon başladı
+        }
+    }
+
+    /** Vurgu ve TalkBack eylemlerinin referans konumu. */
+    private long highlightPositionMs() {
+        if (highlightTargetMs >= 0) return highlightTargetMs;
+        return currentPositionMs(); // G11: slider ile aynı konum
     }
 
     /**
@@ -844,8 +1165,7 @@ public class PlayerActivity extends AppCompatActivity {
      */
     private void updateHighlight(boolean forceScroll) {
         if (!isSynced()) return;
-        long pos = isCurrent ? positionMs : savedPositionMs;
-        int index = transcript.indexAt(pos);
+        int index = transcript.indexAt(highlightPositionMs());
         if (index == highlightedIndex) {
             if (forceScroll && canAutoScroll() && index >= 0) scrollToParagraph(index);
             return;
@@ -868,6 +1188,7 @@ public class PlayerActivity extends AppCompatActivity {
         if (highlightBgSpan != null) text.removeSpan(highlightBgSpan);
         highlightBgSpan = null;
         highlightedIndex = index;
+        updateA11yActions();
         if (index < 0 || index >= formatted.paragraphCount()) return;
         int start = Math.min(formatted.paragraphStart(index), text.length());
         int end = Math.min(formatted.paragraphEnd(index), text.length());
@@ -876,7 +1197,51 @@ public class PlayerActivity extends AppCompatActivity {
         text.setSpan(highlightBgSpan, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
-    /** Paragrafın ilk satırını görünür alanın üst üçte birine yumuşak kaydırır. */
+    /**
+     * K12: senkron metinde TalkBack "Eylemler" menüsüne üç eylem; referans çalan (vurgulu) paragraftır,
+     * vurgu yoksa ilk paragraf. İlk/son paragrafta önceki/sonraki eklenmez. Senkron değilse hepsi kaldırılır.
+     */
+    private void updateA11yActions() {
+        removeA11yActions();
+        if (!isSynced()) return;
+        int count = transcript.paragraphs.size();
+        if (count == 0) return;
+        final int ref = highlightedIndex >= 0 && highlightedIndex < count ? highlightedIndex : 0;
+        a11yCurrentId = ViewCompat.addAccessibilityAction(transcriptText, getString(R.string.a11y_play_current),
+                (view, args) -> {
+                    playFromParagraph(ref, true);
+                    return true;
+                });
+        if (ref > 0) {
+            a11yPrevId = ViewCompat.addAccessibilityAction(transcriptText, getString(R.string.a11y_play_prev),
+                    (view, args) -> {
+                        playFromParagraph(ref - 1, true);
+                        return true;
+                    });
+        }
+        if (ref < count - 1) {
+            a11yNextId = ViewCompat.addAccessibilityAction(transcriptText, getString(R.string.a11y_play_next),
+                    (view, args) -> {
+                        playFromParagraph(ref + 1, true);
+                        return true;
+                    });
+        }
+    }
+
+    private void removeA11yActions() {
+        // addAccessibilityAction 0 dönebilir (kimlik havuzu dolu); 0 kaldırılmaz.
+        if (a11yCurrentId != 0) ViewCompat.removeAccessibilityAction(transcriptText, a11yCurrentId);
+        if (a11yPrevId != 0) ViewCompat.removeAccessibilityAction(transcriptText, a11yPrevId);
+        if (a11yNextId != 0) ViewCompat.removeAccessibilityAction(transcriptText, a11yNextId);
+        a11yCurrentId = 0;
+        a11yPrevId = 0;
+        a11yNextId = 0;
+    }
+
+    /**
+     * Paragrafın ilk satırını görünür alanın üstten 1/6'sına yumuşak kaydırır (K4: cihazda iyi sonuç verdi).
+     * K6: hedef kaydedilir; kaydırma sürerken gelen olaylar takibi bırakmaz.
+     */
     private void scrollToParagraph(int index) {
         if (formatted == null || transcriptScroll.getVisibility() != View.VISIBLE) return;
         transcriptText.post(() -> {
@@ -886,6 +1251,20 @@ public class PlayerActivity extends AppCompatActivity {
             int line = layout.getLineForOffset(offset);
             int y = transcriptText.getTop() + transcriptText.getTotalPaddingTop() + layout.getLineTop(line);
             int target = Math.max(0, y - transcriptScroll.getHeight() / 6);
+            View child = transcriptScroll.getChildAt(0);
+            int maxScroll = child == null ? 0 : Math.max(0, child.getHeight()
+                    - (transcriptScroll.getHeight() - transcriptScroll.getPaddingTop() - transcriptScroll.getPaddingBottom()));
+            target = Math.min(target, maxScroll);
+            // V5-11: ilk programatik kaydırmadan sonra geri yükleme koruması kalkar.
+            if (restoreGuard) {
+                restoreGuard = false;
+                handler.removeCallbacks(clearRestoreGuard);
+                guardLayoutScroll();
+            }
+            if (target == transcriptScroll.getScrollY()) return;
+            autoScrollTarget = target;
+            handler.removeCallbacks(clearAutoScroll);
+            handler.postDelayed(clearAutoScroll, AUTO_SCROLL_GUARD_MS);
             transcriptScroll.smoothScrollTo(0, target);
         });
     }
@@ -920,6 +1299,7 @@ public class PlayerActivity extends AppCompatActivity {
         relisten.setOnClickListener(v -> {
             dialog.dismiss();
             if (hidden) setTranscriptVisible(true);
+            guardLayoutScroll();
             transcriptScroll.scrollTo(0, 0);
             setFollowing(true);
             relistenFromStart();
@@ -938,14 +1318,16 @@ public class PlayerActivity extends AppCompatActivity {
         dialog.show();
     }
 
-    /** P1: önce başa sar (SEEK_TO 0), çalmıyorsa ardından TOGGLE. Bölüm etkin değilse baştan başlatır. */
+    /**
+     * K7: tek SEEK(0, play=true); tamamlanmış bölümde servis yeni oturum açar (kredi kuralları "Tekrar dinle"
+     * ile aynı). Bölüm etkin değilse PLAY_EPISODE(seek_to_ms=0) ile baştan başlatır.
+     */
     private void relistenFromStart() {
-        if (!isCurrent) {
-            startEpisode();
+        if (!isSessionAlive()) { // G1
+            startEpisodeAt(0L);
             return;
         }
-        seekTo(0L);
-        if (!isPlaying) toggle(this);
+        seekAndPlay(0L);
     }
 
     private interface EpisodeConsumer {

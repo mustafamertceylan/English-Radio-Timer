@@ -236,10 +236,24 @@ public class PreferenceHelper {
         return LEVEL_UNKNOWN;
     }
 
-    /** Radyo sekmesinde seçili bölge ({@code Station.REGION_*}); "" = Tümü (varsayılan). Bilinmeyen kayıt "" sayılır. */
+    /**
+     * Radyo sekmesinde seçili filtre ({@link StationRepository#filterGroups()} değeri); "" = Tümü (varsayılan).
+     * Göç (K13): eski "af"/"as" kaydı "afas" olarak döner ve yazılır. Bilinmeyen kayıt "" sayılır.
+     */
     public String getStationRegion() {
         String r = prefs.getString(KEY_STATION_REGION, "");
-        return r != null && StationRepository.regions().contains(r) ? r : "";
+        String migrated = migrateStationFilter(r);
+        if (r != null && !r.equals(migrated) && Station.FILTER_AFRICA_ASIA.equals(migrated)) {
+            prefs.edit().putString(KEY_STATION_REGION, migrated).apply();
+        }
+        return migrated;
+    }
+
+    /** Saf göç: af/as ⇒ afas; geçerli filtre aynen; diğerleri "". */
+    static String migrateStationFilter(@Nullable String r) {
+        if (r == null) return "";
+        if (Station.REGION_AFRICA.equals(r) || Station.REGION_ASIA.equals(r)) return Station.FILTER_AFRICA_ASIA;
+        return StationRepository.filterGroups().contains(r) ? r : "";
     }
 
     /** Senkron metin ipucu "Anladım" ile kapatıldı mı (F11); kapatılınca bir daha gösterilmez. */
@@ -252,7 +266,7 @@ public class PreferenceHelper {
     }
 
     public void setStationRegion(@Nullable String region) {
-        String r = region != null && StationRepository.regions().contains(region) ? region : "";
+        String r = migrateStationFilter(region);
         prefs.edit().putString(KEY_STATION_REGION, r).apply();
     }
 }

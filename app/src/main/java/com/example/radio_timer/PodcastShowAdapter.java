@@ -54,6 +54,8 @@ public class PodcastShowAdapter extends RecyclerView.Adapter<RecyclerView.ViewHo
     private final List<Object> items = new ArrayList<>();
     private final Map<String, ShowInfo> infos = new HashMap<>();
     private final Set<String> failed = new HashSet<>();
+    /** Tur 4d K14: kullanıcının seviyesine denk gelen grup (PodcastShow.LEVEL_*); -1 = seviye bilinmiyor. */
+    private int userGroup = -1;
 
     public PodcastShowAdapter(@NonNull Listener listener) {
         this.listener = listener;
@@ -61,9 +63,11 @@ public class PodcastShowAdapter extends RecyclerView.Adapter<RecyclerView.ViewHo
 
     /**
      * Listeyi seviye gruplarına göre kurar.
-     * @param order grup sırası (PodcastShow.LEVEL_* değerleri); boş grup başlığı gösterilmez.
+     * @param order     grup sırası (PodcastShow.LEVEL_* değerleri); boş grup başlığı gösterilmez.
+     * @param userGroup kullanıcının seviyesine denk gelen grup ("· senin seviyen" eki); -1 = yok.
      */
-    public void setShows(@NonNull List<PodcastShow> shows, @NonNull List<Integer> order) {
+    public void setShows(@NonNull List<PodcastShow> shows, @NonNull List<Integer> order, int userGroup) {
+        this.userGroup = userGroup;
         items.clear();
         for (int group : order) {
             boolean headerAdded = false;
@@ -106,6 +110,31 @@ public class PodcastShowAdapter extends RecyclerView.Adapter<RecyclerView.ViewHo
         return R.string.level_group_beginner;
     }
 
+    /** K14: grubun yalın adı ("Kolay"); erişilebilirlik metninde "~" okunmasın diye ayrı tutulur. */
+    @StringRes
+    static int levelGroupName(int group) {
+        if (group == PodcastShow.LEVEL_ADVANCED) return R.string.level_group_name_advanced;
+        if (group == PodcastShow.LEVEL_INTERMEDIATE) return R.string.level_group_name_intermediate;
+        return R.string.level_group_name_beginner;
+    }
+
+    @StringRes
+    static int levelGroupRange(int group) {
+        if (group == PodcastShow.LEVEL_ADVANCED) return R.string.level_range_advanced;
+        if (group == PodcastShow.LEVEL_INTERMEDIATE) return R.string.level_range_intermediate;
+        return R.string.level_range_beginner;
+    }
+
+    /**
+     * K14: kullanıcının seviyesine denk gelen grup = seviye seçiliyse {@link PodcastCatalog#groupOrder}'ın
+     * ilk elemanı; "Bilmiyorum" (boş) ise -1.
+     */
+    static int userGroupFor(@Nullable String userLevel) {
+        if (userLevel == null || userLevel.isEmpty()) return -1;
+        List<Integer> order = PodcastCatalog.groupOrder(userLevel);
+        return order.isEmpty() ? -1 : order.get(0);
+    }
+
     /** "UK · Senkron metin · Yaklaşık B1 · ~6 dk" (bölüm listesi başlığı için). */
     @NonNull
     static String metaLine(@NonNull Context c, @NonNull PodcastShow show) {
@@ -135,7 +164,20 @@ public class PodcastShowAdapter extends RecyclerView.Adapter<RecyclerView.ViewHo
     public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
         Object item = items.get(position);
         if (holder instanceof HeaderViewHolder) {
-            ((HeaderViewHolder) holder).text.setText(levelGroupLabel((Integer) item));
+            int group = (Integer) item;
+            Context hc = holder.itemView.getContext();
+            String label = hc.getString(levelGroupLabel(group));
+            // TalkBack "~" işaretini "tilde" diye okuduğu için ayrı açıklama.
+            String cd = hc.getString(R.string.cd_level_group,
+                    hc.getString(levelGroupName(group)), hc.getString(levelGroupRange(group)));
+            if (group == userGroup) {
+                label = hc.getString(R.string.level_group_yours, label);
+                cd = hc.getString(R.string.level_group_yours, cd);
+            }
+            TextView t = ((HeaderViewHolder) holder).text;
+            t.setText(label);
+            t.setContentDescription(cd);
+            ViewCompat.setAccessibilityHeading(t, true); // G10
             return;
         }
         ShowViewHolder h = (ShowViewHolder) holder;
