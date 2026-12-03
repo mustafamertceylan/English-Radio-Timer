@@ -333,4 +333,6 @@
     <string name="mini_idle_last">Son dinlenen · çalmak için dokun</string>
     <string name="cd_mini_player_idle">Son dinlenen: %1$s. Çalmak için dokun</string>
     <string name="today_less_than_minute">1 dakikadan az</string>
+    <!-- Faz A-c: oynatıcıda tek satırlık senkron ipucu -->
+    <string name="transcript_sync_hint_short">Dokun: oradan dinle · Uzun bas: seç</string>
 </resources>

@@ -25,6 +25,7 @@ import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -209,21 +210,27 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         // Adım 1 §6.3: açılış ekranı → gece modu → palet teması; hepsi super.onCreate'ten önce.
-        SplashScreen splash = SplashScreen.installSplashScreen(this);
+        // V5-9: yeniden kurulumda (palet değişimi recreate'i, döndürme) açılış ekranı zaten gösterilmez;
+        // core-splashscreen'in decor dinleyicisi çubukları Zümrüt postSplashScreenTheme'e göre yeniden
+        // kurduğu için yalnız ilk açılışta kurulur. Palet teması ThemeHelper.apply ile her durumda uygulanır.
+        SplashScreen splash = savedInstanceState == null ? SplashScreen.installSplashScreen(this) : null;
         ThemeHelper.applyNightMode(this);
         appliedPalette = ThemeHelper.apply(this);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_main);
+        applyWindowBackground();
         // B2: core-splashscreen (Impl31) sistem çubuklarını postSplashScreenTheme'den (Zümrüt) yeniden
         // uygulayıp edge-to-edge'i eziyor (özellikle palet/mod değişimi sonrası recreate'te). Çubuklar
         // setContentView'dan sonra, onPostCreate'te, ilk karede ve açılış ekranı kalkarken yeniden düzeltilir.
         reapplyEdgeToEdge();
         getWindow().getDecorView().post(this::reapplyEdgeToEdge);
-        splash.setOnExitAnimationListener(provider -> {
-            provider.remove();
-            reapplyEdgeToEdge();
-        });
+        if (splash != null) {
+            splash.setOnExitAnimationListener(provider -> {
+                provider.remove();
+                reapplyEdgeToEdge();
+            });
+        }
 
         preferenceHelper = new PreferenceHelper(this);
 
@@ -311,7 +318,21 @@ public class MainActivity extends AppCompatActivity {
     private void reapplyEdgeToEdge() {
         if (isFinishing() || isDestroyed()) return;
         EdgeToEdge.enable(this);
+        applyWindowBackground();
         ViewCompat.requestApplyInsets(getWindow().getDecorView());
+    }
+
+    /** V5-9: sistem çubuklarının arkasında kalan pencere zemini her zaman etkin paletin yüzey rengi. */
+    private void applyWindowBackground() {
+        int surface = com.google.android.material.color.MaterialColors.getColor(
+                this, com.google.android.material.R.attr.colorSurface, "window background");
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(surface));
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) reapplyEdgeToEdge();
     }
 
     @Override
@@ -368,9 +389,18 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         // Adım 1 §6.3: Ayarlar'da palet değiştiyse yeni temayla yeniden kur (onPause kayıtsız alıcıya dokunmaz).
         if (ThemeHelper.needsRecreate(this, appliedPalette)) {
-            recreate();
+            // V5-12: recreate() ile yeniden kurulan pencere edge-to-edge'e dönmüyordu (kök görünüm
+            // sistem çubuklarının arasında kalıyordu). Soğuk açılış yolu doğru çalıştığı için Activity
+            // animasyonsuz olarak yeni bir örnekle değiştirilir; çalan oturum serviste olduğundan etkilenmez.
+            Intent restart = new Intent(this, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION);
+            finish();
+            overridePendingTransition(0, 0);
+            startActivity(restart);
+            overridePendingTransition(0, 0);
             return;
         }
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         receiversRegistered = true;
         ContextCompat.registerReceiver(this, stateReceiver,
                 new IntentFilter(RadioService.ACTION_STATE_UPDATE),

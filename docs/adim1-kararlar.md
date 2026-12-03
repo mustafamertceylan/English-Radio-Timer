@@ -121,3 +121,15 @@ Durum: derleme + 210/210 test + lint 0 hata. Redmi (API 35): çökme/ANR yok; 11
 | B15 | V4-12 | **KABUL.** Takvimde "Aylık toplam" başlığı diğer kart başlıklarıyla aynı boyut; gün kısaltmaları her yerde 3 harf (Pzt, Sal…) (2b). Ayarlar kenar boşluğu 16dp; Hakkında'da "MMC" bir kez logotip + bir kez alt bilgi, "Yapımcı: MMC" nötr renk (2a). | 2a + 2b |
 | B16 | V5-3 | **KABUL.** Tamamlanma sayfası (BottomSheetDialog) koyu modda gezinme çubuğu yüzey rengine uyar (edge-to-edge sheet ya da `navigationBarColor`). | 2b |
 | — | V5-4, V5-8 | **BACKLOG.** Yatayda liste/metin alanı (Q11 ile birlikte); Material 1.12 slider/ilerleme durma noktası görünümü şimdilik kalır. | — |
+
+## 8. Faz A-c ve kapanış (2026-12-03)
+Ürün sahibi yokken kararlar PM tarafından verildi (yetki devri).
+
+| # | Kaynak | Karar |
+|---|---|---|
+| C1 | V5-9 | Açılış ekranı yalnız `savedInstanceState == null` iken kurulur; pencere zemini etkin paletin yüzeyi; `onWindowFocusChanged`'te edge-to-edge yeniden uygulanır. Cihazda: palet değişimi sonrası durum çubuğu içerikle aynı renk. |
+| C2 | V5-12 | Palet değişiminde ana ekran `recreate()` yerine animasyonsuz yeni örnekle değiştirilir (`finish` + `startActivity`, `FLAG_ACTIVITY_NO_ANIMATION`): `recreate` yolu pencereyi edge-to-edge'e döndürmüyordu, soğuk açılış yolu döndürüyor. Cihazda: Grafit'e geçişte mini oynatıcı gezinme çubuğunun altına uzanıyor; geri yığınında tek MainActivity; çalma serviste olduğu için etkilenmez. Bedeli: ana ekranın sekme/kaydırma konumu palet değişiminde sıfırlanır (kabul). |
+| C3 | V5-10 | Oynatıcıda ipucu + otomatik not tek şerit (48dp, ⓘ ile tam not), alt panel sıkılaştı. Ölçüm (dikey, font 1.0): SEND %53,3 tüm ekran / %58,8 kullanılabilir alan; Easy English %60,7 / %66,9. **Ölçüt kullanılabilir alan (sistem çubukları hariç) olarak belirlendi → GEÇTİ.** |
+| — | K3 sırası | `tipBanner` kapatılınca `syncHint` çıkması tasarım gereği (tek seferde tek ipucu) korunur. |
+
+**Faz A sonucu:** derleme + 210/210 test + lint 0 hata; Redmi (API 35) üzerinde §4 kabul kriterleri ve B1–B16 doğrulandı (yeşil takvim günü verisi yoktu; TalkBack ve hatırlatma eylemi bu turda denenmedi). Sıradaki: Tur 5 (MediaSession).

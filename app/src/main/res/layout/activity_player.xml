@@ -39,7 +39,7 @@
                     android:layout_marginStart="4dp"
                     android:layout_weight="1"
                     android:orientation="vertical"
-                    android:paddingVertical="6dp">
+                    android:paddingVertical="2dp">
 
                     <TextView
                         android:id="@+id/episodeTitleBar"
@@ -134,16 +134,16 @@
         android:visibility="gone"
         tools:visibility="visible">
 
-        <!-- Senkron ipucu: tipBanner kapatıldıktan sonra; "Anladım" ile kalıcı kapanır (en çok 2 satır) -->
+        <!-- Faz A-c: senkron ipucu TEK satır (48dp): kısa metin · [ⓘ otomatik not, yalnız ipucu varken] · "Anladım".
+             tipBanner kapatıldıktan sonra görünür; "Anladım" ile kalıcı kapanır. -->
         <LinearLayout
             android:id="@+id/syncHint"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="48dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="20dp"
-            android:paddingTop="4dp"
-            android:paddingEnd="8dp"
+            android:paddingEnd="4dp"
             android:visibility="gone"
             tools:visibility="visible">
 
@@ -153,19 +153,33 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:ellipsize="end"
-                android:maxLines="2"
-                android:text="@string/transcript_sync_hint"
+                android:maxLines="1"
+                android:text="@string/transcript_sync_hint_short"
                 android:textColor="?attr/colorOnSurfaceVariant"
                 android:textSize="12sp" />
+
+            <!-- Otomatik metinde ipucu varken notun tek satırı yerine ikon (dokununca tam not açılır) -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/autoNoteIcon"
+                style="@style/Widget.RadioTimer.IconButton"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:contentDescription="@string/transcript_auto_short"
+                android:visibility="gone"
+                app:icon="@drawable/ic_info"
+                app:iconSize="18dp"
+                tools:visibility="visible" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/syncHintDismiss"
                 style="@style/Widget.RadioTimer.Button.Text"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minHeight="48dp"
+                android:layout_height="48dp"
+                android:minWidth="48dp"
+                android:paddingHorizontal="8dp"
                 android:text="@string/tip_dismiss"
-                android:textColor="?attr/colorPrimary" />
+                android:textColor="?attr/colorPrimary"
+                android:textSize="13sp" />
         </LinearLayout>
 
         <!-- F4 / K2: otomatik metin notu; tek satır, dokununca tam açıklama açılır/kapanır -->
@@ -299,30 +313,44 @@
         android:background="?attr/colorSurfaceContainer"
         android:orientation="vertical"
         android:paddingHorizontal="16dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="12dp">
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp">
 
-        <TextView
-            android:id="@+id/playerStatus"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:accessibilityLiveRegion="polite"
-            android:gravity="center"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="13sp"
-            tools:text="Bitince +6 dk eklenecek" />
-
-        <!-- Tur 4d K11: uzun bölümde kapsam ilerlemesi (live region YOK) -->
-        <TextView
-            android:id="@+id/episodeProgressText"
+        <!-- Faz A-c: durum ve kapsam ilerlemesi aynı satırda (dikey alan metne kalsın) -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="12sp"
-            android:visibility="gone"
-            tools:text="%60 dinlendi · bitince +25 dk"
-            tools:visibility="visible" />
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/playerStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:accessibilityLiveRegion="polite"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:maxLines="2"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="13sp"
+                tools:text="Bitince +6 dk eklenecek" />
+
+            <!-- Tur 4d K11: uzun bölümde kapsam ilerlemesi (live region YOK) -->
+            <TextView
+                android:id="@+id/episodeProgressText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:maxWidth="200dp"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="12sp"
+                android:visibility="gone"
+                tools:text="%60 dinlendi"
+                tools:visibility="visible" />
+        </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"

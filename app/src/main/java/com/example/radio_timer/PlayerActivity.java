@@ -101,6 +101,7 @@ public class PlayerActivity extends AppCompatActivity {
     private TextView titleBar;
     private TextView todayText;
     private MaterialButton transcriptToggle;
+    private View autoNoteIcon;
     private View tipBanner;
     private NestedScrollView transcriptScroll;
     private TextView transcriptText;
@@ -350,6 +351,12 @@ public class PlayerActivity extends AppCompatActivity {
             renderSyncNotes();
         });
         autoNote.setOnClickListener(v -> {
+            autoNoteExpanded = !autoNoteExpanded;
+            renderSyncNotes();
+        });
+        // Faz A-c: ipucu satırındaki ⓘ aynı notu açar/kapatır
+        autoNoteIcon = findViewById(R.id.autoNoteIcon);
+        autoNoteIcon.setOnClickListener(v -> {
             autoNoteExpanded = !autoNoteExpanded;
             renderSyncNotes();
         });
@@ -876,7 +883,9 @@ public class PlayerActivity extends AppCompatActivity {
 
         boolean changed = false;
         if (hint) {
-            syncHintText.setText(isTouchExplorationOn() ? R.string.sync_hint_a11y : R.string.transcript_sync_hint);
+            syncHintText.setText(isTouchExplorationOn() ? R.string.sync_hint_a11y : R.string.transcript_sync_hint_short);
+            // Kısa görünür metin; ekran okuyucuya tam cümle
+            syncHintText.setContentDescription(isTouchExplorationOn() ? null : getString(R.string.transcript_sync_hint));
         }
         if (auto) {
             int maxLines = autoNoteExpanded ? Integer.MAX_VALUE : 1;
@@ -887,8 +896,15 @@ public class PlayerActivity extends AppCompatActivity {
                     AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
                     getString(autoNoteExpanded ? R.string.a11y_hide_detail : R.string.a11y_show_detail), null);
         }
+        // Faz A-c: ipucu varken not ayrı satır kaplamaz; ipucu satırında ⓘ olarak durur, açılınca tam metin altta.
+        boolean noteAsIcon = hint && auto;
         changed |= setVisibility(syncHint, hint ? View.VISIBLE : View.GONE);
-        changed |= setVisibility(autoNote, auto ? View.VISIBLE : View.GONE);
+        changed |= setVisibility(autoNoteIcon, noteAsIcon ? View.VISIBLE : View.GONE);
+        if (noteAsIcon) {
+            autoNoteIcon.setContentDescription(getString(R.string.transcript_auto_short) + ". "
+                    + getString(autoNoteExpanded ? R.string.a11y_hide_detail : R.string.a11y_show_detail));
+        }
+        changed |= setVisibility(autoNote, auto && (!noteAsIcon || autoNoteExpanded) ? View.VISIBLE : View.GONE);
         changed |= setVisibility(transcriptInfoBar, hint || auto ? View.VISIBLE : View.GONE);
         if (changed) {
             // Görünür alan değişti: "üst 1/6" hedefi korunsun (K1); düzen kaynaklı kaydırma takibi bırakmasın (K6).
