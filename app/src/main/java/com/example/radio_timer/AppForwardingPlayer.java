@@ -37,6 +37,9 @@ final class AppForwardingPlayer extends ForwardingPlayer {
         /** T8: yeniden bağlanma bekleniyor ya da sürüyor (player_state = connecting). */
         boolean isRetrying();
 
+        /** Servis durumu {@code error} (yalnız o zaman platforma hata gösterilir; R3/V5-52). */
+        boolean isInError();
+
         /** Servisin ürettiği session metadata'sı (başlık, alt başlık, kapak). */
         @NonNull
         MediaMetadata sessionMetadata();
@@ -176,7 +179,9 @@ final class AppForwardingPlayer extends ForwardingPlayer {
     @Nullable
     @Override
     public PlaybackException getPlayerError() {
-        if (commands.isRetrying()) return null;
+        // R3 (V5-52): yeniden bağlanma iptal edilip duraklatılınca ExoPlayer hatayı tutmaya devam eder; dış dünya
+        // yalnız servis gerçekten "error" durumundayken hata görsün.
+        if (commands.isRetrying() || !commands.isInError()) return null;
         return super.getPlayerError();
     }
 

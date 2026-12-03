@@ -49,6 +49,7 @@ import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
 import androidx.media3.session.CommandButton;
+import androidx.media3.session.MediaController;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaStyleNotificationHelper;
 import androidx.media3.session.SessionCommand;
@@ -210,6 +211,8 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
 
     // ---- Tur 5: MediaSession özel komutları (T3, T6, T13). SessionCommand örnekleri statik değil: JVM birim
     // testlerinde Bundle.EMPTY null olduğundan sınıf yüklenirken çökmesin. ----
+    /** Media3'ün bildirim denetleyicisini tanıdığı bağlantı ipucu anahtarı (MediaSessionImpl, 1.9.4). */
+    private static final String MEDIA_NOTIFICATION_CONTROLLER_HINT = "androidx.media3.session.MediaNotificationManager";
     static final String CMD_STOP = "rt.STOP";
     static final String CMD_SLEEP = "rt.SLEEP";
     static final String CMD_SPEED = "rt.SPEED";
@@ -224,7 +227,7 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
     static final int[] SLEEP_CYCLE_MINUTES = {15, 30, 45, 60};
     /** T4: art arda önceki/sonraki basışları birleştirilir; son hedef çalınır. */
     static final long STATION_STEP_DEBOUNCE_MS = 600L;
-    /** T7: duraklatma/hata/tamamlanmadan bu süre sonra ön plandan çıkılır (bildirim kalır, kaydırılabilir). */
+    /** T7 (R2): duraklatma/hata/tamamlanmadan bu süre sonra oturum kapanır; kaydırılabilir "Devam et" bildirimi kalır. */
     static final long FOREGROUND_DETACH_DELAY_MS = 10 * 60_000L;
     /** T8 katman 1: ExoPlayer'ın kendi yükleme yeniden denemesi. */
     private static final int LOAD_ERROR_MIN_RETRIES = 6;
@@ -298,6 +301,8 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
     // ---- Tur 5: MediaSession (T2) ----
     @Nullable private MediaSession mediaSession;
     @Nullable private AppForwardingPlayer sessionPlayer;
+    /** R1: süreç içi "bildirim denetleyicisi" (Media3 MediaNotificationManager ipucu). */
+    @Nullable private ListenableFuture<MediaController> notificationControllerFuture;
     @Nullable private String lastSessionMetadataKey;
     private MediaMetadata sessionMetadata = MediaMetadata.EMPTY;
     @Nullable private String lastSessionButtonsKey;
@@ -317,8 +322,6 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
     @Nullable private Station pendingStepStation;
     private final Runnable stationStepRunnable = this::playPendingStepStation;
     // ---- T7: ön plan yaşam döngüsü ----
-    /** Ön plandan DETACH ile çıkıldı; bildirim duruyor (kaydırılabilir) ve güncellenmeye devam ediyor. */
-    private boolean notificationDetached = false;
     private final Runnable detachRunnable = this::detachFromForeground;
     // ---- T8: otomatik yeniden bağlanma ----
     private final ReconnectPolicy reconnectPolicy = new ReconnectPolicy();
@@ -483,11 +486,11 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
     }
 
     /**
-     * T7: oynatma oturumu sürüyor mu (ön planda ya da ön plandan çıkmış ama bildirimi duran oturum).
-     * Durum istekleri bu durumda servisi kapatmaz.
+     * Oynatma oturumu sürüyor mu (servis ön planda). Durum istekleri bu durumda servisi kapatmaz.
+     * Tur 5-b R2: ön plandan çıkmış ama çalışan oturum artık yok (10 dk sonra kontrollü kapanış).
      */
     private boolean hasLiveSession() {
-        return isForeground || notificationDetached;
+        return isForeground;
     }
 
     @Override
@@ -511,6 +514,20 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
         }
         saveUnsaved(); // yazma varsa lastSaveFuture güncellenir
         Future<?> pendingSave = lastSaveFuture; // V6: handleStop'taki kayıt dahil son kayıt
+        // R2 (V5-51): handleStop'suz kapanış (sistem durdurdu): oturum vardıysa yetim/ölü token'lı bildirim yerine
+        // kaydırılabilir "Devam et" bildirimi bırakılır ve ekranlar bayat durum görmesin diye idle yayınlanır.
+        Notification resume = null;
+        if (!STATE_IDLE.equals(playerState)) {
+            resume = buildResumeNotification();
+            playerState = STATE_IDLE;
+            sessionActive = false;
+            broadcastState();
+        }
+        if (isForeground) {
+            stopForeground(STOP_FOREGROUND_REMOVE);
+            isForeground = false;
+        }
+        if (resume != null) postResumeNotification(resume);
         destroyed = true;
         sessionActive = false;
         handler.removeCallbacksAndMessages(null);
@@ -655,13 +672,42 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
             return;
         }
         lastSessionMetadataKey = null;
+        connectNotificationController();
         updateNotification(true);
     }
 
-    /** R3: player serbest bırakılmadan ÖNCE çağrılır. */
+    /**
+     * Tur 5-b R1 (V5-50): Media3 platform session'ına özel eylemleri (rt.*) yalnız "bildirim denetleyicisi" bağlıyken
+     * aktarır; bunu normalde MediaSessionService bağlar. Servis kullanmadığımız için (T2) süreç içi bir
+     * MediaController aynı bağlantı ipucuyla bağlanır. onConnect bu denetleyiciye de rt.* komutlarını ve düğme
+     * tercihlerini verir; platform PlaybackState'in custom actions listesi bunlardan kurulur.
+     */
+    private void connectNotificationController() {
+        if (mediaSession == null || notificationControllerFuture != null) return;
+        Bundle hints = new Bundle();
+        hints.putBoolean(MEDIA_NOTIFICATION_CONTROLLER_HINT, true);
+        try {
+            notificationControllerFuture = new MediaController.Builder(this, mediaSession.getToken())
+                    .setConnectionHints(hints)
+                    .buildAsync();
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Bildirim denetleyicisi bağlanamadı", e);
+            notificationControllerFuture = null;
+        }
+    }
+
+    /** R3: player serbest bırakılmadan ÖNCE çağrılır (denetleyici session'dan önce bırakılır). */
     private void releaseSession() {
         handler.removeCallbacks(stationStepRunnable);
         pendingStepStation = null;
+        if (notificationControllerFuture != null) {
+            try {
+                MediaController.releaseFuture(notificationControllerFuture);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Bildirim denetleyicisi bırakılırken", e);
+            }
+            notificationControllerFuture = null;
+        }
         if (mediaSession != null) {
             try {
                 mediaSession.release();
@@ -994,6 +1040,11 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
         return retrying;
     }
 
+    @Override
+    public boolean isInError() {
+        return STATE_ERROR.equals(playerState);
+    }
+
     @NonNull
     @Override
     public MediaMetadata sessionMetadata() {
@@ -1318,7 +1369,8 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
 
     /**
      * T9 (D2): derin uykuda Handler gecikebilir (özellikle duraklatılmışken wake lock yok). Yedek olarak
-     * bitiş anına setAndAllowWhileIdle alarmı; SCHEDULE_EXACT_ALARM gerektirmez, Doze'da birkaç dk gecikebilir.
+     * bitiş anına setAndAllowWhileIdle alarmı; SCHEDULE_EXACT_ALARM gerektirmez. Cihazda pencere ~11 dk ölçüldü
+     * (V5-53): yedek en çok ~10–15 dk gecikebilir. Çalarken ExoPlayer wake lock'u sayesinde Handler kesin (2 ms).
      */
     private void scheduleSleepAlarm(long triggerElapsed) {
         AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
@@ -1898,7 +1950,7 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
     }
 
     /**
-     * A5-55 / R2: session yolu (kilit ekranı, BT ▶) — ön plandan çıkılmışsa yeniden ön plana geçer. Başarısız olursa
+     * A5-55: session yolu (kilit ekranı, BT ▶) — ön planda değilse ön plana geçer. Başarısız olursa
      * (Android 12+ arka plan yasağı) servisi DURDURMAZ: log, durum korunur, çağıran çalmaya geçmez.
      */
     private boolean startForegroundForSession() {
@@ -1907,8 +1959,6 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
     }
 
     private boolean startForegroundInternal(boolean stopOnFailure) {
-        boolean wasDetached = notificationDetached;
-        notificationDetached = false; // ongoing bildirim kurulsun
         Notification notification = buildPlaybackNotification();
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -1925,7 +1975,6 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
         } catch (RuntimeException e) {
             // API 31+: arka plandan foreground başlatma yasağı (ForegroundServiceStartNotAllowedException).
             Log.e(TAG, "startForeground başarısız", e);
-            notificationDetached = wasDetached;
             if (stopOnFailure) stopSelf();
             return false;
         }
@@ -1934,10 +1983,9 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
     private void stopForegroundCompat() {
         handler.removeCallbacks(detachRunnable);
         stopForeground(STOP_FOREGROUND_REMOVE); // minSdk 24
-        // T7: ön plandan DETACH ile çıkılmışsa bildirim artık servise bağlı değil; ayrıca kaldır.
+        // Ön plana bağlı olmayan (ör. "Devam et") bildirim de kalmasın.
         if (notificationManager != null) notificationManager.cancel(NOTIFICATION_ID_PLAYBACK);
         isForeground = false;
-        notificationDetached = false;
         lastNotificationKey = null;
     }
 
@@ -1951,16 +1999,54 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
     }
 
     /**
-     * T7 (ÜS onayına açık): uzun süre etkin olmayan oturumda ön plandan çıkılır; bildirim kalır ve kaydırılabilir
-     * olur (kaydırma = Kapat, deleteIntent). Bildirimdeki ▶ ya da session ▶ yeniden ön plana alır.
+     * T7, Tur 5-b R2 (V5-51): uzun süre etkin olmayan oturumda kontrollü kapanış. Ön plan dışı başlatılmış servis
+     * Android 8+'da ~1 dk içinde sistemce durdurulduğu için oturum açık bırakılmaz: konum/süre kaydedilir, session ve
+     * player bırakılır (handleStop), MediaStyle OLMAYAN kaydırılabilir "Devam et" bildirimi bırakılır (▶: canlıda son
+     * istasyon, bölümde PLAY_EPISODE kaldığı yerden), servis kapanır.
      */
     private void detachFromForeground() {
         if (destroyed || !isForeground || isPlayingIntent() || STATE_IDLE.equals(playerState)) return;
-        Log.d(TAG, "Ön plandan çıkılıyor (" + playerState + ", " + FOREGROUND_DETACH_DELAY_MS / 60_000L + " dk)");
-        stopForeground(STOP_FOREGROUND_DETACH);
-        isForeground = false;
-        notificationDetached = true;
-        updateNotification(true); // ongoing=false
+        Log.d(TAG, "Oturum kapatılıyor (" + playerState + ", " + FOREGROUND_DETACH_DELAY_MS / 60_000L
+                + " dk etkin değil); Devam et bildirimi bırakılıyor");
+        Notification resume = buildResumeNotification(); // durum alanları temizlenmeden önce
+        handleStop(false); // kayıt + session/player + idle yayını + stopForeground + stopSelf
+        postResumeNotification(resume);
+    }
+
+    /** R2: düz (MediaStyle değil), kaydırılabilir, sessiz "Devam et" bildirimi; servis çalışmadan da anlamlı. */
+    private Notification buildResumeNotification() {
+        NotificationCompat.Builder b = new NotificationCompat.Builder(this, NotificationChannels.PLAYBACK)
+                .setSmallIcon(smallIconForMode())
+                .setContentTitle(notificationTitle())
+                .setContentText(getString(R.string.svc_resume_text))
+                .setSubText(currentDayKey != null ? todayProgressText() : null)
+                .setLargeIcon(notificationLargeIcon())
+                .setContentIntent(contentIntentForMode())
+                .setOnlyAlertOnce(true)
+                .setShowWhen(false)
+                .setOngoing(false)
+                .setAutoCancel(true)
+                .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .addAction(android.R.drawable.ic_media_play, getString(R.string.notif_action_play), playIntent())
+                // Kapat: yeni servis örneği STOP (dismissed) ile bildirimi kaldırıp kapanır; ön plana geçmez.
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.notif_action_stop),
+                        dismissIntent());
+        return b.build();
+    }
+
+    private void postResumeNotification(Notification n) {
+        if (notificationManager == null) return;
+        try {
+            notificationManager.notify(NOTIFICATION_ID_PLAYBACK, n);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Devam et bildirimi gösterilemedi", e);
+        }
+    }
+
+    /** R4 (V5-56): küçük ikon kartta kapağın üstünde görünür; bölümde radyo dalgası yerine kulaklık. */
+    private int smallIconForMode() {
+        return episodeMode ? R.drawable.ic_stat_podcast : R.drawable.ic_stat_radio;
     }
 
     private String currentNotificationText() {
@@ -2088,8 +2174,6 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
     private Notification buildPlaybackNotification() {
         if (playbackBuilder == null) {
             playbackBuilder = new NotificationCompat.Builder(this, NotificationChannels.PLAYBACK)
-                    // T12: uygulamaya özgü tek renkli ikon; duruma göre değişmez.
-                    .setSmallIcon(R.drawable.ic_stat_radio)
                     .setOnlyAlertOnce(true)
                     .setShowWhen(false)
                     .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
@@ -2100,7 +2184,9 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
         }
         boolean playing = isPlayingIntent();
         playbackBuilder.setContentIntent(contentIntentForMode());
-        playbackBuilder.setOngoing(!notificationDetached);
+        playbackBuilder.setOngoing(true);
+        // T12: uygulamaya özgü tek renkli ikon (R4: bölümde kulaklık); duruma göre değişmez.
+        playbackBuilder.setSmallIcon(smallIconForMode());
         playbackBuilder.clearActions();
         if (episodeMode) {
             playbackBuilder.addAction(android.R.drawable.ic_media_rew, getString(R.string.notif_action_replay10),
@@ -2182,15 +2268,15 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
     }
 
     /**
-     * Yalnız metin veya durum değiştiğinde notify eder (force ile koşulsuz). T7: ön plandan çıkılmış (DETACH)
-     * bildirim de güncellenir. Session metadata/düğmeleri de buradan eşitlenir.
+     * Yalnız metin veya durum değiştiğinde notify eder (force ile koşulsuz); yalnız ön plandayken.
+     * Session metadata/düğmeleri de buradan eşitlenir.
      */
     private void updateNotification(boolean force) {
         if (destroyed) return;
         syncSession();
         if (!hasLiveSession() || notificationManager == null) return;
         String key = playerState + '|' + episodeMode + '|' + notificationTitle() + '|' + currentNotificationText()
-                + '|' + currentNotificationSubText() + '|' + notificationDetached + '|' + (mediaSession != null);
+                + '|' + currentNotificationSubText() + '|' + (mediaSession != null);
         if (!force && key.equals(lastNotificationKey)) return;
         lastNotificationKey = key;
         try {

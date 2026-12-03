@@ -19,4 +19,6 @@
     <string name="svc_cmd_sleep_off">Uyku zamanlayıcı</string>
     <string name="svc_cmd_sleep_on">Uyku: %1$s</string>
     <string name="svc_cmd_speed">Hız: %1$s</string>
+    <!-- Tur 5-b R2: 10 dk etkin olmayan oturum kapanınca kalan kaydırılabilir bildirim -->
+    <string name="svc_resume_text">Duraklatıldı · kaldığın yerden sürdürmek için Devam et</string>
 </resources>

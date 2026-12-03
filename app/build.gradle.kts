@@ -10,8 +10,9 @@ android {
         applicationId = "com.example.radio_timer"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        // Sürümleme (Tur 5-b R6): her doğrulanmış tur küçük sürümü artırır; Faz A = 1.1.0, Tur 5 = 1.2.0.
+        versionCode = 3
+        versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
