@@ -6,6 +6,8 @@ import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -14,18 +16,21 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.text.format.DateFormat;
 import android.text.format.Formatter;
+import android.view.ContextThemeWrapper;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.app.NotificationChannelCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
@@ -33,7 +38,12 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.button.MaterialButtonToggleGroup;
+import com.google.android.material.chip.Chip;
+import com.google.android.material.chip.ChipDrawable;
 import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 
@@ -92,6 +102,9 @@ public class SettingsActivity extends AppCompatActivity {
     private Button downloadsDeleteAll;
     private MaterialSwitch wifiOnlySwitch;
 
+    /** Adım 1: bu Activity'nin uygulandığı palet (onResume'da değişmişse recreate). */
+    private String appliedPalette;
+
     private final ActivityResultLauncher<String> notificationPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
                 if (granted && notificationsAllowed()) {
@@ -105,13 +118,22 @@ public class SettingsActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        appliedPalette = ThemeHelper.apply(this);
         super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
         setContentView(R.layout.activity_settings);
 
+        // A8: kök üst/yan inset'leri alır; alt inset (gezinme çubuğu / klavye) kaydırma alanının
+        // iç boşluğuna eklenir ki içerik çubuğun altına kayabilsin (clipToPadding=false).
+        final View scroll = findViewById(R.id.settingsScroll);
+        final int scrollBasePadding = scroll.getPaddingBottom();
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.settingsRoot), (v, insets) -> {
-            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars()
-                    | WindowInsetsCompat.Type.ime());
-            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()
+                    | WindowInsetsCompat.Type.displayCutout());
+            Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+            v.setPadding(bars.left, bars.top, bars.right, 0);
+            scroll.setPadding(scroll.getPaddingLeft(), scroll.getPaddingTop(), scroll.getPaddingRight(),
+                    scrollBasePadding + Math.max(bars.bottom, ime.bottom));
             return insets;
         });
 
@@ -175,6 +197,8 @@ public class SettingsActivity extends AppCompatActivity {
         updateReminderUi();
 
         setupLevelChips();
+        setupThemeSection();
+        setupAbout();
 
         // ===== İndirilenler (Tur 4) =====
         downloadsSummary = findViewById(R.id.downloadsSummary);
@@ -194,13 +218,18 @@ public class SettingsActivity extends AppCompatActivity {
                 autoSaveAndFinish();
             }
         });
-        findViewById(R.id.btnBack).setOnClickListener(v -> autoSaveAndFinish());
+        MaterialToolbar toolbar = findViewById(R.id.settingsToolbar);
+        toolbar.setNavigationOnClickListener(v -> autoSaveAndFinish());
         saveButton.setOnClickListener(v -> saveGoal());
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        if (ThemeHelper.needsRecreate(this, appliedPalette)) {
+            recreate();
+            return;
+        }
         suppressChipSave = false;
 
         // Döndürme sonrası switch durumları geri yüklenmiş olabilir; görünümü prefs ile hizala.
@@ -213,6 +242,135 @@ public class SettingsActivity extends AppCompatActivity {
         updateReminderUi();
         wifiOnlySwitch.setChecked(preferenceHelper.isDownloadWifiOnly());
         refreshDownloadsSummary();
+    }
+
+    // ===== Tema (Adım 1 A4) =====
+
+    private static final int[] THEME_MODE_BUTTON_IDS = {
+            R.id.themeModeSystem, R.id.themeModeLight, R.id.themeModeDark
+    };
+    private static final int[] THEME_MODES = {
+            AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM,
+            AppCompatDelegate.MODE_NIGHT_NO,
+            AppCompatDelegate.MODE_NIGHT_YES
+    };
+
+    /**
+     * Mod (segmented) + 11 palet chip'i. Programatik işaretleme kaydetmez (suppressChipSave).
+     * Mod değişince AppCompat açık Activity'leri kendisi yeniden oluşturur; palet değişince bu
+     * ekran recreate edilir, diğerleri onResume'da {@link ThemeHelper#needsRecreate} ile döner.
+     */
+    private void setupThemeSection() {
+        MaterialButtonToggleGroup modeGroup = findViewById(R.id.themeModeGroup);
+        int savedMode = preferenceHelper.getThemeMode();
+        for (int i = 0; i < THEME_MODES.length; i++) {
+            if (THEME_MODES[i] == savedMode) modeGroup.check(THEME_MODE_BUTTON_IDS[i]);
+        }
+        modeGroup.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (!isChecked || suppressChipSave) return;
+            for (int i = 0; i < THEME_MODE_BUTTON_IDS.length; i++) {
+                if (THEME_MODE_BUTTON_IDS[i] != checkedId) continue;
+                int mode = THEME_MODES[i];
+                if (mode == preferenceHelper.getThemeMode()) return;
+                preferenceHelper.setThemeMode(mode);
+                AppCompatDelegate.setDefaultNightMode(mode);
+                return;
+            }
+        });
+
+        ChipGroup paletteGroup = findViewById(R.id.paletteChipGroup);
+        paletteGroup.removeAllViews();
+        int checkedId = View.NO_ID;
+        for (String id : ThemeHelper.PALETTES) {
+            Chip chip = createPaletteChip(id);
+            paletteGroup.addView(chip);
+            if (id.equals(appliedPalette)) checkedId = chip.getId();
+        }
+        if (checkedId != View.NO_ID) paletteGroup.check(checkedId);
+        paletteGroup.setOnCheckedStateChangeListener((group, ids) -> {
+            if (ids.isEmpty() || suppressChipSave) return;
+            Object tag = group.findViewById(ids.get(0)).getTag();
+            if (!(tag instanceof String) || tag.equals(appliedPalette)) return;
+            preferenceHelper.setPalette((String) tag);
+            recreate();
+        });
+    }
+
+    /** Renk örnekli Filter chip: örnek = paletin kart zemini halkası içinde vurgu rengi. */
+    private Chip createPaletteChip(String paletteId) {
+        Chip chip = new Chip(this);
+        chip.setChipDrawable(ChipDrawable.createFromAttributes(this, null, 0,
+                com.google.android.material.R.style.Widget_Material3_Chip_Filter));
+        chip.setId(View.generateViewId());
+        chip.setTag(paletteId);
+        // Kimlikler her oluşturmada değişir; durum geri yükleme yerine tercihten işaretlenir.
+        chip.setSaveEnabled(false);
+        String name = getString(ThemeHelper.nameFor(paletteId));
+        chip.setText(name);
+        chip.setContentDescription(getString(R.string.cd_palette_chip, name));
+        chip.setCheckable(true);
+        // B14: renk örneği seçiliyken de görünür; seçim kalın primary çerçeve + seçili zeminle
+        // gösterilir (TalkBack "seçili" durumunu Chip'in checkable bilgisiyle okur).
+        chip.setCheckedIconVisible(false);
+        chip.setChipIcon(paletteSwatch(paletteId));
+        chip.setChipIconVisible(true);
+        styleSelection(chip, paletteId.equals(appliedPalette));
+        chip.setOnCheckedChangeListener((button, checked) -> styleSelection(chip, checked));
+        chip.setEnsureMinTouchTargetSize(true);
+        return chip;
+    }
+
+    /** Seçili chip: 2dp primary çerçeve; diğerleri 1dp outline. */
+    private void styleSelection(Chip chip, boolean selected) {
+        float density = getResources().getDisplayMetrics().density;
+        int color = MaterialColors.getColor(chip, selected
+                ? androidx.appcompat.R.attr.colorPrimary
+                : com.google.android.material.R.attr.colorOutline);
+        chip.setChipStrokeColor(android.content.res.ColorStateList.valueOf(color));
+        chip.setChipStrokeWidth((selected ? 2 : 1) * density);
+    }
+
+    private LayerDrawable paletteSwatch(String paletteId) {
+        ContextThemeWrapper themed = new ContextThemeWrapper(this, ThemeHelper.styleFor(paletteId));
+        // Palet temaları bu öznitelikleri her zaman tanımlar (eksikse MaterialColors açık hata verir).
+        int container = MaterialColors.getColor(themed,
+                com.google.android.material.R.attr.colorSurfaceContainerHighest, "palette swatch");
+        int outline = MaterialColors.getColor(themed,
+                com.google.android.material.R.attr.colorOutline, "palette swatch");
+        int primary = MaterialColors.getColor(themed,
+                androidx.appcompat.R.attr.colorPrimary, "palette swatch");
+        float density = getResources().getDisplayMetrics().density;
+
+        GradientDrawable outer = new GradientDrawable();
+        outer.setShape(GradientDrawable.OVAL);
+        outer.setColor(container);
+        outer.setStroke(Math.max(1, Math.round(density)), outline);
+        GradientDrawable inner = new GradientDrawable();
+        inner.setShape(GradientDrawable.OVAL);
+        inner.setColor(primary);
+
+        LayerDrawable swatch = new LayerDrawable(new android.graphics.drawable.Drawable[]{outer, inner});
+        int size = Math.round(18 * density);
+        int inset = Math.round(4 * density);
+        swatch.setLayerInset(1, inset, inset, inset, inset);
+        outer.setSize(size, size);
+        return swatch;
+    }
+
+    // ===== Hakkında (A12) =====
+
+    private void setupAbout() {
+        String version = "";
+        try {
+            String name = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            if (name != null) version = name;
+        } catch (PackageManager.NameNotFoundException ignored) {
+            // kendi paketimiz; olmaz
+        }
+        TextView versionText = findViewById(R.id.aboutVersion);
+        versionText.setText(getString(R.string.about_version, version));
+        TextView footer = findViewById(R.id.aboutFooter);
+        footer.setText(getString(R.string.about_footer, version));
     }
 
     // ===== Seviyem (Tur 4c §4) =====

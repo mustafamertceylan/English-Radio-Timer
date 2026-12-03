@@ -47,6 +47,7 @@ dependencies {
 
     implementation(libs.recyclerview)
     implementation(libs.cardview)
+    implementation(libs.core.splashscreen)
 
     implementation(libs.appcompat)
     implementation(libs.material)

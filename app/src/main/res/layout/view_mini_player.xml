@@ -1,61 +1,137 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Tur 4: bölüm listesinde alt kenarda kompakt oynatıcı (radyo ya da podcast etkinken görünür) -->
+<!-- Adım 1 A10: ortak mini oynatıcı şeridi (ana ekran + bölüm listesi; MiniPlayerController bağlar).
+     Zemin nötr surfaceContainerHigh (vurgu değil); tek Filled öğe ▶/❚❚.
+     Faz B: bu kök BottomSheetBehavior'lı sayfanın daraltılmış (peek) hâli olacak; alt dolguya
+     MiniPlayerController navigation bar payını ekler. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/miniPlayer"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@color/accent_strong"
-    android:gravity="center_vertical"
-    android:minHeight="56dp"
-    android:orientation="horizontal"
-    android:paddingStart="16dp"
-    android:paddingEnd="4dp"
+    android:background="?attr/colorSurfaceContainerHigh"
+    android:clickable="true"
+    android:elevation="3dp"
+    android:focusable="false"
+    android:orientation="vertical"
     android:visibility="gone"
     tools:visibility="visible">
 
-    <LinearLayout
-        android:id="@+id/miniPlayerBody"
-        android:layout_width="0dp"
+    <!-- Podcast'te bölüm konumu (2dp); radyoda (canlı) gizli -->
+    <com.google.android.material.progressindicator.LinearProgressIndicator
+        android:id="@+id/miniPlayerProgress"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:background="?attr/selectableItemBackground"
-        android:clickable="true"
-        android:focusable="true"
+        android:importantForAccessibility="no"
+        android:max="1000"
+        android:visibility="gone"
+        app:indicatorColor="?attr/colorPrimary"
+        app:trackColor="@android:color/transparent"
+        app:trackCornerRadius="0dp"
+        app:trackThickness="2dp"
+        tools:progress="380"
+        tools:visibility="visible" />
+
+    <LinearLayout
+        android:id="@+id/miniPlayerRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
         android:gravity="center_vertical"
-        android:minHeight="48dp"
-        android:orientation="vertical">
+        android:minHeight="64dp"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingEnd="12dp">
 
-        <TextView
-            android:id="@+id/miniPlayerTitle"
-            android:layout_width="match_parent"
+        <!-- Gövde: tek odak birimi. Podcast'te oynatıcıyı açar; radyoda ekran sahibine göre davranır. -->
+        <LinearLayout
+            android:id="@+id/miniPlayerBody"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="@color/on_accent"
-            android:textSize="15sp"
-            android:textStyle="bold"
-            tools:text="Why we procrastinate" />
+            android:layout_weight="1"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:minHeight="56dp"
+            android:orientation="horizontal"
+            android:paddingStart="8dp"
+            android:paddingEnd="4dp">
 
+            <TextView
+                android:id="@+id/miniPlayerBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_badge_box"
+                android:gravity="center"
+                android:importantForAccessibility="no"
+                android:maxLines="1"
+                android:minWidth="40dp"
+                android:paddingHorizontal="6dp"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                tools:text="UK" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/miniPlayerTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    tools:text="BBC World Service" />
+
+                <!-- Durum / "♪ şu an çalan" / hata. Saniyelik bilgi YOK (live region her değişimi okur). -->
+                <TextView
+                    android:id="@+id/miniPlayerSubtitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityLiveRegion="polite"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:textSize="12sp"
+                    tools:text="Çalıyor · ♪ Newshour" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Uyku zamanlayıcı: ikon + (etkinse) kalan süre -->
         <TextView
-            android:id="@+id/miniPlayerSubtitle"
-            android:layout_width="match_parent"
+            android:id="@+id/miniPlayerSleepText"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="@color/on_accent_secondary"
+            android:textColor="?attr/colorOnSurfaceVariant"
             android:textSize="12sp"
-            tools:text="Podcast · Çalıyor · 0.75×" />
-    </LinearLayout>
+            android:visibility="gone"
+            tools:text="14 dk"
+            tools:visibility="visible" />
 
-    <ImageButton
-        android:id="@+id/miniPlayerToggle"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="@string/cd_pause"
-        android:padding="12dp"
-        android:src="@drawable/ic_pause"
-        app:tint="@color/on_accent" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/miniPlayerSleep"
+            style="@style/Widget.RadioTimer.IconButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="@string/cd_sleep_timer"
+            app:icon="@drawable/ic_sleep" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/miniPlayerToggle"
+            style="@style/Widget.RadioTimer.IconButton.Filled"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="4dp"
+            android:contentDescription="@string/cd_play"
+            app:icon="@drawable/ic_play"
+            app:iconTint="?attr/colorOnPrimary" />
+    </LinearLayout>
 </LinearLayout>

@@ -22,7 +22,6 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.accessibility.AccessibilityManager;
-import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.TextView;
@@ -31,18 +30,21 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
+import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.widget.NestedScrollView;
 
+import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
-import com.google.android.material.floatingactionbutton.FloatingActionButton;
+import com.google.android.material.color.MaterialColors;
 import com.google.android.material.progressindicator.CircularProgressIndicator;
 import com.google.android.material.slider.Slider;
 import com.google.android.material.snackbar.Snackbar;
@@ -98,7 +100,7 @@ public class PlayerActivity extends AppCompatActivity {
 
     private TextView titleBar;
     private TextView todayText;
-    private ImageButton transcriptToggle;
+    private MaterialButton transcriptToggle;
     private View tipBanner;
     private NestedScrollView transcriptScroll;
     private TextView transcriptText;
@@ -112,7 +114,10 @@ public class PlayerActivity extends AppCompatActivity {
     private Slider seekSlider;
     private MaterialButton btnReplay;
     private MaterialButton btnForward;
-    private FloatingActionButton btnPlay;
+    private MaterialButton btnPlay;
+    /** Adım 1: ThemeHelper.apply'ın uyguladığı palet; onResume'da değiştiyse recreate. */
+    @Nullable private String appliedPalette;
+    private boolean receiverRegistered = false;
     private MaterialButtonToggleGroup speedGroup;
     private TranscriptSelectionCallback selectionCallback;
 
@@ -290,12 +295,24 @@ public class PlayerActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Bildirimden doğrudan açılabilen giriş noktası: gece modu + palet super.onCreate'ten önce (§6.3).
+        ThemeHelper.applyNightMode(this);
+        appliedPalette = ThemeHelper.apply(this);
         super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
         setContentView(R.layout.activity_player);
+        // A8: üst çubuk status bar payını, alt kontrol paneli nav bar payını alır (zemin çubuğun altına uzar).
+        final View appBar = findViewById(R.id.playerAppBar);
+        final View controlsPanel = findViewById(R.id.controlsPanel);
+        final int panelBaseBottom = controlsPanel.getPaddingBottom();
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.playerRoot), (v, insets) -> {
-            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-            return insets;
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()
+                    | WindowInsetsCompat.Type.displayCutout());
+            appBar.setPadding(0, bars.top, 0, 0);
+            v.setPadding(bars.left, 0, bars.right, 0);
+            controlsPanel.setPadding(controlsPanel.getPaddingLeft(), controlsPanel.getPaddingTop(),
+                    controlsPanel.getPaddingRight(), panelBaseBottom + bars.bottom);
+            return WindowInsetsCompat.CONSUMED;
         });
 
         preferenceHelper = new PreferenceHelper(this);
@@ -351,7 +368,8 @@ public class PlayerActivity extends AppCompatActivity {
         accessibilityManager = (AccessibilityManager) getSystemService(Context.ACCESSIBILITY_SERVICE);
         applyCompactLayout();
 
-        findViewById(R.id.btnBack).setOnClickListener(v -> finish());
+        MaterialToolbar toolbar = findViewById(R.id.playerToolbar);
+        toolbar.setNavigationOnClickListener(v -> finish());
         transcriptToggle.setOnClickListener(v -> setTranscriptVisible(!preferenceHelper.isTranscriptVisible()));
         findViewById(R.id.btnMore).setOnClickListener(this::showMoreMenu);
         findViewById(R.id.tipDismiss).setOnClickListener(v -> dismissTip());
@@ -379,6 +397,11 @@ public class PlayerActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (ThemeHelper.needsRecreate(this, appliedPalette)) {
+            recreate();
+            return;
+        }
+        receiverRegistered = true;
         ContextCompat.registerReceiver(this, stateReceiver,
                 new IntentFilter(RadioService.ACTION_STATE_UPDATE), ContextCompat.RECEIVER_NOT_EXPORTED);
         receivedState = false;
@@ -394,6 +417,8 @@ public class PlayerActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         super.onPause();
+        if (!receiverRegistered) return;
+        receiverRegistered = false;
         unregisterReceiver(stateReceiver);
         if (accessibilityManager != null) {
             accessibilityManager.removeTouchExplorationStateChangeListener(touchExplorationListener);
@@ -741,7 +766,7 @@ public class PlayerActivity extends AppCompatActivity {
         btnReplay.setAlpha(canSeek ? 1f : DISABLED_ALPHA);
         btnForward.setAlpha(canSeek ? 1f : DISABLED_ALPHA);
         btnPlay.setEnabled(episode != null);
-        btnPlay.setImageResource(isPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
+        btnPlay.setIconResource(isPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
         btnPlay.setContentDescription(getString(isPlaying ? R.string.cd_pause : R.string.cd_play));
 
         String progress = progressLine(dur);
@@ -1279,6 +1304,7 @@ public class PlayerActivity extends AppCompatActivity {
         TextView today = content.findViewById(R.id.doneToday);
         MaterialButton relisten = content.findViewById(R.id.doneRelisten);
         MaterialButton next = content.findViewById(R.id.doneNext);
+        MaterialButton relistenAlt = content.findViewById(R.id.doneRelistenAlt);
 
         // Başlık: kredi verildiyse "+X eklendi", sınır doluysa sınır metni, kapsam yetmediyse Q1 metni.
         if (sessionCreditMs > 0) {
@@ -1296,18 +1322,24 @@ public class PlayerActivity extends AppCompatActivity {
                 TimeFormatter.formatShort(played), TimeFormatter.formatGoal(goal)));
         final boolean hidden = !preferenceHelper.isTranscriptVisible();
         relisten.setText(hidden ? R.string.relisten_with_text : R.string.relisten);
-        relisten.setOnClickListener(v -> {
+        relistenAlt.setText(hidden ? R.string.relisten_with_text : R.string.relisten);
+        View.OnClickListener onRelisten = v -> {
             dialog.dismiss();
             if (hidden) setTranscriptVisible(true);
             guardLayoutScroll();
             transcriptScroll.scrollTo(0, 0);
             setFollowing(true);
             relistenFromStart();
-        });
+        };
+        relisten.setOnClickListener(onRelisten);
+        relistenAlt.setOnClickListener(onRelisten);
         next.setVisibility(View.GONE);
         findNextEpisode(nextEp -> {
             if (nextEp == null) return;
+            // B8: ileri gitmek olağan adım → "Sonraki bölüm" dolgu, "Tekrar dinle" çerçeveli
             next.setVisibility(View.VISIBLE);
+            relisten.setVisibility(View.GONE);
+            relistenAlt.setVisibility(View.VISIBLE);
             next.setOnClickListener(v -> {
                 dialog.dismiss();
                 startActivity(intent(this, showId, nextEp.id, true));
@@ -1316,6 +1348,26 @@ public class PlayerActivity extends AppCompatActivity {
         });
         dialog.setContentView(content);
         dialog.show();
+        matchNavigationBar(dialog);
+    }
+
+    /**
+     * B16: koyu modda sayfanın altındaki gezinme çubuğu açık gri kalmasın; sayfa yüzeyinin rengini ve
+     * ona uygun ikon rengini alır.
+     */
+    private static void matchNavigationBar(@NonNull BottomSheetDialog dialog) {
+        android.view.Window window = dialog.getWindow();
+        if (window == null) return;
+        View decor = window.getDecorView();
+        int color = MaterialColors.getColor(decor, com.google.android.material.R.attr.colorSurfaceContainerLow);
+        window.setNavigationBarColor(color);
+        boolean lightBar = MaterialColors.isColorLight(color);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O || !lightBar) {
+            WindowCompat.getInsetsController(window, decor).setAppearanceLightNavigationBars(lightBar);
+        } else {
+            // API 24–25 açık gezinme çubuğu ikonlarını desteklemez: açık zeminde beyaz ikon okunmaz.
+            window.setNavigationBarColor(MaterialColors.getColor(decor, com.google.android.material.R.attr.colorOnSurfaceVariant));
+        }
     }
 
     /**

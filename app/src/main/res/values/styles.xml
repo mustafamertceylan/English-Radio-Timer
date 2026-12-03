@@ -13,6 +13,12 @@
         <item name="android:textStyle">bold</item>
     </style>
 
+    <!-- Adım 1: nötr rozet (istasyon / dizi kısaltması; vurgu rengi yok) -->
+    <style name="BadgeText.Neutral">
+        <item name="android:background">@drawable/bg_badge_neutral</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
+
     <!-- Tur 4c: liste içi bölüm başlığı (bölge, "Son çalınan", podcast seviyesi) -->
     <style name="ListSectionHeader">
         <item name="android:layout_width">match_parent</item>
@@ -23,5 +29,106 @@
         <item name="android:textColor">@color/text_secondary</item>
         <item name="android:textSize">13sp</item>
         <item name="android:textStyle">bold</item>
+    </style>
+
+    <!-- ===================================================================================
+         Adım 1 A11 — ortak bileşen dili (Widget.RadioTimer.*)
+         Kural: ekranda tek Filled; ikincil eylemler Tonal / Outlined / Text.
+         Köşe: kart 16dp, düğme hap (M3 varsayılanı), chip 8dp.
+         =================================================================================== -->
+
+    <!-- Üst çubuk: nötr yüzey, başlık onSurface; ikon renkleri vektörlerin kendi tint'inden -->
+    <style name="Widget.RadioTimer.Toolbar" parent="Widget.Material3.Toolbar.Surface">
+        <item name="android:minHeight">?attr/actionBarSize</item>
+        <item name="titleTextAppearance">?attr/textAppearanceTitleLarge</item>
+        <item name="titleTextColor">?attr/colorOnSurface</item>
+        <item name="navigationContentDescription">@string/cd_back</item>
+    </style>
+
+    <!-- Kart: nötr surfaceContainer, gölgesiz, 16dp -->
+    <style name="Widget.RadioTimer.Card" parent="Widget.Material3.CardView.Filled">
+        <item name="cardBackgroundColor">?attr/colorSurfaceContainer</item>
+        <item name="cardCornerRadius">16dp</item>
+        <item name="cardElevation">0dp</item>
+        <item name="strokeWidth">0dp</item>
+    </style>
+
+    <!-- Düğmeler (hap) -->
+    <style name="Widget.RadioTimer.Button" parent="Widget.Material3.Button">
+        <item name="android:minHeight">48dp</item>
+    </style>
+
+    <style name="Widget.RadioTimer.Button.Tonal" parent="Widget.Material3.Button.TonalButton">
+        <item name="android:minHeight">48dp</item>
+    </style>
+
+    <style name="Widget.RadioTimer.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:minHeight">48dp</item>
+    </style>
+
+    <style name="Widget.RadioTimer.Button.Text" parent="Widget.Material3.Button.TextButton">
+        <item name="android:minHeight">48dp</item>
+    </style>
+
+    <!-- Simge düğmeleri (48dp hedef) -->
+    <style name="Widget.RadioTimer.IconButton" parent="Widget.Material3.Button.IconButton">
+        <item name="android:minWidth">48dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="iconTint">?attr/colorOnSurfaceVariant</item>
+    </style>
+
+    <style name="Widget.RadioTimer.IconButton.Tonal" parent="Widget.Material3.Button.IconButton.Filled.Tonal">
+        <item name="android:minWidth">48dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:insetLeft">0dp</item>
+        <item name="android:insetRight">0dp</item>
+        <item name="iconSize">28dp</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.Material3.Corner.Full</item>
+        <item name="iconGravity">textStart</item>
+        <item name="iconPadding">0dp</item>
+    </style>
+
+    <style name="Widget.RadioTimer.IconButton.Filled" parent="Widget.Material3.Button.IconButton.Filled">
+        <item name="android:minWidth">48dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:insetLeft">0dp</item>
+        <item name="android:insetRight">0dp</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.Material3.Corner.Full</item>
+        <item name="iconGravity">textStart</item>
+        <item name="iconPadding">0dp</item>
+    </style>
+
+    <!-- Oynatıcının büyük daire oynat düğmesi (72dp, ekrandaki tek Filled) -->
+    <style name="Widget.RadioTimer.PlayButton.Large" parent="Widget.Material3.Button.IconButton.Filled">
+        <item name="android:minWidth">72dp</item>
+        <item name="android:minHeight">72dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:insetLeft">0dp</item>
+        <item name="android:insetRight">0dp</item>
+        <item name="android:padding">0dp</item>
+        <item name="iconSize">36dp</item>
+        <item name="iconGravity">textStart</item>
+        <item name="iconPadding">0dp</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.Material3.Corner.Full</item>
+    </style>
+
+    <!-- Hız seçici (segmented): seçili zemin secondaryContainer (palete bağlı) -->
+    <style name="Widget.RadioTimer.SegmentedButton" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:minWidth">64dp</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+
+    <!-- Filtre chip'i: seçili = secondaryContainer + onay işareti; köşe 8dp -->
+    <style name="Widget.RadioTimer.Chip.Filter" parent="Widget.Material3.Chip.Filter">
+        <item name="shapeAppearance">@style/ShapeAppearance.RadioTimer.Chip</item>
+    </style>
+
+    <style name="ShapeAppearance.RadioTimer.Chip" parent="ShapeAppearance.Material3.Corner.Small">
+        <item name="cornerSize">8dp</item>
     </style>
 </resources>

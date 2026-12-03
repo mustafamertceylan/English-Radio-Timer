@@ -14,68 +14,66 @@ import android.os.Looper;
 import android.net.Uri;
 import android.provider.Settings;
 import android.view.View;
-import android.widget.ImageView;
-import android.widget.ProgressBar;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.cardview.widget.CardView;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
+import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.google.android.material.button.MaterialButton;
+import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.progressindicator.CircularProgressIndicator;
 import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.tabs.TabLayout;
 
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Locale;
 
 public class MainActivity extends AppCompatActivity {
 
     private static final int PERMISSION_REQUEST_CODE = 100;
-    private static final Locale LOCALE_TR = new Locale("tr", "TR");
-    /** Uyku zamanlayıcı seçenekleri (dakika). */
-    private static final int[] SLEEP_OPTIONS = {15, 30, 45, 60};
 
     private StationAdapter stationAdapter;
-    private TextView stationNameTop;
-    private TextView playerStatusText;
-    private TextView percentageText;
     private TextView totalDailyTime;
     private TextView goalLabelText;
     private TextView goalRemainingText;
-    private TextView currentDateText;
     private TextView streakText;
-    private ImageView playIcon;
-    private ImageView sleepIcon;
-    private TextView sleepRemainingText;
     private TextView notifWarningText;
-    private ProgressBar goalProgressBar;
+    private TextView goalRingText;
+    private CircularProgressIndicator goalRing;
+    private View todayCard;
     private PreferenceHelper preferenceHelper;
+
+    // ===== Adım 1: tema, mini oynatıcı, inset'ler =====
+    /** ThemeHelper.apply'ın uyguladığı palet; onResume'da değiştiyse recreate. */
+    @Nullable private String appliedPalette;
+    private boolean receiversRegistered = false;
+    private MiniPlayerController miniPlayer;
+    private int navBarInset = 0;
+    private int listBasePaddingBottom;
+    /** Bugün kartının erişilebilirlik metni parçaları. */
+    private int shownPercent = 0;
+    private boolean shownGoalReached = false;
 
     // ===== Tur 4: sekmeler + bölüm modu =====
     private static final int TAB_RADIO = 0;
     private static final int TAB_PODCAST = 1;
     private RecyclerView stationRecyclerView;
     private PodcastShowAdapter podcastShowAdapter;
-    private MaterialButton openPlayerButton;
     private boolean podcastLatestLoaded = false;
 
     // ===== Tur 4c: bölgeler, "şu an çalan", podcast kısayolları =====
@@ -87,7 +85,6 @@ public class MainActivity extends AppCompatActivity {
     private static final long NPR_TRANSCRIPT_DELAY_MS = 24L * 60 * 60 * 1000;
     private View regionScroll;
     private ChipGroup regionChipGroup;
-    private TextView nowPlayingText;
     /** "" = Tümü. */
     private String selectedRegion = "";
     /** Listede "Son çalınan" olarak gösterilen istasyon URL'si (değişince liste yenilenir). */
@@ -96,7 +93,6 @@ public class MainActivity extends AppCompatActivity {
     private final Map<String, List<Episode>> episodesByShow = new HashMap<>();
     @Nullable private Map<String, EpisodeState> podcastStates;
     @Nullable private String shownUserLevel;
-    @Nullable private String shownNowPlaying;
     /** Son canlı yayındaki istasyon; liste yalnız bu değişince yenilenir (saniyelik yayında değil). */
     @Nullable private String lastLiveStationUrl;
     /** Son yayında bölüm modu mu; bölüm kimlikleri "Oynatıcı ve metin" düğmesi için. */
@@ -114,14 +110,10 @@ public class MainActivity extends AppCompatActivity {
     private int lastStreak = -1;
     /** Bugün hedefe ulaşıldı mı (broadcast'ten, yoksa DB'den). K7 seri metni için. */
     private boolean todayReached = false;
-    /** Son bilinen oynatma durumu (uyku zamanlayıcı yalnız idle değilken etkin). */
-    private String currentPlayerState = RadioService.STATE_IDLE;
-    /** Son bilinen uyku zamanlayıcı kalanı (ms); 0 = yok. */
-    private long sleepRemainingMs = 0L;
     /** V2c: son broadcast'teki istasyon (auto-play'de çift başlatmayı önler). */
     @Nullable private String lastBroadcastStationUrl;
 
-    /** Y8: Activity açıkken gece yarısında tarih kartını, ilerlemeyi ve seriyi yeniler. */
+    /** Y8: Activity açıkken gece yarısında Bugün kartını (ilerleme, hedef, seri) yeniler. */
     private final Handler midnightHandler = new Handler(Looper.getMainLooper());
     private final Runnable midnightRunnable = new Runnable() {
         @Override
@@ -130,7 +122,7 @@ public class MainActivity extends AppCompatActivity {
             lastGoalReached = null;
             todayReached = false;
             String today = DateKeys.today();
-            showDate(today);
+            shownDateKey = today;
             loadTodayFromDb(preferenceHelper.getGoalFor(today));
             loadStreak();
             scheduleMidnightRefresh();
@@ -171,26 +163,19 @@ public class MainActivity extends AppCompatActivity {
             boolean goalReached = intent.getBooleanExtra(RadioService.EXTRA_GOAL_REACHED, false);
             boolean isPlaying = intent.getBooleanExtra(RadioService.EXTRA_IS_PLAYING, false);
             String playerState = intent.getStringExtra(RadioService.EXTRA_PLAYER_STATE);
-            String errorCode = intent.getStringExtra(RadioService.EXTRA_ERROR_CODE);
             String stationUrl = intent.getStringExtra(RadioService.EXTRA_STATION_URL);
-            String stationName = intent.getStringExtra(RadioService.EXTRA_STATION_NAME);
-            long sleepRemaining = intent.getLongExtra(RadioService.EXTRA_SLEEP_REMAINING_MS, 0L);
 
             episodeMode = PlayerActivity.MEDIA_TYPE_EPISODE.equals(intent.getStringExtra(RadioService.EXTRA_MEDIA_TYPE));
             lastIsPlaying = isPlaying;
             showProgress(millisPlayed, dailyGoal, goalReached, dayKey);
+            miniPlayer.bind(intent);
             if (episodeMode) {
-                // Tur 4: bölüm modu. Kart bölümü gösterir, sayaç tamamlanınca artar; istasyon satırı vurgulanmaz.
-                showEpisodeCard(intent, playerState, errorCode, isPlaying);
-                showNowPlaying(null);
+                // Tur 4: bölüm modu. Şerit bölümü gösterir, sayaç tamamlanınca artar; istasyon satırı vurgulanmaz.
+                showEpisodeCredit(intent, playerState);
                 stationAdapter.setPlaybackState(stationUrl, false, RadioService.STATE_IDLE);
             } else {
-                openPlayerButton.setVisibility(View.GONE);
                 currentShowId = null;
                 currentEpisodeId = null;
-                if (stationName != null) stationNameTop.setText(stationName);
-                showNowPlaying(intent.getStringExtra(RadioService.EXTRA_NOW_PLAYING));
-                showPlayerState(playerState, errorCode, isPlaying);
                 stationAdapter.setPlaybackState(stationUrl, isPlaying, playerState);
                 // "Son çalınan" bölümü yeni istasyona geçer (servis son istasyonu kaydetmiştir).
                 if (stationUrl != null && !stationUrl.equals(shownRecentUrl)
@@ -199,18 +184,17 @@ public class MainActivity extends AppCompatActivity {
                     refreshStationList();
                 }
             }
-            showSleepTimer(sleepRemaining);
             lastBroadcastStationUrl = stationUrl;
 
             if (PlayerActivity.takeNewCredit(MainActivity.this, intent)) {
                 long creditMs = intent.getLongExtra(RadioService.EXTRA_LAST_CREDIT_MS, 0L);
-                Snackbar.make(findViewById(android.R.id.content), getString(R.string.credit_added,
-                        TimeFormatter.formatShort(creditMs)), Snackbar.LENGTH_LONG).show();
+                showSnackbar(getString(R.string.credit_added, TimeFormatter.formatShort(creditMs)),
+                        Snackbar.LENGTH_LONG);
             }
 
             boolean refreshStreak = false;
             if (dateKey != null && !dateKey.equals(shownDateKey)) {
-                showDate(dateKey);
+                shownDateKey = dateKey;
                 refreshStreak = true;
             }
             if (lastGoalReached == null || lastGoalReached != goalReached) {
@@ -224,32 +208,57 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Adım 1 §6.3: açılış ekranı → gece modu → palet teması; hepsi super.onCreate'ten önce.
+        SplashScreen splash = SplashScreen.installSplashScreen(this);
+        ThemeHelper.applyNightMode(this);
+        appliedPalette = ThemeHelper.apply(this);
         super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
         setContentView(R.layout.activity_main);
+        // B2: core-splashscreen (Impl31) sistem çubuklarını postSplashScreenTheme'den (Zümrüt) yeniden
+        // uygulayıp edge-to-edge'i eziyor (özellikle palet/mod değişimi sonrası recreate'te). Çubuklar
+        // setContentView'dan sonra, onPostCreate'te, ilk karede ve açılış ekranı kalkarken yeniden düzeltilir.
+        reapplyEdgeToEdge();
+        getWindow().getDecorView().post(this::reapplyEdgeToEdge);
+        splash.setOnExitAnimationListener(provider -> {
+            provider.remove();
+            reapplyEdgeToEdge();
+        });
 
         preferenceHelper = new PreferenceHelper(this);
 
-        stationNameTop = findViewById(R.id.stationNameTop);
-        nowPlayingText = findViewById(R.id.nowPlayingText);
         regionScroll = findViewById(R.id.regionScroll);
         regionChipGroup = findViewById(R.id.regionChipGroup);
-        playerStatusText = findViewById(R.id.playerStatusText);
-        percentageText = findViewById(R.id.percentageText);
         totalDailyTime = findViewById(R.id.totalDailyTime);
         goalLabelText = findViewById(R.id.goalLabelText);
         goalRemainingText = findViewById(R.id.goalRemainingText);
-        currentDateText = findViewById(R.id.currentDateText);
         streakText = findViewById(R.id.streakText);
-        playIcon = findViewById(R.id.playIcon);
-        sleepIcon = findViewById(R.id.sleepIcon);
-        sleepRemainingText = findViewById(R.id.sleepRemainingText);
+        goalRing = findViewById(R.id.goalRing);
+        goalRingText = findViewById(R.id.goalRingText);
+        todayCard = findViewById(R.id.todayCard);
         notifWarningText = findViewById(R.id.notifWarningText);
-        goalProgressBar = findViewById(R.id.goalProgressBar);
         stationRecyclerView = findViewById(R.id.stationRecyclerView);
-        openPlayerButton = findViewById(R.id.openPlayerButton);
-        CardView nowPlayingCard = findViewById(R.id.nowPlayingCard);
-        CardView dateCard = findViewById(R.id.dateCard);
-        ImageView settingsIcon = findViewById(R.id.settingsIcon);
+        listBasePaddingBottom = stationRecyclerView.getPaddingBottom();
+
+        // A9: üst çubuk — Takvim + Ayarlar
+        MaterialToolbar toolbar = findViewById(R.id.mainToolbar);
+        toolbar.setOnMenuItemClickListener(item -> {
+            int id = item.getItemId();
+            if (id == R.id.action_calendar) {
+                startActivity(new Intent(MainActivity.this, CalendarActivity.class));
+                return true;
+            } else if (id == R.id.action_settings) {
+                startActivity(new Intent(MainActivity.this, SettingsActivity.class));
+                return true;
+            }
+            return false;
+        });
+
+        // A10: mini oynatıcı (her zaman görünür; boşta son istasyon). Radyoda gövdeye dokunma = oynat/duraklat
+        // (eski üst kartın davranışı; hata durumunda TOGGLE yeniden prepare eder).
+        miniPlayer = new MiniPlayerController(this, false);
+        miniPlayer.setRadioBodyAction(() -> PlayerActivity.toggle(this));
+        miniPlayer.setLayoutListener(this::updateListBottomPadding);
 
         // İstasyon listesi tek kaynaktan (H6)
         stationRecyclerView.setLayoutManager(new LinearLayoutManager(this));
@@ -269,32 +278,12 @@ public class MainActivity extends AppCompatActivity {
         });
         applyUserLevelOrder();
         setupTabs();
-        openPlayerButton.setOnClickListener(v -> {
-            if (currentShowId != null && currentEpisodeId != null) {
-                startActivity(PlayerActivity.intent(this, currentShowId, currentEpisodeId, false));
-            }
-        });
 
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), (v, insets) -> {
-            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
-            return insets;
-        });
+        applyInsets();
 
-        settingsIcon.setOnClickListener(v ->
-                startActivity(new Intent(MainActivity.this, SettingsActivity.class)));
-
-        dateCard.setOnClickListener(v ->
+        // A10: Bugün kartı → takvim (üst çubuktaki ikonla iki yol)
+        todayCard.setOnClickListener(v ->
                 startActivity(new Intent(MainActivity.this, CalendarActivity.class)));
-
-        // Üst karta tıklanınca mevcut/son istasyonu toggle et
-        nowPlayingCard.setOnClickListener(v -> {
-            Intent serviceIntent = new Intent(this, RadioService.class);
-            serviceIntent.setAction(RadioService.ACTION_TOGGLE);
-            startForegroundServiceCompat(serviceIntent);
-        });
-
-        sleepIcon.setOnClickListener(v -> showSleepTimerDialog());
         notifWarningText.setOnClickListener(v -> openNotificationSettings());
 
         maybeRequestNotificationPermission();
@@ -313,6 +302,19 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onPostCreate(@Nullable Bundle savedInstanceState) {
+        super.onPostCreate(savedInstanceState);
+        reapplyEdgeToEdge();
+    }
+
+    /** B2: şeffaf sistem çubukları + doğru ikon rengi; inset'leri yeniden dağıtır. */
+    private void reapplyEdgeToEdge() {
+        if (isFinishing() || isDestroyed()) return;
+        EdgeToEdge.enable(this);
+        ViewCompat.requestApplyInsets(getWindow().getDecorView());
+    }
+
+    @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
@@ -322,8 +324,8 @@ public class MainActivity extends AppCompatActivity {
     private void playStation(@NonNull Station station) {
         if (episodeMode && lastIsPlaying) {
             // Tur 4: radyo ve podcast birbirini dışlar; servis bölüm konumunu kaydeder.
-            Snackbar.make(findViewById(android.R.id.content), getString(R.string.podcast_paused_at,
-                    TimeFormatter.formatMinSec(lastEpisodePositionMs)), Snackbar.LENGTH_SHORT).show();
+            showSnackbar(getString(R.string.podcast_paused_at,
+                    TimeFormatter.formatMinSec(lastEpisodePositionMs)), Snackbar.LENGTH_SHORT);
         }
         Intent serviceIntent = new Intent(MainActivity.this, RadioService.class);
         serviceIntent.setAction(RadioService.ACTION_PLAY_STATION);
@@ -364,6 +366,12 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        // Adım 1 §6.3: Ayarlar'da palet değiştiyse yeni temayla yeniden kur (onPause kayıtsız alıcıya dokunmaz).
+        if (ThemeHelper.needsRecreate(this, appliedPalette)) {
+            recreate();
+            return;
+        }
+        receiversRegistered = true;
         ContextCompat.registerReceiver(this, stateReceiver,
                 new IntentFilter(RadioService.ACTION_STATE_UPDATE),
                 ContextCompat.RECEIVER_NOT_EXPORTED);
@@ -389,8 +397,11 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         super.onPause();
-        unregisterReceiver(stateReceiver);
-        unregisterReceiver(timeChangeReceiver);
+        if (receiversRegistered) {
+            receiversRegistered = false;
+            unregisterReceiver(stateReceiver);
+            unregisterReceiver(timeChangeReceiver);
+        }
         midnightHandler.removeCallbacks(midnightRunnable);
     }
 
@@ -406,23 +417,19 @@ public class MainActivity extends AppCompatActivity {
         midnightHandler.postDelayed(midnightRunnable, delay);
     }
 
-    /** Broadcast gelmeden önce: son istasyon adı, prefs'teki hedef ve DB'deki bugünkü ilerleme (H10, U6). */
+    /** Broadcast gelmeden önce: mini oynatıcıda son istasyon, prefs'teki hedef ve DB'deki bugünkü ilerleme (H10, U6). */
     private void showInitialState() {
         // K9: servisle aynı kural — listede olmayan kayıtlı URL ⇒ varsayılan istasyon.
         Station last = StationRepository.findByUrl(preferenceHelper.getLastStationUrl());
         if (last == null) last = StationRepository.getDefault();
-        stationNameTop.setText(last.getName());
-        showNowPlaying(null);
+        miniPlayer.showIdle(last);
 
         final String today = DateKeys.today();
-        showDate(today);
+        shownDateKey = today;
 
         final long dailyGoal = preferenceHelper.getGoalFor(today);
         showProgress(0L, dailyGoal, false, today);
-        showPlayerState(RadioService.STATE_IDLE, null, false);
         stationAdapter.setPlaybackState(last.getUrl(), false, RadioService.STATE_IDLE);
-        showSleepTimer(0L);
-        openPlayerButton.setVisibility(View.GONE);
         episodeMode = false;
         loadTodayFromDb(dailyGoal);
     }
@@ -533,22 +540,6 @@ public class MainActivity extends AppCompatActivity {
                 : StationRepository.byFilter(selectedRegion), all, recent);
     }
 
-    /** §2.2: canlı yayında ICY/ID3 başlığı; boşsa satır gizlenir. */
-    private void showNowPlaying(@Nullable String title) {
-        String t = title != null ? title.trim() : "";
-        if (t.isEmpty()) {
-            shownNowPlaying = null;
-            nowPlayingText.setVisibility(View.GONE);
-            return;
-        }
-        if (!t.equals(shownNowPlaying)) {
-            shownNowPlaying = t;
-            nowPlayingText.setText(getString(R.string.now_playing_line, t));
-            nowPlayingText.setContentDescription(getString(R.string.cd_now_playing, t));
-        }
-        nowPlayingText.setVisibility(View.VISIBLE);
-    }
-
     // ===== Tur 4c: podcast sekmesi =====
 
     /** Seviye tercihi değiştiyse (Ayarlar) grup sırasını yeniden kurar. */
@@ -639,27 +630,13 @@ public class MainActivity extends AppCompatActivity {
         podcastShowAdapter.setInfo(showId, new PodcastShowAdapter.ShowInfo(latest, resume, isNew));
     }
 
-    // ===== Tur 4: bölüm modunda üst kart =====
+    // ===== Tur 4: bölüm modunda Bugün kartındaki kredi satırı =====
 
-    private void showEpisodeCard(@NonNull Intent intent, @Nullable String state, @Nullable String errorCode,
-                                 boolean isPlaying) {
+    /** Bölüm kimliklerini tutar; Bugün kartının "kalan" satırına kredi bilgisini yazar (eski üst kart kuralı). */
+    private void showEpisodeCredit(@NonNull Intent intent, @Nullable String state) {
         currentShowId = intent.getStringExtra(RadioService.EXTRA_SHOW_ID);
         currentEpisodeId = intent.getStringExtra(RadioService.EXTRA_EPISODE_ID);
         lastEpisodePositionMs = intent.getLongExtra(RadioService.EXTRA_POSITION_MS, 0L);
-        String title = intent.getStringExtra(RadioService.EXTRA_EPISODE_TITLE);
-        if (title != null) stationNameTop.setText(title);
-        openPlayerButton.setVisibility(currentShowId != null && currentEpisodeId != null ? View.VISIBLE : View.GONE);
-
-        // Oynat/duraklat ikonu, hata arka planı ve uyku zamanlayıcı radyodaki gibi
-        showPlayerState(state, errorCode, isPlaying);
-        if (RadioService.STATE_ERROR.equals(state)) {
-            playerStatusText.setText(getString(R.string.error_with_hint,
-                    getString(R.string.error_episode), getString(R.string.error_episode_hint)));
-        } else {
-            float speed = intent.getFloatExtra(RadioService.EXTRA_SPEED, 1f);
-            playerStatusText.setText(getString(R.string.card_episode_status,
-                    getString(PlayerActivity.stateLabel(state)), TimeFormatter.formatSpeed(speed)));
-        }
 
         // Kalan süre satırı yerine kredi bilgisi: "Bitince +6 dk eklenecek" ya da günlük sınır
         String credit = null;
@@ -674,6 +651,7 @@ public class MainActivity extends AppCompatActivity {
         if (credit != null) {
             goalRemainingText.setText(credit);
             goalRemainingText.setVisibility(View.VISIBLE);
+            updateTodayDescription();
         }
     }
 
@@ -714,84 +692,48 @@ public class MainActivity extends AppCompatActivity {
 
     /** @param dayKey ilerlemenin ait olduğu gün (hafta sonu etiketi için). */
     private void showProgress(long played, long goal, boolean goalReached, @NonNull String dayKey) {
-        totalDailyTime.setText(getString(R.string.time_played_of_goal,
-                TimeFormatter.formatShort(played), TimeFormatter.formatGoal(goal)));
+        // A10: "Bugün X / Y"; yüzde halkada, tutunca halka dolu + ✓
+        // B12: kartta dakika hassasiyeti (saniye yalnız oynatıcıda); 1 dk altı "1 dk'dan az"
+        String playedText = played > 0 && played < 60_000L
+                ? getString(R.string.today_less_than_minute) : TimeFormatter.formatGoal(played);
+        totalDailyTime.setText(getString(R.string.player_today, playedText, TimeFormatter.formatGoal(goal)));
+        boolean reached = goalReached || played >= goal;
         int percent = StatsHelper.progressPercent(played, goal);
-        goalProgressBar.setProgress(percent);
-        percentageText.setText(goalReached
-                ? getString(R.string.goal_reached_label)
-                : getString(R.string.percent_done, percent));
+        int ringValue = reached ? 100 : percent;
+        if (goalRing.getProgress() != ringValue) goalRing.setProgressCompat(ringValue, true);
+        goalRingText.setText(reached ? getString(R.string.today_ring_done) : getString(R.string.today_ring_percent, percent));
+        ViewCompat.setStateDescription(goalRing, reached ? getString(R.string.goal_reached_label)
+                : getString(R.string.today_ring_state, percent));
+        shownPercent = percent;
+        shownGoalReached = reached;
 
         // C4: hedefe kalan süre (dakikaya yukarı yuvarlanır; son saniyelerde "0 dk" demez).
-        if (goalReached || played >= goal) {
-            goalRemainingText.setVisibility(View.GONE);
+        if (reached) {
+            goalRemainingText.setText(R.string.goal_reached_label);
         } else {
             goalRemainingText.setText(getString(R.string.goal_remaining,
                     TimeFormatter.formatGoal(TimeFormatter.roundUpToMinute(goal - played))));
-            goalRemainingText.setVisibility(View.VISIBLE);
         }
+        goalRemainingText.setVisibility(View.VISIBLE);
 
+        // Hafta sonu hedefi etkin günde etiket görünür ("Hedef: 2 sa (hafta sonu)"); diğer günlerde Y zaten yazıyor.
         boolean weekend = preferenceHelper.isWeekendGoalEnabled() && DateKeys.isWeekend(dayKey);
-        goalLabelText.setText(getString(weekend ? R.string.goal_label_weekend : R.string.goal_label,
-                TimeFormatter.formatGoal(goal)));
+        goalLabelText.setText(getString(R.string.goal_label_weekend, TimeFormatter.formatGoal(goal)));
+        goalLabelText.setVisibility(weekend ? View.VISIBLE : View.GONE);
+        updateTodayDescription();
     }
 
-    private void showPlayerState(@Nullable String state, @Nullable String errorCode, boolean isPlaying) {
-        currentPlayerState = state != null ? state : RadioService.STATE_IDLE;
-        boolean sleepEnabled = !RadioService.STATE_IDLE.equals(currentPlayerState);
-        sleepIcon.setEnabled(sleepEnabled);
-        sleepIcon.setAlpha(sleepEnabled ? 1f : 0.4f);
-
-        playIcon.setImageResource(isPlaying
-                ? android.R.drawable.ic_media_pause
-                : android.R.drawable.ic_media_play);
-        playIcon.setContentDescription(getString(isPlaying ? R.string.cd_pause : R.string.cd_play));
-
-        if (RadioService.STATE_ERROR.equals(state)) {
-            int msg;
-            if (RadioService.ERROR_NETWORK.equals(errorCode)) {
-                msg = R.string.error_network;
-            } else if (RadioService.ERROR_SOURCE.equals(errorCode)) {
-                msg = R.string.error_source;
-            } else {
-                msg = R.string.error_unknown;
-            }
-            // K2: hata metni + tekrar deneme ipucu (karta dokunmak TOGGLE ⇒ yeniden prepare)
-            playerStatusText.setText(getString(R.string.error_with_hint,
-                    getString(msg), getString(R.string.error_retry_hint)));
-            playerStatusText.setTextColor(ContextCompat.getColor(this, R.color.on_accent));
-            playerStatusText.setBackgroundResource(R.drawable.bg_status_error);
-            return;
-        }
-
-        int msg;
-        if (RadioService.STATE_CONNECTING.equals(state)) {
-            msg = R.string.state_connecting;
-        } else if (RadioService.STATE_BUFFERING.equals(state)) {
-            msg = R.string.state_buffering;
-        } else if (RadioService.STATE_PLAYING.equals(state)) {
-            msg = R.string.state_playing;
-        } else if (RadioService.STATE_PAUSED.equals(state)) {
-            msg = R.string.state_paused;
-        } else if (RadioService.STATE_INTERRUPTED.equals(state)) {
-            msg = R.string.state_interrupted;
-        } else {
-            // IDLE ve bilinmeyen değerler (ileriye dönük güvenlik)
-            msg = R.string.state_idle;
-        }
-        playerStatusText.setText(msg);
-        playerStatusText.setTextColor(ContextCompat.getColor(this, R.color.on_accent_secondary));
-        playerStatusText.setBackground(null);
-        playerStatusText.setPadding(0, 0, 0, 0);
-    }
-
-    private void showDate(String dateKey) {
-        shownDateKey = dateKey;
-        int[] ymd = DateKeys.parse(dateKey);
-        Calendar cal = Calendar.getInstance();
-        cal.clear();
-        cal.set(ymd[0], ymd[1] - 1, ymd[2]);
-        currentDateText.setText(new SimpleDateFormat("EEEE, d MMMM yyyy", LOCALE_TR).format(cal.getTime()));
+    /** TalkBack: kart tek odak — "Bugün 23 dk / 1 sa, yüzde 38. Hedefe 37 dk kaldı. 4 gün seri. …" */
+    private void updateTodayDescription() {
+        StringBuilder cd = new StringBuilder(totalDailyTime.getText());
+        if (!shownGoalReached) cd.append(", ").append(getString(R.string.today_ring_state, shownPercent));
+        cd.append(". ").append(goalRemainingText.getText());
+        if (streakText.length() > 0) cd.append(". ").append(streakText.getText());
+        if (goalLabelText.getVisibility() == View.VISIBLE) cd.append(". ").append(goalLabelText.getText());
+        todayCard.setContentDescription(cd);
+        ViewCompat.replaceAccessibilityAction(todayCard,
+                androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
+                getString(R.string.a11y_open_calendar), null);
     }
 
     private void loadStreak() {
@@ -815,59 +757,44 @@ public class MainActivity extends AppCompatActivity {
         } else {
             streakText.setText(getString(R.string.streak_at_risk, lastStreak));
         }
+        updateTodayDescription();
     }
 
-    // ===== Uyku zamanlayıcı (B3) =====
+    // ===== Adım 1 A8: edge-to-edge inset dağıtımı =====
 
-    private void showSleepTimer(long remainingMs) {
-        sleepRemainingMs = Math.max(0L, remainingMs);
-        if (sleepRemainingMs > 0) {
-            // C5: yalnız süre ("14 dk"); ekran okuyucu için tam cümle.
-            String remaining = TimeFormatter.formatGoal(TimeFormatter.roundUpToMinute(sleepRemainingMs));
-            sleepRemainingText.setText(remaining);
-            sleepRemainingText.setContentDescription(getString(R.string.cd_sleep_remaining, remaining));
-            sleepRemainingText.setVisibility(View.VISIBLE);
-        } else {
-            sleepRemainingText.setVisibility(View.GONE);
-        }
+    /**
+     * Üst çubuk status bar (ve kesik) payını, yan kenarlar yatay payı, mini oynatıcı nav bar payını alır;
+     * liste alt dolgusu mini oynatıcının üstünde biter (son satır şeridin altında kalmaz).
+     */
+    private void applyInsets() {
+        View appBar = findViewById(R.id.mainAppBar);
+        View content = findViewById(R.id.mainContent);
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.mainRoot), (v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()
+                    | WindowInsetsCompat.Type.displayCutout());
+            appBar.setPadding(0, bars.top, 0, 0);
+            content.setPadding(bars.left, 0, bars.right, 0);
+            miniPlayer.setSystemInsets(bars.left, bars.right, bars.bottom);
+            navBarInset = bars.bottom;
+            updateListBottomPadding();
+            return WindowInsetsCompat.CONSUMED;
+        });
     }
 
-    private void showSleepTimerDialog() {
-        if (RadioService.STATE_IDLE.equals(currentPlayerState)) return;
-        final boolean active = sleepRemainingMs > 0;
-        String[] items = new String[SLEEP_OPTIONS.length + (active ? 1 : 0)];
-        for (int i = 0; i < SLEEP_OPTIONS.length; i++) {
-            items[i] = getString(R.string.sleep_option_minutes, SLEEP_OPTIONS[i]);
-        }
-        if (active) items[SLEEP_OPTIONS.length] = getString(R.string.sleep_cancel);
-
-        new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.sleep_dialog_title)
-                .setSingleChoiceItems(items, -1, (dialog, which) -> {
-                    dialog.dismiss();
-                    int minutes = which < SLEEP_OPTIONS.length ? SLEEP_OPTIONS[which] : 0;
-                    sendSleepTimer(minutes);
-                })
-                .show();
+    private void updateListBottomPadding() {
+        int bottom = miniPlayer.isShown()
+                ? Math.max(miniPlayer.visibleHeight(), navBarInset) : navBarInset;
+        int target = listBasePaddingBottom + bottom;
+        if (stationRecyclerView.getPaddingBottom() == target) return;
+        stationRecyclerView.setPadding(stationRecyclerView.getPaddingLeft(), stationRecyclerView.getPaddingTop(),
+                stationRecyclerView.getPaddingRight(), target);
     }
 
-    /** @param minutes 15/30/45/60; 0 = iptal. */
-    private void sendSleepTimer(int minutes) {
-        if (RadioService.STATE_IDLE.equals(currentPlayerState)) return;
-        Intent intent = new Intent(this, RadioService.class);
-        intent.setAction(RadioService.ACTION_SLEEP_TIMER);
-        intent.putExtra(RadioService.EXTRA_SLEEP_MINUTES, minutes);
-        try {
-            startService(intent);
-        } catch (IllegalStateException e) {
-            return;
-        }
-        if (minutes > 0) {
-            Toast.makeText(this, getString(episodeMode ? R.string.sleep_set_toast_episode : R.string.sleep_set_toast,
-                    minutes), Toast.LENGTH_SHORT).show();
-        } else {
-            Toast.makeText(this, R.string.sleep_cancelled_toast, Toast.LENGTH_SHORT).show();
-        }
+    /** Snackbar mini oynatıcının üstünde açılır. */
+    private void showSnackbar(@NonNull String text, int duration) {
+        Snackbar bar = Snackbar.make(findViewById(R.id.mainRoot), text, duration);
+        if (miniPlayer.isShown()) bar.setAnchorView(miniPlayer.getView());
+        bar.show();
     }
 
     // ===== Bildirim izni (T1, T10) =====

@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AppCompatDelegate;
 
 public class PreferenceHelper {
     private static final String PREF_NAME = "radio_prefs";
@@ -29,6 +30,15 @@ public class PreferenceHelper {
     private static final String KEY_USER_LEVEL = "user_level";
     private static final String KEY_STATION_REGION = "station_region";
     private static final String KEY_SYNC_HINT_DISMISSED = "sync_hint_dismissed";
+    private static final String KEY_THEME_MODE = "theme_mode";
+    private static final String KEY_PALETTE = "palette";
+    /** Varsayılan palet (Adım 1 §6.3). */
+    public static final String DEFAULT_PALETTE = "zumrut";
+    /** Geçerli palet kimlikleri (küçük harf; sıra = Ayarlar'daki gösterim sırası, §6.2). */
+    static final String[] PALETTE_IDS = {
+            "zumrut", "mercan", "amber", "okyanus", "lavanta", "gul",
+            "orman", "kum", "bordo", "turuncu", "grafit"
+    };
     /** Kullanıcı seviyeleri (Tur 4c §4); "" = Bilmiyorum. */
     public static final String LEVEL_A2 = "A2";
     public static final String LEVEL_B1 = "B1";
@@ -268,5 +278,45 @@ public class PreferenceHelper {
     public void setStationRegion(@Nullable String region) {
         String r = migrateStationFilter(region);
         prefs.edit().putString(KEY_STATION_REGION, r).apply();
+    }
+
+    // ------------------------------------------------------------------ Adım 1 Faz A: tema (§6.3)
+
+    /**
+     * Gece modu: {@link AppCompatDelegate#MODE_NIGHT_FOLLOW_SYSTEM} (varsayılan),
+     * {@link AppCompatDelegate#MODE_NIGHT_NO} veya {@link AppCompatDelegate#MODE_NIGHT_YES}.
+     * Bilinmeyen kayıt FOLLOW_SYSTEM sayılır.
+     */
+    public int getThemeMode() {
+        return normalizeThemeMode(prefs.getInt(KEY_THEME_MODE, AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM));
+    }
+
+    public void setThemeMode(int mode) {
+        prefs.edit().putInt(KEY_THEME_MODE, normalizeThemeMode(mode)).apply();
+    }
+
+    /** Saf: yalnız FOLLOW_SYSTEM / NO / YES geçer; diğerleri (AUTO_BATTERY, UNSPECIFIED…) FOLLOW_SYSTEM. */
+    static int normalizeThemeMode(int mode) {
+        if (mode == AppCompatDelegate.MODE_NIGHT_NO || mode == AppCompatDelegate.MODE_NIGHT_YES) return mode;
+        return AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM;
+    }
+
+    /** Renk paleti kimliği ({@link #PALETTE_IDS}); bilinmeyen kayıt "zumrut". */
+    public String getPalette() {
+        return normalizePalette(prefs.getString(KEY_PALETTE, DEFAULT_PALETTE));
+    }
+
+    public void setPalette(@Nullable String paletteId) {
+        prefs.edit().putString(KEY_PALETTE, normalizePalette(paletteId)).apply();
+    }
+
+    /** Saf: geçerli kimlik aynen (büyük/küçük harf ve boşluk duyarsız); diğerleri "zumrut". */
+    static String normalizePalette(@Nullable String paletteId) {
+        if (paletteId == null) return DEFAULT_PALETTE;
+        String id = paletteId.trim().toLowerCase(java.util.Locale.ROOT);
+        for (String p : PALETTE_IDS) {
+            if (p.equals(id)) return p;
+        }
+        return DEFAULT_PALETTE;
     }
 }

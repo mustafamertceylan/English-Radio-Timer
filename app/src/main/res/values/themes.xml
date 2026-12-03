@@ -1,11 +1,18 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
+    <!-- Faz A (§6.2): ortak temel. Renkler palet stillerinde (values*/themes_palettes.xml,
+         tools/gen_palettes.py üretir); burada renk item'ı TANIMLAMA. -->
     <style name="Base.Theme.Radio_Timer" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/accent</item>
-        <item name="colorOnPrimary">@color/on_accent</item>
-        <item name="colorSecondaryContainer">@color/accent_tint</item>
-        <item name="android:windowBackground">@color/bg_screen</item>
+        <!-- MIUI vb. sistemlerin zorla koyu moduna kapalı: paletin kendi koyu modu var (§5). -->
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
     </style>
 
-    <style name="Theme.Radio_Timer" parent="Base.Theme.Radio_Timer" />
+    <!-- Manifest varsayılanı = Zümrüt. Activity'ler ThemeHelper.apply ile seçili palete geçer. -->
+    <style name="Theme.Radio_Timer" parent="Theme.Radio_Timer.Zumrut" />
+
+    <!-- Açılış ekranı (core-splashscreen). Android 12+ değerleri values-v31'de. -->
+    <style name="Theme.Radio_Timer.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="postSplashScreenTheme">@style/Theme.Radio_Timer</item>
+    </style>
 </resources>

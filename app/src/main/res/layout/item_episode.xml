@@ -1,13 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="6dp"
-    app:cardBackgroundColor="@color/bg_card"
-    app:cardCornerRadius="15dp"
-    app:cardElevation="2dp">
+    style="@style/Widget.RadioTimer.Card">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -38,7 +36,7 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="2"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/colorOnSurface"
                 android:textSize="15sp"
                 android:textStyle="bold"
                 tools:text="Why we procrastinate" />
@@ -54,7 +52,7 @@
                     android:id="@+id/episodeMeta"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="?attr/colorOnSurfaceVariant"
                     android:textSize="12sp"
                     tools:text="20 Kas · 6 dk" />
 
@@ -90,7 +88,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/colorOnSurfaceVariant"
                 android:textSize="12sp"
                 android:visibility="gone"
                 tools:text="Kaldığın yer 3:12"
@@ -104,8 +102,8 @@
                 android:importantForAccessibility="no"
                 android:max="100"
                 android:visibility="gone"
-                app:indicatorColor="@color/accent"
-                app:trackColor="@color/progress_track"
+                app:indicatorColor="?attr/colorPrimary"
+                app:trackColor="?attr/colorSurfaceContainerHighest"
                 app:trackCornerRadius="2dp"
                 app:trackThickness="4dp"
                 tools:progress="45"
@@ -126,9 +124,9 @@
                 android:importantForAccessibility="no"
                 android:max="100"
                 android:visibility="gone"
-                app:indicatorColor="@color/accent"
+                app:indicatorColor="?attr/colorPrimary"
                 app:indicatorSize="40dp"
-                app:trackColor="@color/progress_track"
+                app:trackColor="?attr/colorSurfaceContainerHighest"
                 app:trackThickness="3dp" />
 
             <ImageButton
@@ -140,7 +138,7 @@
                 android:contentDescription="@string/dl_start"
                 android:padding="12dp"
                 android:src="@drawable/ic_download"
-                app:tint="@color/accent" />
+                app:tint="?attr/colorOnSurfaceVariant" />
         </FrameLayout>
     </LinearLayout>
-</androidx.cardview.widget.CardView>
+</com.google.android.material.card.MaterialCardView>

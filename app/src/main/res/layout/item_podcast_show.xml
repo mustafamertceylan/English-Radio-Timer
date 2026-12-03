@@ -1,13 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="6dp"
-    app:cardBackgroundColor="@color/bg_card"
-    app:cardCornerRadius="15dp"
-    app:cardElevation="2dp">
+    style="@style/Widget.RadioTimer.Card">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -40,7 +38,7 @@
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/colorOnSurface"
                     android:textSize="16sp"
                     android:textStyle="bold"
                     tools:text="6 Minute English" />
@@ -52,7 +50,7 @@
                     android:layout_marginTop="1dp"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="?attr/colorOnSurfaceVariant"
                     android:textSize="13sp"
                     tools:text="BBC · Yavaş ve net sohbet" />
 
@@ -66,9 +64,7 @@
 
                     <TextView
                         android:id="@+id/showAccentBadge"
-                        style="@style/BadgeText"
-                        android:background="@drawable/bg_accent_label"
-                        android:textColor="@color/accent_strong_text"
+                        style="@style/BadgeText.Neutral"
                         tools:text="UK" />
 
                     <TextView
@@ -85,7 +81,7 @@
                         android:layout_marginStart="4dp"
                         android:background="@drawable/bg_badge_new"
                         android:text="@string/show_badge_new"
-                        android:textColor="@color/badge_new_text"
+                        android:textColor="?attr/colorPrimary"
                         android:visibility="gone"
                         tools:visibility="visible" />
 
@@ -97,7 +93,7 @@
                         android:layout_weight="1"
                         android:ellipsize="end"
                         android:maxLines="1"
-                        android:textColor="@color/text_secondary"
+                        android:textColor="?attr/colorOnSurfaceVariant"
                         android:textSize="12sp"
                         tools:text="Yaklaşık B1 · ~6 dk" />
                 </LinearLayout>
@@ -109,13 +105,13 @@
                 android:layout_marginStart="8dp"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_chevron_right"
-                app:tint="@color/text_secondary" />
+                app:tint="?attr/colorOnSurfaceVariant" />
         </LinearLayout>
 
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:background="@color/divider" />
+            android:background="?attr/colorOutlineVariant" />
 
         <!-- "Devam et: …" ya da "Yeni: …" kısayolu: oynatıcıyı açar ve bölümü başlatır -->
         <LinearLayout
@@ -138,7 +134,7 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/colorOnSurface"
                 android:textSize="14sp"
                 tools:text="Yeni: Why we procrastinate" />
 
@@ -149,7 +145,7 @@
                 android:layout_marginStart="8dp"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_play"
-                app:tint="@color/accent_strong_text" />
+                app:tint="?attr/colorOnSurfaceVariant" />
         </LinearLayout>
     </LinearLayout>
-</androidx.cardview.widget.CardView>
+</com.google.android.material.card.MaterialCardView>

@@ -5,7 +5,6 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
-import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -14,6 +13,9 @@ import androidx.annotation.StringRes;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.ViewCompat;
 import androidx.recyclerview.widget.RecyclerView;
+
+import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.color.MaterialColors;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -142,38 +144,49 @@ public class StationAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         holder.stationMusic.setVisibility(station.isMusicHeavy() ? View.VISIBLE : View.GONE);
 
         boolean isCurrent = station.getUrl().equals(currentUrl);
-        boolean showPause = isCurrent && isPlaying;
-        holder.stationPlayIcon.setImageResource(showPause
-                ? android.R.drawable.ic_media_pause
-                : android.R.drawable.ic_media_play);
-        holder.stationPlayIcon.setContentDescription(ctx.getString(showPause ? R.string.cd_pause : R.string.cd_play));
-
         boolean connecting = isCurrent && RadioService.STATE_CONNECTING.equals(playerState);
         boolean buffering = isCurrent && RadioService.STATE_BUFFERING.equals(playerState);
         boolean error = isCurrent && RadioService.STATE_ERROR.equals(playerState);
-        holder.stationTimer.setTextColor(ContextCompat.getColor(ctx, error ? R.color.error : R.color.accent_strong_text));
+        // T3: geçici bastırma (interrupted) PLAYING gibi gösterilir (hata/bağlanıyor göstergesi yok).
+        boolean playing = isCurrent && (RadioService.STATE_PLAYING.equals(playerState)
+                || RadioService.STATE_INTERRUPTED.equals(playerState));
+        // Adım 1 A11: ▶ yok; çalan (ya da bağlanan) satırda ad ve gösterge vurgu renginde.
+        boolean active = playing || connecting || buffering;
+        // B11: çalan satır renkle de ayrışır (Grafit dahil): secondaryContainer zemin + onSecondaryContainer ad.
+        ((MaterialCardView) holder.itemView).setCardBackgroundColor(
+                ContextCompat.getColor(ctx, active ? R.color.accent_tint : R.color.bg_card));
+        holder.stationName.setTextColor(active
+                ? MaterialColors.getColor(holder.stationName, com.google.android.material.R.attr.colorOnSecondaryContainer)
+                : ContextCompat.getColor(ctx, R.color.text_primary));
+        holder.stationTimer.setTextColor(ContextCompat.getColor(ctx, error ? R.color.error : R.color.accent));
+        holder.stationPlayingIcon.setVisibility(playing ? View.VISIBLE : View.GONE);
+        // B4: boştaki satırlarda nötr ▶ ipucu (bağlanıyor/hata/çalıyor göstergesiyle birlikte gösterilmez)
+        holder.stationPlayHint.setVisibility(active || error ? View.GONE : View.VISIBLE);
+        String status;
         if (error) {
             holder.stationProgress.setVisibility(View.GONE);
             holder.stationTimer.setText(R.string.station_row_error);
+            status = ctx.getString(R.string.station_row_error);
         } else if (connecting || buffering) {
             holder.stationProgress.setVisibility(View.VISIBLE);
             holder.stationTimer.setText(connecting ? R.string.state_connecting : R.string.state_buffering);
-        } else if (isCurrent && (RadioService.STATE_PLAYING.equals(playerState)
-                || RadioService.STATE_INTERRUPTED.equals(playerState))) {
-            // T3: geçici bastırma PLAYING gibi gösterilir (hata/bağlanıyor göstergesi yok).
+            status = holder.stationTimer.getText().toString();
+        } else if (playing) {
             holder.stationProgress.setVisibility(View.GONE);
-            holder.stationTimer.setText(R.string.state_playing);
+            holder.stationTimer.setText("");
+            status = ctx.getString(R.string.state_playing);
         } else {
             holder.stationProgress.setVisibility(View.GONE);
             holder.stationTimer.setText("");
+            status = null;
         }
+        holder.stationTimer.setVisibility(holder.stationTimer.length() > 0 ? View.VISIBLE : View.GONE);
 
         StringBuilder cd = new StringBuilder(station.getName())
                 .append(", ").append(ctx.getString(regionLabel(station.getRegion())))
                 .append(", ").append(meta);
         if (station.isMusicHeavy() && !meta.contains(music)) cd.append(", ").append(music);
-        CharSequence status = holder.stationTimer.getText();
-        if (status != null && status.length() > 0) cd.append(", ").append(status);
+        if (status != null) cd.append(", ").append(status);
         holder.itemView.setContentDescription(cd);
         holder.itemView.setOnClickListener(v -> listener.onStationClick(station));
     }
@@ -193,17 +206,19 @@ public class StationAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
     }
 
     static class StationViewHolder extends RecyclerView.ViewHolder {
-        final ImageView stationPlayIcon;
+        final ImageView stationPlayingIcon;
+        final ImageView stationPlayHint;
         final TextView stationBadge;
         final TextView stationName;
         final TextView stationMeta;
         final TextView stationMusic;
         final TextView stationTimer;
-        final ProgressBar stationProgress;
+        final View stationProgress;
 
         StationViewHolder(@NonNull View itemView) {
             super(itemView);
-            stationPlayIcon = itemView.findViewById(R.id.stationPlayIcon);
+            stationPlayingIcon = itemView.findViewById(R.id.stationPlayingIcon);
+            stationPlayHint = itemView.findViewById(R.id.stationPlayHint);
             stationBadge = itemView.findViewById(R.id.stationBadge);
             stationName = itemView.findViewById(R.id.stationName);
             stationMeta = itemView.findViewById(R.id.stationMeta);

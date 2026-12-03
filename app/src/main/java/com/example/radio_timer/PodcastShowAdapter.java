@@ -188,7 +188,9 @@ public class PodcastShowAdapter extends RecyclerView.Adapter<RecyclerView.ViewHo
         h.title.setText(show.title);
         h.desc.setText(show.descRes);
         h.accentBadge.setText(show.badge);
-        h.badge.setText(show.syncedTranscript ? R.string.show_badge_synced : R.string.show_badge_transcript);
+        // B9: bütün diziler metinli → "Metinli" bilgi taşımaz; yalnız ayırt edici "Senkron metin" gösterilir.
+        h.badge.setText(R.string.show_badge_synced);
+        h.badge.setVisibility(show.syncedTranscript ? View.VISIBLE : View.GONE);
         boolean isNew = info != null && info.isNew;
         h.newBadge.setVisibility(isNew ? View.VISIBLE : View.GONE);
         h.meta.setText(c.getString(R.string.episode_meta, c.getString(show.levelRes), c.getString(show.lengthRes)));

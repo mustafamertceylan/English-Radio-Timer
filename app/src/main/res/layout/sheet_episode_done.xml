@@ -13,7 +13,7 @@
         android:id="@+id/doneTitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textColor="@color/text_primary"
+        android:textColor="?attr/colorOnSurface"
         android:textSize="18sp"
         android:textStyle="bold"
         tools:text="Bölüm tamamlandı! +6 dk günlük toplamına eklendi ✓" />
@@ -23,24 +23,35 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
-        android:textColor="@color/text_secondary"
+        android:textColor="?attr/colorOnSurfaceVariant"
         android:textSize="14sp"
         tools:text="Bugün 1 sa 26 dk / 4 sa" />
 
+    <!-- B8: sonraki bölüm varsa o dolgu (birincil), "Tekrar dinle" çerçeveli; yoksa "Tekrar dinle" dolgu.
+         İki "Tekrar dinle" düğmesinden yalnız biri görünür (PlayerActivity.showDoneSheet). -->
     <com.google.android.material.button.MaterialButton
-        android:id="@+id/doneRelisten"
+        android:id="@+id/doneNext"
+        style="@style/Widget.RadioTimer.Button"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
-        android:minHeight="48dp"
+        android:text="@string/next_episode"
+        android:visibility="gone" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/doneRelisten"
+        style="@style/Widget.RadioTimer.Button"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
         tools:text="@string/relisten_with_text" />
 
     <com.google.android.material.button.MaterialButton
-        android:id="@+id/doneNext"
-        style="@style/Widget.Material3.Button.OutlinedButton"
+        android:id="@+id/doneRelistenAlt"
+        style="@style/Widget.RadioTimer.Button.Outlined"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:minHeight="48dp"
-        android:text="@string/next_episode" />
+        android:visibility="gone"
+        tools:text="@string/relisten_with_text" />
 </LinearLayout>

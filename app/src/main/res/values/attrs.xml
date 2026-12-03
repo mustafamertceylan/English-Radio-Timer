@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Adım 1 Faz A (§6.1): uygulamaya özel anlamsal renkler. Her palet teması
+         (values*/themes_palettes.xml, tools/gen_palettes.py üretir) hepsini tanımlar. -->
+    <attr name="rtTextTertiary" format="color" />
+    <attr name="rtSuccess" format="color" />
+    <attr name="rtGoalMissed" format="color" />
+    <attr name="rtWarningBg" format="color" />
+    <attr name="rtWarningText" format="color" />
+    <attr name="rtTranscriptSelection" format="color" />
+    <attr name="rtTranscriptHighlight" format="color" />
+</resources>

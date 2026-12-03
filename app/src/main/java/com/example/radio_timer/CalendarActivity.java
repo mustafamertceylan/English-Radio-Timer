@@ -13,6 +13,7 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
@@ -20,6 +21,8 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+
+import com.google.android.material.appbar.MaterialToolbar;
 
 import java.util.Calendar;
 import java.util.HashMap;
@@ -38,6 +41,8 @@ public class CalendarActivity extends AppCompatActivity {
     private TextView monthlySubtitle;
     private TextView selectedDayText;
     private ScrollView calendarScroll;
+    /** Adım 1: ThemeHelper.apply'ın uyguladığı palet; onResume'da değiştiyse recreate. */
+    @Nullable private String appliedPalette;
     private MonthGridAdapter gridAdapter;
     private WeekBarsView weekBars;
     private View weekMetrics;
@@ -88,12 +93,20 @@ public class CalendarActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        appliedPalette = ThemeHelper.apply(this);
         super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
         setContentView(R.layout.activity_calendar);
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), (v, insets) -> {
-            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
-            return insets;
+        // A8: üst çubuk status bar payını, kaydırma alanı nav bar payını alır (içerik çubuğun altına kayar).
+        View appBar = findViewById(R.id.calendarAppBar);
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()
+                    | WindowInsetsCompat.Type.displayCutout());
+            appBar.setPadding(0, bars.top, 0, 0);
+            v.setPadding(bars.left, 0, bars.right, 0);
+            View scroll = findViewById(R.id.calendarScroll);
+            scroll.setPadding(0, 0, 0, bars.bottom);
+            return WindowInsetsCompat.CONSUMED;
         });
 
         monthNames = getResources().getStringArray(R.array.calendar_month_names);
@@ -131,7 +144,8 @@ public class CalendarActivity extends AppCompatActivity {
         gridAdapter = new MonthGridAdapter(this, this::onDayClicked);
         grid.setAdapter(gridAdapter);
 
-        findViewById(R.id.btnBack).setOnClickListener(v -> finish());
+        MaterialToolbar toolbar = findViewById(R.id.calendarToolbar);
+        toolbar.setNavigationOnClickListener(v -> finish());
         findViewById(R.id.btnPrevMonth).setOnClickListener(v -> changeMonth(-1));
         findViewById(R.id.btnNextMonth).setOnClickListener(v -> changeMonth(1));
     }
@@ -139,6 +153,10 @@ public class CalendarActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (ThemeHelper.needsRecreate(this, appliedPalette)) {
+            recreate();
+            return;
+        }
         showMonth();
         loadWeek();
         if (selectedKey != null) showDayDetail(selectedKey);

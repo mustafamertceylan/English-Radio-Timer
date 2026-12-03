@@ -31,15 +31,11 @@
 
     <!-- ===== Ana ekran ===== -->
     <string name="app_title">Radyo Zamanlayıcı</string>
-    <string name="goal_label">Hedef: %1$s</string>
-    <string name="percent_done">%%%1$d tamamlandı</string>
     <string name="goal_reached_label">Hedefe ulaşıldı!</string>
     <string name="goal_remaining">Hedefe %1$s kaldı</string>
     <string name="goal_label_weekend">Hedef: %1$s (hafta sonu)</string>
-    <string name="time_played_of_goal">%1$s / %2$s</string>
-    <string name="view_calendar">Takvimi Görüntüle →</string>
-    <string name="streak_label">Seri: %1$d gün</string>
-    <string name="streak_at_risk">Seri: %1$d gün · devam etmek için bugünü tamamla</string>
+    <string name="streak_label">%1$d gün seri</string>
+    <string name="streak_at_risk">%1$d gün seri · devam etmek için bugünü tamamla</string>
     <string name="streak_none">Seriyi bugün başlat</string>
 
     <!-- Oynatma durumu -->
@@ -52,7 +48,7 @@
     <string name="error_network">Bağlantı hatası. İnternetinizi kontrol edin.</string>
     <string name="error_source">Bu istasyon şu an yayın vermiyor.</string>
     <string name="error_unknown">Çalma hatası oluştu.</string>
-    <string name="error_retry_hint">Tekrar denemek için karta dokunun.</string>
+    <string name="error_retry_hint">Tekrar denemek için oynat düğmesine dokunun.</string>
     <string name="error_with_hint">%1$s %2$s</string>
     <string name="station_row_error">Hata</string>
 
@@ -72,7 +68,7 @@
     <string name="settings_goal_hint_text">Hedef süreyi saat cinsinden girin (örnek: 4 veya 2,5) ya da hızlı seçimlerden birine dokunun</string>
     <string name="settings_goal_input_hint">4</string>
     <string name="settings_save">Kaydet</string>
-    <string name="settings_note">Not: Hedef, günlük toplam dinleme sürenizi belirler. Progress bar ve takvimdeki renklendirme bu hedefe göre yapılır.</string>
+    <string name="settings_note">Hedef, günlük toplam dinleme süreni belirler; ilerleme halkası ve takvim renkleri bu hedefe göre hesaplanır.</string>
     <string name="settings_error_empty">Lütfen bir hedef girin</string>
     <string name="settings_error_format">Geçersiz sayı formatı</string>
     <string name="settings_error_min">Hedef en az 1 dakika olmalıdır</string>
@@ -126,19 +122,10 @@
     <string name="week_reached">Hedef: %1$d/7 gün</string>
     <string name="week_change">Önceki 7 güne göre: %1$s</string>
     <string name="week_change_new">Önceki 7 güne göre: yeni</string>
-    <string name="week_change_pct">%%%1$s%2$d</string>
-    <string name="week_change_pct_max">%%%1$d+</string>
+    <string name="week_change_pct">%1$s%%%2$d</string>
+    <string name="week_change_pct_max">+%%%1$d+</string>
     <string name="week_empty">Son 7 günde henüz dinleme yok. Bir istasyon seçip başla.</string>
     <string name="week_cd_summary">Son 7 gün: toplam %1$s, %2$d gün hedef tuttu</string>
-    <string-array name="calendar_weekdays_letter">
-        <item>Pt</item>
-        <item>Sa</item>
-        <item>Ça</item>
-        <item>Pe</item>
-        <item>Cu</item>
-        <item>Ct</item>
-        <item>Pz</item>
-    </string-array>
     <string-array name="calendar_weekdays_short">
         <item>Pzt</item>
         <item>Sal</item>
@@ -196,9 +183,7 @@
     <string name="credit_pending_unknown">Bölüm bitince süresi günlük toplamına eklenecek</string>
     <string name="credit_added">Bölüm tamamlandı! +%1$s günlük toplamına eklendi ✓</string>
     <string name="credit_limit">Bu bölüm bugün 2 kez sayıldı; tekrar dinleme süreye eklenmez</string>
-    <string name="open_player">Oynatıcı ve metin</string>
     <string name="player_today">Bugün %1$s / %2$s</string>
-    <string name="card_episode_status">Podcast · %1$s · %2$s</string>
     <string name="stopped_radio">Radyo durduruldu</string>
     <string name="podcast_paused_at">Podcast duraklatıldı · %1$s</string>
     <string name="next_episode">Sonraki bölüm</string>
@@ -206,8 +191,6 @@
     <string name="relisten">Tekrar dinle</string>
     <string name="error_episode">Bölüm açılamadı.</string>
     <string name="error_episode_hint">İndirip çevrimdışı dinlemeyi dene.</string>
-
-    <string name="replay_10_label">10</string>
     <string name="cd_replay_10">10 saniye geri</string>
     <string name="cd_forward_10">10 saniye ileri</string>
     <string name="cd_speed">Oynatma hızı %1$s</string>
@@ -277,9 +260,8 @@
     <string name="station_meta">%1$s · ~%2$s</string>
     <string name="station_meta_no_genre">~%1$s</string>
     <string name="station_music_heavy">Müzik ağırlıklı</string>
-    <!-- Üst kart: şu an çalan (§2.2) -->
+    <!-- Mini oynatıcı: şu an çalan (§2.2) -->
     <string name="now_playing_line">♪ %1$s</string>
-    <string name="cd_now_playing">Şu an çalan: %1$s</string>
 
     <!-- Podcast sekmesi (§4) -->
     <!-- Tur 4d K14: içerik seviyesi "~" ile, kullanıcı seviyesi "~" olmadan yazılır -->
@@ -333,4 +315,22 @@
     <string name="a11y_play_prev">Önceki paragraftan dinle</string>
     <string name="a11y_play_next">Sonraki paragraftan dinle</string>
     <string name="sync_hint_a11y">Eylemler menüsünden paragraftan dinleyebilirsin.</string>
+
+    <!-- ===== Adım 1 Faz A — Ekranlar (Ajan 2b) ===== -->
+    <!-- A9: üst çubuk -->
+    <string name="cd_calendar">Takvim</string>
+    <!-- A10: Bugün kartı -->
+    <string name="today_ring_percent">%%%1$d</string>
+    <string name="today_ring_done">✓</string>
+    <string name="today_ring_state">yüzde %1$d</string>
+    <string name="a11y_open_calendar">takvimi aç</string>
+    <!-- A10: mini oynatıcı -->
+    <string name="mini_status_now_playing">%1$s · %2$s</string>
+    <string name="cd_mini_player">Şimdi çalıyor: %1$s, %2$s</string>
+    <string name="a11y_open_player">oynatıcıyı aç</string>
+    <string name="a11y_open_radio">radyo listesini aç</string>
+    <!-- Faz A-b -->
+    <string name="mini_idle_last">Son dinlenen · çalmak için dokun</string>
+    <string name="cd_mini_player_idle">Son dinlenen: %1$s. Çalmak için dokun</string>
+    <string name="today_less_than_minute">1 dakikadan az</string>
 </resources>

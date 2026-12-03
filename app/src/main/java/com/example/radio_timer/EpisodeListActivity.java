@@ -8,11 +8,11 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
-import android.widget.ImageButton;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
@@ -20,6 +20,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -58,10 +59,12 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
     private TextView stateText;
     private MaterialButton stateRetry;
 
-    private View miniPlayer;
-    private TextView miniTitle;
-    private TextView miniSubtitle;
-    private ImageButton miniToggle;
+    private MiniPlayerController miniPlayer;
+    /** Adım 1: ThemeHelper.apply'ın uyguladığı palet; onResume'da değiştiyse recreate. */
+    @Nullable private String appliedPalette;
+    private boolean receiversRegistered = false;
+    private int navBarInset = 0;
+    private int listBasePaddingBottom;
 
     private List<Episode> episodes = new ArrayList<>();
     private Map<String, PodcastDownloads.Info> downloads = new HashMap<>();
@@ -74,11 +77,6 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
 
     /** Kullanıcının bu oturumda Wi-Fi beklemeli başlattığı indirmeler (mobil veri diyaloğu bir kez). */
     private final Set<String> meteredWatch = new HashSet<>();
-
-    // Mini oynatıcı için son durum
-    @Nullable private String miniMediaType;
-    @Nullable private String miniShowId;
-    @Nullable private String miniEpisodeId;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable pollDownloads = this::refreshDownloads;
@@ -105,13 +103,10 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        appliedPalette = ThemeHelper.apply(this);
         super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
         setContentView(R.layout.activity_episode_list);
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.episodeListRoot), (v, insets) -> {
-            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-            return insets;
-        });
 
         preferenceHelper = new PreferenceHelper(this);
         showId = getIntent().getStringExtra(EXTRA_SHOW_ID);
@@ -121,13 +116,19 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
             return;
         }
 
-        TextView title = findViewById(R.id.showTitleBar);
-        title.setText(show.title);
-        ViewCompat.setAccessibilityHeading(title, true);
+        // A9: üst çubuk — geri + dizi adı + Yenile
+        MaterialToolbar toolbar = findViewById(R.id.episodeToolbar);
+        toolbar.setTitle(show.title);
+        toolbar.setNavigationOnClickListener(v -> finish());
+        toolbar.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == R.id.action_refresh) {
+                load(true);
+                return true;
+            }
+            return false;
+        });
         TextView info = findViewById(R.id.showInfo);
         info.setText(getString(R.string.two_lines, PodcastShowAdapter.metaLine(this, show), getString(show.descRes)));
-        findViewById(R.id.btnBack).setOnClickListener(v -> finish());
-        findViewById(R.id.btnRefresh).setOnClickListener(v -> load(true));
 
         chipTranscriptOnly = findViewById(R.id.chipTranscriptOnly);
         chipDownloaded = findViewById(R.id.chipDownloaded);
@@ -148,12 +149,12 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
         adapter = new EpisodeAdapter(this);
         recyclerView.setAdapter(adapter);
 
-        miniPlayer = findViewById(R.id.miniPlayer);
-        miniTitle = findViewById(R.id.miniPlayerTitle);
-        miniSubtitle = findViewById(R.id.miniPlayerSubtitle);
-        miniToggle = findViewById(R.id.miniPlayerToggle);
-        miniToggle.setOnClickListener(v -> PlayerActivity.toggle(this));
-        findViewById(R.id.miniPlayerBody).setOnClickListener(v -> openFromMiniPlayer());
+        listBasePaddingBottom = recyclerView.getPaddingBottom();
+
+        // A10: ana ekranla aynı mini oynatıcı; oturum yokken gizli. Radyoda gövde ana ekranı açar.
+        miniPlayer = new MiniPlayerController(this, true);
+        miniPlayer.setLayoutListener(this::updateListBottomPadding);
+        applyInsets();
 
         load(false);
     }
@@ -161,7 +162,12 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
     @Override
     protected void onResume() {
         super.onResume();
+        if (ThemeHelper.needsRecreate(this, appliedPalette)) {
+            recreate();
+            return;
+        }
         resumed = true;
+        receiversRegistered = true;
         ContextCompat.registerReceiver(this, stateReceiver,
                 new IntentFilter(RadioService.ACTION_STATE_UPDATE),
                 ContextCompat.RECEIVER_NOT_EXPORTED);
@@ -177,8 +183,11 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
     protected void onPause() {
         super.onPause();
         resumed = false;
-        unregisterReceiver(stateReceiver);
-        unregisterReceiver(downloadsReceiver);
+        if (receiversRegistered) {
+            receiversRegistered = false;
+            unregisterReceiver(stateReceiver);
+            unregisterReceiver(downloadsReceiver);
+        }
         handler.removeCallbacks(pollDownloads);
     }
 
@@ -380,53 +389,43 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
     // ===== Mini oynatıcı =====
 
     private void onState(@NonNull Intent intent) {
-        String state = intent.getStringExtra(RadioService.EXTRA_PLAYER_STATE);
-        boolean playing = intent.getBooleanExtra(RadioService.EXTRA_IS_PLAYING, false);
-        miniMediaType = intent.getStringExtra(RadioService.EXTRA_MEDIA_TYPE);
-        boolean episodeMode = PlayerActivity.MEDIA_TYPE_EPISODE.equals(miniMediaType);
-        miniShowId = intent.getStringExtra(RadioService.EXTRA_SHOW_ID);
-        miniEpisodeId = intent.getStringExtra(RadioService.EXTRA_EPISODE_ID);
-
-        adapter.setCurrentEpisode(episodeMode ? miniEpisodeId : null);
-
-        if (state == null || RadioService.STATE_IDLE.equals(state)) {
-            miniPlayer.setVisibility(View.GONE);
-        } else {
-            miniPlayer.setVisibility(View.VISIBLE);
-            String stateText = getString(PlayerActivity.stateLabel(state));
-            if (episodeMode) {
-                miniTitle.setText(intent.getStringExtra(RadioService.EXTRA_EPISODE_TITLE));
-                float speed = intent.getFloatExtra(RadioService.EXTRA_SPEED, 1f);
-                miniSubtitle.setText(getString(R.string.card_episode_status, stateText, TimeFormatter.formatSpeed(speed)));
-            } else {
-                miniTitle.setText(intent.getStringExtra(RadioService.EXTRA_STATION_NAME));
-                if (RadioService.STATE_ERROR.equals(state)) {
-                    String code = intent.getStringExtra(RadioService.EXTRA_ERROR_CODE);
-                    int msg = RadioService.ERROR_NETWORK.equals(code) ? R.string.error_network
-                            : RadioService.ERROR_SOURCE.equals(code) ? R.string.error_source : R.string.error_unknown;
-                    miniSubtitle.setText(msg);
-                } else {
-                    miniSubtitle.setText(stateText);
-                }
-            }
-            miniToggle.setImageResource(playing ? R.drawable.ic_pause : R.drawable.ic_play);
-            miniToggle.setContentDescription(getString(playing ? R.string.cd_pause : R.string.cd_play));
-        }
+        boolean episodeMode = PlayerActivity.MEDIA_TYPE_EPISODE.equals(
+                intent.getStringExtra(RadioService.EXTRA_MEDIA_TYPE));
+        adapter.setCurrentEpisode(episodeMode ? intent.getStringExtra(RadioService.EXTRA_EPISODE_ID) : null);
+        miniPlayer.bind(intent);
 
         if (PlayerActivity.takeNewCredit(this, intent)) {
             long ms = intent.getLongExtra(RadioService.EXTRA_LAST_CREDIT_MS, 0L);
-            Snackbar.make(recyclerView, getString(R.string.credit_added, TimeFormatter.formatShort(ms)),
-                    Snackbar.LENGTH_LONG).show();
+            Snackbar bar = Snackbar.make(recyclerView, getString(R.string.credit_added, TimeFormatter.formatShort(ms)),
+                    Snackbar.LENGTH_LONG);
+            if (miniPlayer.isShown()) bar.setAnchorView(miniPlayer.getView());
+            bar.show();
             loadStates();
         }
     }
 
-    private void openFromMiniPlayer() {
-        if (PlayerActivity.MEDIA_TYPE_EPISODE.equals(miniMediaType) && miniShowId != null && miniEpisodeId != null) {
-            startActivity(PlayerActivity.intent(this, miniShowId, miniEpisodeId, false));
-        } else {
-            startActivity(new Intent(this, MainActivity.class)
-                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-        }
+    // ===== Adım 1 A8: edge-to-edge =====
+
+    /** Üst çubuk status bar payını, mini oynatıcı (görünürse) ya da liste nav bar payını alır. */
+    private void applyInsets() {
+        View appBar = findViewById(R.id.episodeAppBar);
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.episodeListRoot), (v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()
+                    | WindowInsetsCompat.Type.displayCutout());
+            appBar.setPadding(0, bars.top, 0, 0);
+            v.setPadding(bars.left, 0, bars.right, 0);
+            miniPlayer.setSystemInsets(0, 0, bars.bottom);
+            navBarInset = bars.bottom;
+            updateListBottomPadding();
+            return WindowInsetsCompat.CONSUMED;
+        });
+    }
+
+    /** Mini oynatıcı listenin altında ayrı satırdır; gizliyken liste nav bar payı kadar boşluk bırakır. */
+    private void updateListBottomPadding() {
+        int target = listBasePaddingBottom + (miniPlayer.isShown() ? 0 : navBarInset);
+        if (recyclerView.getPaddingBottom() == target) return;
+        recyclerView.setPadding(recyclerView.getPaddingLeft(), recyclerView.getPaddingTop(),
+                recyclerView.getPaddingRight(), target);
     }
 }

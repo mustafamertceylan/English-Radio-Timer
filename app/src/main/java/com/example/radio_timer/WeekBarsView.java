@@ -96,7 +96,7 @@ public class WeekBarsView extends View {
         baselinePaint.setStrokeWidth(dp(1));
         baselinePaint.setColor(ContextCompat.getColor(context, R.color.progress_track));
 
-        weekdayLetters = getResources().getStringArray(R.array.calendar_weekdays_letter);
+        weekdayLetters = getResources().getStringArray(R.array.calendar_weekdays_short);
 
         setClickable(true);
         setFocusable(true);

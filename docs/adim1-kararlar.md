@@ -51,3 +51,73 @@ PM yorumu (S1): "Özelleştirme" = hazır, kontrastı doğrulanmış paletler ar
 - Açık mod cihazda hiç görülmedi; her palet ilk kez görülecek.
 - Material 1.12.0'da Slider/Chip yükseklik farkları.
 - MIUI'nin kendi "koyu mod" zorlaması uygulama renklerini değiştirebilir (`forceDarkAllowed=false` gerekebilir).
+
+## 6. Faz A uygulama sözleşmesi (2026-12-03, bağlayıcı)
+
+### 6.1 Renk token stratejisi (en az riskli yol)
+- 32 renk token'ı (`bg_screen`, `accent`, `text_primary`…) **adlarını korur** ama `values/colors.xml` ve `values-night/colors.xml`'den çıkıp `res/color/<token>.xml` **ColorStateList** dosyalarına taşınır: `<selector><item android:color="?attr/…"/></selector>`. minSdk 24'te CSL içinde tema özniteliği desteklenir. Böylece layout ve drawable'lardaki `@color/<token>` referansları değişmeden palete göre çözülür.
+- Java'da renkler yalnız **Activity/View context'iyle** okunur (`ContextCompat.getColor(activity, …)` ya da `MaterialColors.getColor(view, attr)`). Application context'iyle okunan yerler (bildirim) varsayılan temayı (Zümrüt) kullanır; bu kabul edilir.
+- Token → öznitelik eşlemesi:
+
+| Token | Öznitelik |
+|---|---|
+| bg_screen | ?attr/colorSurface |
+| bg_card, panel_bg | ?attr/colorSurfaceContainer |
+| text_primary | ?attr/colorOnSurface |
+| text_secondary, transcript_heading | ?attr/colorOnSurfaceVariant |
+| text_tertiary | ?attr/rtTextTertiary |
+| accent, accent_strong, accent_strong_text, transcript_speaker | ?attr/colorPrimary |
+| on_accent, on_accent_secondary | ?attr/colorOnPrimary |
+| accent_tint | ?attr/colorSecondaryContainer |
+| progress_track, input_bg | ?attr/colorSurfaceContainerHighest |
+| divider | ?attr/colorOutlineVariant |
+| input_stroke | ?attr/colorOutline |
+| goal_reached | ?attr/rtSuccess |
+| goal_missed, week_bar_missed | ?attr/rtGoalMissed |
+| error | ?attr/colorError |
+| warning_bg / warning_text | ?attr/rtWarningBg / ?attr/rtWarningText |
+| week_bar_today, week_goal_notch | ?attr/colorPrimary / ?attr/colorOnSurface |
+| badge_transcript_bg / _text, badge_new_bg / _text | ?attr/colorTertiaryContainer / ?attr/colorOnTertiaryContainer, ?attr/colorPrimaryContainer / ?attr/colorOnPrimaryContainer |
+| transcript_selection, transcript_highlight | ?attr/rtTranscriptSelection, ?attr/rtTranscriptHighlight |
+
+- Uygulamaya özel öznitelikler `values/attrs.xml`'de: `rtTextTertiary, rtSuccess, rtGoalMissed, rtWarningBg, rtWarningText, rtTranscriptSelection, rtTranscriptHighlight` (format color).
+- Eşleme yeni tasarımda değişebilir (ör. `on_accent` artık nötr kartta kullanılacaksa layout'ta `text_primary`'ye çevrilir). Kural: yeni layout'lar doğrudan `?attr/…` kullanır.
+
+### 6.2 Palet temaları
+- Tek kaynak `tools/palettes.json`: 11 palet × {dark, light}, her biri önizleme sayfasındaki 10 rol (s, c, ch, p, op, os, osv, sc, osc, ol) + ek roller (success, goalMissed, error, warningBg/Text, tertiaryContainer…). Türetilen M3 rolleri (surfaceContainerLowest/Low/High/Highest, primaryContainer, outlineVariant, inverse…) karıştırma kuralıyla üretilir.
+- Üretici `tools/gen_palettes.py` (standart kütüphane, `python3 -I`) → `res/values/themes_palettes.xml` (açık) + `res/values-night/themes_palettes.xml` (koyu). Üretilen dosyaların başında "ÜRETİLDİ, elle düzenleme" notu.
+- Stil adları: `Theme.Radio_Timer.<Id>` (Id: Zumrut, Mercan, Amber, Okyanus, Lavanta, Gul, Orman, Kum, Bordo, Turuncu, Grafit), parent `Base.Theme.Radio_Timer` (`Theme.Material3.DayNight.NoActionBar` + ortak bileşen stilleri). `Theme.Radio_Timer` = Zümrüt (manifest varsayılanı).
+- Bordo'da `rtGoalMissed`/`colorError` vurgudan ayrışacak tona çekilir.
+
+### 6.3 Java sözleşmesi
+- `PreferenceHelper` (Backend): `getThemeMode()` / `setThemeMode(int)` (AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM / NO / YES; bilinmeyen → FOLLOW_SYSTEM), `getPalette()` / `setPalette(String)` (id küçük harf: zumrut, mercan, amber, okyanus, lavanta, gul, orman, kum, bordo, turuncu, grafit; bilinmeyen → "zumrut").
+- `ThemeHelper` (UI): `static final String[] PALETTES`, `static int styleFor(String paletteId)`, `static void apply(Activity a)` (`a.setTheme(styleFor(...))`, `super.onCreate`'ten ÖNCE çağrılır), `static void applyNightMode(Context)` (MainActivity ve diğer giriş noktalarında bir kez), `static void recreateAll()` yerine: SettingsActivity palet değişince kendini `recreate()` eder, diğer Activity'ler `onResume`'da kayıtlı paletin `appliedPalette`'ten farklı olduğunu görünce `recreate()` eder.
+- Splash: `androidx.core:core-splashscreen`; manifestte giriş Activity'si `Theme.Radio_Timer.Starting` (parent `Theme.SplashScreen`, `postSplashScreenTheme` = `Theme.Radio_Timer`), `MainActivity` `SplashScreen.installSplashScreen(this)` çağırır (ThemeHelper.apply'dan önce). Android 12+ `windowSplashScreenBrandingImage` = `@drawable/brand_mmc` (vektör "MMC" logotipi).
+
+### 6.4 Dosya sahipliği (Faz A)
+- **Ajan 3 — Backend:** `gradle/libs.versions.toml`, `app/build.gradle.kts` (material 1.12.0, core-splashscreen 1.0.1, gerekirse appcompat 1.7.0), `AndroidManifest.xml` (splash teması, `enableOnBackInvokedCallback`), `PreferenceHelper`, `app/src/test/**` (`ColorContrastTest`: üretilen `themes_palettes.xml` iki dosyasını okuyup her tema için §4 çiftlerini ≥4,5:1 doğrular; `ThemeHelper`'ın saf eşleme kısmı için test).
+- **Ajan 2a — Tema:** `tools/palettes.json`, `tools/gen_palettes.py`, `res/values*/themes*.xml`, `res/values/attrs.xml`, `res/color/**`, `values*/colors.xml`, `ThemeHelper.java`, `SettingsActivity.java` + `activity_settings.xml` (Tema bölümü: mod segmented + palet renk örnekli chip'ler; Hakkında kartı + "Radyo Zamanlayıcı 1.0 · MMC" alt bilgisi), `res/drawable/brand_mmc.xml`, `res/values/strings_theme.xml` (bu ajanın tüm yeni metinleri).
+- **Ajan 2b — Ekranlar:** diğer tüm Activity/adapter/View sınıfları, diğer layout'lar, `res/values/styles.xml` (`Widget.RadioTimer.*` ortak stiller), `res/drawable/**` (brand_mmc hariç; yeni Material Symbols vektörleri: calendar_month, settings, arrow_back, replay_10, forward_10, play/pause yenilemesi), `res/values/strings.xml`. Kapsam: A8 edge-to-edge (Settings hariç tüm Activity'ler), A9 MaterialToolbar, A10 Bugün kartı + ana ekranın altında geçici mini oynatıcı (`view_mini_player.xml` yeniden kullanılır), A11 buton dili ve istasyon satırı, her Activity'nin `onCreate` başında `ThemeHelper.apply(this)`.
+
+## 7. Faz A doğrulaması ve düzeltme turu (Faz A-b)
+Durum: derleme + 210/210 test + lint 0 hata. Redmi (API 35): çökme/ANR yok; 11 palet, mod seçimi, açılış ekranında MMC, Hakkında, palet/mod değişiminde çalmanın kesilmemesi, podcast/senkron metin/tamamlanma (+7:15), bildirimden oynatıcıya geçiş, takvim, döndürme, font 1.3 GEÇTİ. Bulgular: Ajan 5 (V5-x, cihaz + kod), Ajan 4 (V4-x, ekran görüntüleri).
+
+| # | Kaynak | Karar | Sahibi |
+|---|---|---|---|
+| B1 | V5-1 | **KABUL.** `Widget.RadioTimer.IconButton.Filled`, `.Tonal`, `PlayButton.Large` stillerine `android:insetLeft/insetRight=0dp`; mini oynatıcı ▶ gerçek daire, sağ kenarda nefes payı. | 2b |
+| B2 | V5-2 | **KABUL.** core-splashscreen sistem çubuklarını açılış temasından yeniden uygulayıp edge-to-edge'i eziyor → MainActivity'de `EdgeToEdge.enable` `setContentView`'dan sonra (ve gerekirse `onPostCreate`'te) yeniden çağrılır; `installSplashScreen` her zaman çağrılır (sözleşme gereği) ama çubuklar sonra düzeltilir. | 2b |
+| B3 | V5-6 | **KABUL.** `ThemeHelper.apply` gece modunu da uygular (kayıtlı mod `AppCompatDelegate.getDefaultNightMode()`'dan farklıysa); böylece süreç ölümünden sonra doğrudan geri yüklenen her ekran doğru modda açılır. | 2a |
+| B4 | V5-5, V4-8 | **KABUL.** Boştaki mini oynatıcı: alt satır "Son dinlenen · çalmak için dokun", uyku ikonu boştayken gizli, TalkBack metni "Son dinlenen: X. Çalmak için dokun". İstasyon satırında boştayken sonda nötr (`colorOnSurfaceVariant`) küçük ▶ ikonu; çalanda ekolayzır. | 2b |
+| B5 | V4-1 | **KABUL.** `miniPlayerSubtitle` `maxLines=1` + ellipsize end. | 2b |
+| B6 | V4-2 | **KABUL.** "Bugün" takvimde tamamlanma rengiyle karışmaz: `week_bar_today` → `?attr/colorOutline` (CSL, 2a); bugün hücresi dolgusuz, yalnız `colorPrimary` halka (2b `bg_day_today`). | 2a + 2b |
+| B7 | V4-3 | **KABUL.** Oynatıcı üst bölgesi sıkılaşır: başlık TitleMedium (en çok 2 satır), "Bugün X / Y" araç çubuğu alt başlığına, ipucu + otomatik not tek şeritte kalır (mevcut kurallar). Hedef: metin alanı ekranın en az %55'i (dikey, font 1.0). | 2b |
+| B8 | V4-4 | **KABUL.** Tamamlanma sayfasında sonraki bölüm varsa dolgu düğme "Sonraki bölüm", "Tekrar dinle" Outlined; yoksa "Tekrar dinle" dolgu. | 2b |
+| B9 | V4-5 | **KABUL.** Podcast kartlarında "Metinli" rozeti kalkar (bütün diziler metinli); "Senkron metin" tertiaryContainer kalır; "Yeni" dolgusuz, `colorPrimary` metinli çerçeveli rozet. "Devam et" satırındaki ▶ nötr (`colorOnSurfaceVariant`). | 2b |
+| B10 | V4-6 | **KABUL.** Koyu Bordo, Turuncu ve Gül'de `secondaryContainer` daha az doygun (öneri Bordo #4A3132, Turuncu #4A3526, Gül benzeri); `gen_palettes.py` kontrast kontrolü yeniden geçmeli. | 2a |
+| B11 | V4-7 | **KABUL.** Çalan istasyon satırı tüm paletlerde `colorSecondaryContainer` zeminle de ayrışır (2b). Grafit koyuda `transcriptHighlight` nötr koyu gri (#333333 civarı), vurgu sol çubuğu kalır (2a). | 2a + 2b |
+| B12 | V4-9 | **KABUL.** Bugün kartında süre dakika hassasiyetinde ("0 dk / 1 sa", 1 dk altı "1 dk'dan az"); saniye yalnız oynatıcıda. | 2b |
+| B13 | V4-10 | **KABUL.** `settings_note` sen diliyle ve İngilizce kelimesiz yeniden yazılır (2b metin); haftalık yüzde "+%283" biçimi (2b); "Tümünü sil" indirilen bölüm yokken devre dışı (2a). | 2a + 2b |
+| B14 | V4-11 | **KABUL.** Seçili palet chip'inde renk örneği kalır, seçim ayrıca çerçeve/✓ rozetiyle gösterilir. | 2a |
+| B15 | V4-12 | **KABUL.** Takvimde "Aylık toplam" başlığı diğer kart başlıklarıyla aynı boyut; gün kısaltmaları her yerde 3 harf (Pzt, Sal…) (2b). Ayarlar kenar boşluğu 16dp; Hakkında'da "MMC" bir kez logotip + bir kez alt bilgi, "Yapımcı: MMC" nötr renk (2a). | 2a + 2b |
+| B16 | V5-3 | **KABUL.** Tamamlanma sayfası (BottomSheetDialog) koyu modda gezinme çubuğu yüzey rengine uyar (edge-to-edge sheet ya da `navigationBarColor`). | 2b |
+| — | V5-4, V5-8 | **BACKLOG.** Yatayda liste/metin alanı (Q11 ile birlikte); Material 1.12 slider/ilerleme durma noktası görünümü şimdilik kalır. | — |

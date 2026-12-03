@@ -5,50 +5,26 @@
     android:id="@+id/episodeListRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="?attr/colorSurface"
     android:orientation="vertical">
 
-    <!-- Üst bar (Ayarlar ekranıyla aynı dil) -->
-    <LinearLayout
+    <!-- Adım 1 A9: MaterialToolbar (geri + dizi adı + Yenile); status bar payı AppBar'a koddan -->
+    <com.google.android.material.appbar.AppBarLayout
+        android:id="@+id/episodeAppBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/accent_strong"
-        android:gravity="center_vertical"
-        android:minHeight="?attr/actionBarSize"
-        android:orientation="horizontal"
-        android:paddingHorizontal="4dp">
+        android:background="?attr/colorSurface"
+        app:elevation="0dp">
 
-        <ImageButton
-            android:id="@+id/btnBack"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/cd_back"
-            android:src="@android:drawable/ic_menu_revert"
-            app:tint="@color/on_accent" />
-
-        <TextView
-            android:id="@+id/showTitleBar"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="@color/on_accent"
-            android:textSize="20sp"
-            android:textStyle="bold"
-            tools:text="6 Minute English" />
-
-        <ImageButton
-            android:id="@+id/btnRefresh"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/cd_refresh"
-            android:padding="12dp"
-            android:src="@drawable/ic_refresh"
-            app:tint="@color/on_accent" />
-    </LinearLayout>
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/episodeToolbar"
+            style="@style/Widget.RadioTimer.Toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="?attr/actionBarSize"
+            app:menu="@menu/episode_list_toolbar"
+            app:navigationIcon="@drawable/ic_arrow_back"
+            tools:title="6 Minute English" />
+    </com.google.android.material.appbar.AppBarLayout>
 
     <!-- Tur 4c: dizi bilgisi (aksan · metin türü · seviye · uzunluk + açıklama) PodcastShow alanlarından -->
     <TextView
@@ -57,7 +33,7 @@
         android:layout_height="wrap_content"
         android:paddingHorizontal="16dp"
         android:paddingTop="8dp"
-        android:textColor="@color/text_secondary"
+        android:textColor="?attr/colorOnSurfaceVariant"
         android:textSize="13sp"
         tools:text="UK · Senkron metin · Yaklaşık A2–B1 · ~7 dk
 Günün haberleri yavaş ve sade İngilizceyle" />
@@ -67,18 +43,19 @@ Günün haberleri yavaş ve sade İngilizceyle" />
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:paddingHorizontal="16dp"
-        android:paddingTop="8dp">
+        android:paddingTop="8dp"
+        app:chipSpacingHorizontal="8dp">
 
         <com.google.android.material.chip.Chip
             android:id="@+id/chipTranscriptOnly"
-            style="@style/Widget.Material3.Chip.Filter"
+            style="@style/Widget.RadioTimer.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/filter_transcript_only" />
 
         <com.google.android.material.chip.Chip
             android:id="@+id/chipDownloaded"
-            style="@style/Widget.Material3.Chip.Filter"
+            style="@style/Widget.RadioTimer.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/filter_downloaded" />
@@ -136,7 +113,7 @@ Günün haberleri yavaş ve sade İngilizceyle" />
                 android:layout_height="wrap_content"
                 android:importantForAccessibility="no"
                 android:indeterminate="true"
-                app:indicatorColor="@color/accent" />
+                app:indicatorColor="?attr/colorPrimary" />
 
             <TextView
                 android:id="@+id/stateText"
@@ -145,16 +122,16 @@ Günün haberleri yavaş ve sade İngilizceyle" />
                 android:layout_marginTop="12dp"
                 android:accessibilityLiveRegion="polite"
                 android:gravity="center"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/colorOnSurfaceVariant"
                 android:textSize="15sp"
                 tools:text="Bölümler yüklenemedi" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/stateRetry"
+                style="@style/Widget.RadioTimer.Button.Tonal"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:minHeight="48dp"
                 android:text="@string/feed_retry"
                 android:visibility="gone" />
         </LinearLayout>

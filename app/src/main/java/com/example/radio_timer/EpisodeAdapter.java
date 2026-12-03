@@ -135,7 +135,7 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.EpisodeV
         boolean showResume = false;
         if (isCurrent) {
             statusText = c.getString(R.string.episode_now_playing);
-            statusColor = R.color.accent_strong_text;
+            statusColor = R.color.accent;
         } else if (status == PodcastDownloads.Status.RUNNING) {
             statusText = c.getString(R.string.dl_running, percent);
         } else if (status == PodcastDownloads.Status.QUEUED) {
@@ -177,7 +177,7 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.EpisodeV
                               @NonNull PodcastDownloads.Status status, int percent) {
         int icon;
         int cd;
-        int tint = R.color.accent;
+        int tint = R.color.text_secondary; // Adım 1: simge düğmesi nötr (60-30-10); hata kırmızı
         boolean ring;
         boolean indeterminate = false;
         switch (status) {
