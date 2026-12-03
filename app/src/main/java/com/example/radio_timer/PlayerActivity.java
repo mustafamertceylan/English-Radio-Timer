@@ -2,11 +2,8 @@ package com.example.radio_timer;
 
 import android.annotation.SuppressLint;
 import android.content.ActivityNotFoundException;
-import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
-import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -32,7 +29,7 @@ import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
 import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.content.ContextCompat;
+import androidx.lifecycle.Lifecycle;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
@@ -66,7 +63,6 @@ public class PlayerActivity extends AppCompatActivity {
     public static final String EXTRA_AUTOPLAY = "player_autoplay";
 
     // §3.2 değerleri (servis sabitlerine kısa adlar)
-    static final String MEDIA_TYPE_EPISODE = RadioService.MEDIA_EPISODE;
     static final String CREDIT_BLOCKED_LIMIT = RadioService.CREDIT_BLOCKED_LIMIT;
 
     private static final long SEEK_STEP_MS = 10_000L;
@@ -89,9 +85,6 @@ public class PlayerActivity extends AppCompatActivity {
     private static final String STATE_AUTO_NOTE_EXPANDED = "player_auto_note_expanded";
     private static final float[] SPEEDS = {0.75f, 0.9f, 1f, 1.25f};
     private static final int[] SPEED_BUTTON_IDS = {R.id.speed075, R.id.speed09, R.id.speed1, R.id.speed125};
-
-    private static final String UI_PREFS = "ui_state";
-    private static final String KEY_LAST_CREDIT_SHOWN = "last_credit_shown";
 
     private PreferenceHelper preferenceHelper;
     private String showId;
@@ -118,7 +111,7 @@ public class PlayerActivity extends AppCompatActivity {
     private MaterialButton btnPlay;
     /** Adım 1: ThemeHelper.apply'ın uyguladığı palet; onResume'da değiştiyse recreate. */
     @Nullable private String appliedPalette;
-    private boolean receiverRegistered = false;
+    private boolean listenersRegistered = false;
     private MaterialButtonToggleGroup speedGroup;
     private TranscriptSelectionCallback selectionCallback;
 
@@ -203,16 +196,11 @@ public class PlayerActivity extends AppCompatActivity {
     private boolean updatingSpeed = false;
     private boolean autoplayPending = false;
     private boolean receivedState = false;
+    /** T8: yeniden bağlanma / ağ bekleme metni (bu bölüm etkinken); yoksa null. */
+    @Nullable private String retryText;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable autoplayTimeout = this::resolveAutoplay;
-
-    private final BroadcastReceiver stateReceiver = new BroadcastReceiver() {
-        @Override
-        public void onReceive(Context context, Intent intent) {
-            if (RadioService.ACTION_STATE_UPDATE.equals(intent.getAction())) onState(intent);
-        }
-    };
 
     // ===== Ortak yardımcılar (MainActivity / EpisodeListActivity de kullanır) =====
 
@@ -244,17 +232,30 @@ public class PlayerActivity extends AppCompatActivity {
     }
 
     /**
-     * EXTRA_LAST_CREDIT_ID her yayında taşınır; aynı kimlik uygulama genelinde yalnız bir kez gösterilir.
+     * last_credit_id her yayında taşınır; aynı kimlik uygulama genelinde yalnız bir kez gösterilir
+     * (Tur 5 T11: "bir kez" kuralı {@link PlaybackStateStore#consumeCredit(String)}'te).
      * @return gösterilmesi gereken yeni bir kredi varsa true (ve "gösterildi" olarak işaretler).
      */
-    static boolean takeNewCredit(@NonNull Context c, @NonNull Intent stateIntent) {
-        String id = stateIntent.getStringExtra(RadioService.EXTRA_LAST_CREDIT_ID);
-        if (id == null || id.isEmpty()) return false;
-        if (stateIntent.getLongExtra(RadioService.EXTRA_LAST_CREDIT_MS, 0L) <= 0L) return false;
-        SharedPreferences prefs = c.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE);
-        if (id.equals(prefs.getString(KEY_LAST_CREDIT_SHOWN, null))) return false;
-        prefs.edit().putString(KEY_LAST_CREDIT_SHOWN, id).apply();
-        return true;
+    static boolean takeNewCredit(@NonNull Context c, @NonNull PlaybackSnapshot snapshot) {
+        // hasCredit (id dolu, süre > 0) + aynı depo/anahtarla kalıcı "gösterildi" işareti.
+        return PlaybackStateStore.get(c).consumeCredit(snapshot);
+    }
+
+    /**
+     * Tur 5 T8: servis yeniden bağlanmayı denerken (player_state = connecting) durum metni.
+     * Ağ yoksa "İnternet yok · bağlantı gelince devam edecek", deneme sürerken
+     * "Bağlantı koptu · yeniden bağlanıyor (2/5)"; hata/boşta ya da deneme yokken null (denemeler bitince
+     * mevcut hata ipucu gösterilir). Canlı bölge (TalkBack) metni olduğu için saniyelik geri sayım içermez.
+     */
+    @Nullable
+    static String retryLabel(@NonNull Context c, @NonNull PlaybackSnapshot snapshot) {
+        String state = snapshot.getPlayerState();
+        if (RadioService.STATE_IDLE.equals(state) || RadioService.STATE_ERROR.equals(state)) return null;
+        if (snapshot.isWaitingNetwork()) return c.getString(R.string.status_waiting_network);
+        if (!snapshot.isRetrying()) return null;
+        int attempt = Math.max(1, snapshot.getRetryAttempt());
+        int max = Math.max(attempt, snapshot.getRetryMax());
+        return c.getString(R.string.status_retrying, attempt, max);
     }
 
     static void startForegroundCompat(@NonNull Context c, @NonNull Intent intent) {
@@ -399,6 +400,8 @@ public class PlayerActivity extends AppCompatActivity {
         renderTranscriptArea();
         renderControls();
         loadEpisode();
+        // T11: tek uygulama düzeyi alıcı (PlaybackStateStore); STARTED değilken teslim yok.
+        PlaybackStateStore.get(this).state().observe(this, this::onState);
     }
 
     @Override
@@ -408,11 +411,11 @@ public class PlayerActivity extends AppCompatActivity {
             recreate();
             return;
         }
-        receiverRegistered = true;
-        ContextCompat.registerReceiver(this, stateReceiver,
-                new IntentFilter(RadioService.ACTION_STATE_UPDATE), ContextCompat.RECEIVER_NOT_EXPORTED);
+        listenersRegistered = true;
+        // T11: durum LiveData'dan gelir (onCreate'te gözlemci). Önceki ekrandan kalan (yapışkan) değer
+        // autoplay kararı için sayılmaz; ilk taze yanıt bu isteğe gelendir.
         receivedState = false;
-        startServiceSafe(this, new Intent(this, RadioService.class).setAction(RadioService.ACTION_REQUEST_STATE));
+        PlaybackStateStore.get(this).requestRefresh(this);
         if (autoplayPending) handler.postDelayed(autoplayTimeout, AUTOPLAY_WAIT_MS);
         if (accessibilityManager != null) {
             accessibilityManager.addTouchExplorationStateChangeListener(touchExplorationListener);
@@ -424,9 +427,8 @@ public class PlayerActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         super.onPause();
-        if (!receiverRegistered) return;
-        receiverRegistered = false;
-        unregisterReceiver(stateReceiver);
+        if (!listenersRegistered) return;
+        listenersRegistered = false;
         if (accessibilityManager != null) {
             accessibilityManager.removeTouchExplorationStateChangeListener(touchExplorationListener);
         }
@@ -542,28 +544,32 @@ public class PlayerActivity extends AppCompatActivity {
 
     // ===== Servis durumu =====
 
-    private void onState(@NonNull Intent intent) {
-        boolean first = !receivedState;
-        receivedState = true;
+    private void onState(@NonNull PlaybackSnapshot snapshot) {
+        // T11: EMPTY = servisten henüz yayın yok (eski alıcı bu durumda hiçbir şey almazdı).
+        if (!snapshot.hasServiceState()) return;
+        // T11: LiveData onStart'ta son değeri (onResume'daki tazeleme isteğinden önce) yeniden verir; eski
+        // alıcı yalnız onResume–onPause arasında dinlediği için autoplay'in "ilk yanıt"ı yalnız RESUMED'da sayılır.
+        boolean resumedNow = getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED);
+        boolean first = resumedNow && !receivedState;
+        if (resumedNow) receivedState = true;
 
-        long played = intent.getLongExtra(RadioService.EXTRA_MILLIS_PLAYED, 0L);
-        long goal = intent.getLongExtra(RadioService.EXTRA_DAILY_GOAL, 0L);
+        long played = snapshot.getMillisPlayed();
+        long goal = snapshot.getDailyGoal();
         if (goal <= 0) goal = preferenceHelper.getGoalFor(DateKeys.today());
         todayText.setText(getString(R.string.player_today,
                 TimeFormatter.formatShort(played), TimeFormatter.formatGoal(goal)));
 
-        String mediaType = intent.getStringExtra(RadioService.EXTRA_MEDIA_TYPE);
-        String epId = intent.getStringExtra(RadioService.EXTRA_EPISODE_ID);
-        String state = intent.getStringExtra(RadioService.EXTRA_PLAYER_STATE);
-        boolean playing = intent.getBooleanExtra(RadioService.EXTRA_IS_PLAYING, false);
+        String epId = snapshot.getEpisodeId();
+        String state = snapshot.getPlayerState();
+        boolean playing = snapshot.isPlaying();
 
         String previousState = isCurrent ? playerState : null;
-        isCurrent = MEDIA_TYPE_EPISODE.equals(mediaType) && episodeId.equals(epId);
+        isCurrent = snapshot.isEpisode() && episodeId.equals(epId);
         otherMediaPlaying = !isCurrent && playing;
         if (isCurrent) {
             isPlaying = playing;
             playerState = state;
-            long pos = intent.getLongExtra(RadioService.EXTRA_POSITION_MS, 0L);
+            long pos = snapshot.getPositionMs();
             if (pos <= 0 && RadioService.STATE_CONNECTING.equals(state)) {
                 // K9 telafisi: bağlanırken anlık position_ms=0 yayını konum/vurgu/slider'ı zıplatmasın;
                 // son bilinen konum (bu bölüm zaten etkindiyse) ya da kaldığın yer korunur.
@@ -571,22 +577,24 @@ public class PlayerActivity extends AppCompatActivity {
                         : EpisodeProgressMath.resumePosition(savedPositionMs, durationMs);
             }
             positionMs = pos;
-            long d = intent.getLongExtra(RadioService.EXTRA_DURATION_MS, 0L);
+            long d = snapshot.getDurationMs();
             if (d > 0) durationMs = d;
-            pendingCreditMs = intent.getLongExtra(RadioService.EXTRA_PENDING_CREDIT_MS, -1L);
-            coveredMs = intent.getLongExtra(RadioService.EXTRA_COVERED_MS, 0L);
-            creditBlocked = CREDIT_BLOCKED_LIMIT.equals(intent.getStringExtra(RadioService.EXTRA_CREDIT_BLOCKED));
-            float speed = intent.getFloatExtra(RadioService.EXTRA_SPEED, preferenceHelper.getPodcastSpeed());
-            selectSpeed(speed);
+            pendingCreditMs = snapshot.getPendingCreditMs();
+            coveredMs = snapshot.getCoveredMs();
+            creditBlocked = CREDIT_BLOCKED_LIMIT.equals(snapshot.getCreditBlocked());
+            float speed = snapshot.getSpeed();
+            selectSpeed(speed > 0f ? speed : preferenceHelper.getPodcastSpeed());
+            retryText = retryLabel(this, snapshot);
         } else {
             isPlaying = false;
             playerState = null;
             coveredMs = 0L;
+            retryText = null;
         }
         updateHighlightTarget();
 
-        if (takeNewCredit(this, intent)) {
-            long creditMs = intent.getLongExtra(RadioService.EXTRA_LAST_CREDIT_MS, 0L);
+        if (takeNewCredit(this, snapshot)) {
+            long creditMs = snapshot.getLastCreditMs();
             if (isCurrent) sessionCreditMs = creditMs;
             Snackbar.make(playerStatus, getString(R.string.credit_added,
                     TimeFormatter.formatShort(creditMs)), Snackbar.LENGTH_LONG).show();
@@ -815,7 +823,8 @@ public class PlayerActivity extends AppCompatActivity {
     private void renderStatus(long dur, boolean progressShown) {
         StringBuilder sb = new StringBuilder();
         if (isCurrent && playerState != null && !RadioService.STATE_IDLE.equals(playerState)) {
-            sb.append(getString(stateLabel(playerState)));
+            // T8: yeniden bağlanırken "Bağlanıyor" yerine deneme / ağ bekleme metni
+            sb.append(retryText != null ? retryText : getString(stateLabel(playerState)));
             if (RadioService.STATE_ERROR.equals(playerState)) {
                 sb.append(' ').append(getString(R.string.error_episode_hint));
             }

@@ -89,13 +89,6 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
         }
     };
 
-    private final BroadcastReceiver stateReceiver = new BroadcastReceiver() {
-        @Override
-        public void onReceive(Context context, Intent intent) {
-            if (RadioService.ACTION_STATE_UPDATE.equals(intent.getAction())) onState(intent);
-        }
-    };
-
     @NonNull
     public static Intent intent(@NonNull Context c, @NonNull String showId) {
         return new Intent(c, EpisodeListActivity.class).putExtra(EXTRA_SHOW_ID, showId);
@@ -157,6 +150,8 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
         applyInsets();
 
         load(false);
+        // T11: tek uygulama düzeyi alıcı (PlaybackStateStore); STARTED değilken teslim yok.
+        PlaybackStateStore.get(this).state().observe(this, this::onState);
     }
 
     @Override
@@ -168,13 +163,9 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
         }
         resumed = true;
         receiversRegistered = true;
-        ContextCompat.registerReceiver(this, stateReceiver,
-                new IntentFilter(RadioService.ACTION_STATE_UPDATE),
-                ContextCompat.RECEIVER_NOT_EXPORTED);
         ContextCompat.registerReceiver(this, downloadsReceiver,
                 new IntentFilter(PodcastDownloads.ACTION_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED);
-        PlayerActivity.startServiceSafe(this,
-                new Intent(this, RadioService.class).setAction(RadioService.ACTION_REQUEST_STATE));
+        PlaybackStateStore.get(this).requestRefresh(this);
         loadStates();
         refreshDownloads();
     }
@@ -185,7 +176,6 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
         resumed = false;
         if (receiversRegistered) {
             receiversRegistered = false;
-            unregisterReceiver(stateReceiver);
             unregisterReceiver(downloadsReceiver);
         }
         handler.removeCallbacks(pollDownloads);
@@ -388,14 +378,14 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
 
     // ===== Mini oynatıcı =====
 
-    private void onState(@NonNull Intent intent) {
-        boolean episodeMode = PlayerActivity.MEDIA_TYPE_EPISODE.equals(
-                intent.getStringExtra(RadioService.EXTRA_MEDIA_TYPE));
-        adapter.setCurrentEpisode(episodeMode ? intent.getStringExtra(RadioService.EXTRA_EPISODE_ID) : null);
-        miniPlayer.bind(intent);
+    private void onState(@NonNull PlaybackSnapshot snapshot) {
+        // T11: EMPTY = servisten henüz yayın yok (eski alıcı bu durumda hiçbir şey almazdı).
+        if (!snapshot.hasServiceState()) return;
+        adapter.setCurrentEpisode(snapshot.isEpisode() ? snapshot.getEpisodeId() : null);
+        miniPlayer.bind(snapshot);
 
-        if (PlayerActivity.takeNewCredit(this, intent)) {
-            long ms = intent.getLongExtra(RadioService.EXTRA_LAST_CREDIT_MS, 0L);
+        if (PlayerActivity.takeNewCredit(this, snapshot)) {
+            long ms = snapshot.getLastCreditMs();
             Snackbar bar = Snackbar.make(recyclerView, getString(R.string.credit_added, TimeFormatter.formatShort(ms)),
                     Snackbar.LENGTH_LONG);
             if (miniPlayer.isShown()) bar.setAnchorView(miniPlayer.getView());

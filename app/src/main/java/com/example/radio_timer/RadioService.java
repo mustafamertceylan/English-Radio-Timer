@@ -1,5 +1,6 @@
 package com.example.radio_timer;
 
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -8,14 +9,27 @@ import android.app.TaskStackBuilder;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.content.res.TypedArray;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
+import android.view.ContextThemeWrapper;
+import android.view.KeyEvent;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.OptIn;
 import androidx.core.app.NotificationCompat;
@@ -33,10 +47,24 @@ import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
+import androidx.media3.session.CommandButton;
+import androidx.media3.session.MediaSession;
+import androidx.media3.session.MediaStyleNotificationHelper;
+import androidx.media3.session.SessionCommand;
+import androidx.media3.session.SessionCommands;
+import androidx.media3.session.SessionResult;
 
+import com.google.common.collect.ImmutableList;
+import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.ListenableFuture;
+
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -46,8 +74,12 @@ import java.util.concurrent.TimeoutException;
  * Radyo oynatma servisi: ExoPlayer, saniyelik sayaç, Room kaydı, bildirimler, uyku zamanlayıcı.
  * Sözleşme: docs/tur1-kararlar.md §2, §8.2, docs/tur2-kararlar.md §3, docs/tur3-kararlar.md §3 ve
  * docs/tur4-kararlar.md §2–§3 (bölüm modu: podcast çalma, kapsam ölçümü, tamamlanınca kredi).
+ * Tur 5 (docs/tur5-kararlar.md): içinde Media3 MediaSession (MediaSessionService YOK); dış komutlar
+ * {@link AppForwardingPlayer} üzerinden bu sınıfın yollarına gelir. Bildirim ve ön plan yönetimi burada kalır;
+ * broadcast sözleşmesi ekranların tek kaynağıdır. Ayrıca otomatik yeniden bağlanma (T8), 10 dk sonra ön
+ * plandan çıkma (T7) ve uyku zamanlayıcının yedek alarmı (T9).
  */
-public class RadioService extends Service {
+public class RadioService extends Service implements AppForwardingPlayer.Commands {
 
     private static final String TAG = "RadioService";
 
@@ -93,6 +125,17 @@ public class RadioService extends Service {
     public static final String EXTRA_LAST_CREDIT_MS = "last_credit_ms";
     /** long: bölümde dinlenmiş benzersiz içerik süresi (kapsam toplamı); canlı modda 0 (docs/tur4d-kararlar.md K11). */
     public static final String EXTRA_COVERED_MS = "covered_ms";
+    /**
+     * Tur 5 T8 (otomatik yeniden bağlanma; her yayında bulunur). int: bekleyen/süren denemenin sırası (1..max),
+     * deneme yoksa 0. Deneme sırasında {@code player_state} = {@code connecting} kalır, sayaç ilerlemez.
+     */
+    public static final String EXTRA_RETRY_ATTEMPT = "retry_attempt";
+    /** int: en çok deneme sayısı (ReconnectPolicy; şu an 5). */
+    public static final String EXTRA_RETRY_MAX = "retry_max";
+    /** long: bir sonraki denemeye kalan ms; deneme beklenmiyorsa (ya da ağ bekleniyorsa) 0. */
+    public static final String EXTRA_RETRY_IN_MS = "retry_in_ms";
+    /** boolean: yeniden bağlanma ağın gelmesini bekliyor (deneme harcanmaz). */
+    public static final String EXTRA_WAITING_NETWORK = "waiting_network";
 
     public static final String MEDIA_LIVE = "live";
     public static final String MEDIA_EPISODE = "episode";
@@ -138,6 +181,14 @@ public class RadioService extends Service {
     public static final String EXTRA_PLAY = "play";
     /** EXTRA_SPEED (float: 0.75/0.9/1/1.25); startService + try/catch. Canlı modda yok sayılır. */
     public static final String ACTION_SET_SPEED = "com.example.radio_timer.action.SET_SPEED";
+    /** Tur 5 T9: uyku zamanlayıcının yedek alarmı (yalnız AlarmManager; idempotent). */
+    public static final String ACTION_SLEEP_EXPIRE = "com.example.radio_timer.action.SLEEP_EXPIRE";
+    /**
+     * Tur 5 T4: canlı modda bölge filtresine göre sonraki/önceki istasyon (bildirim eylemleri ve session).
+     * startForegroundService. Bölüm modunda ⟳10/⟲10 gibi davranır.
+     */
+    public static final String ACTION_NEXT_STATION = "com.example.radio_timer.action.NEXT_STATION";
+    public static final String ACTION_PREV_STATION = "com.example.radio_timer.action.PREV_STATION";
 
     // ---- Bildirim ----
     private static final int NOTIFICATION_ID_PLAYBACK = 1;
@@ -146,7 +197,37 @@ public class RadioService extends Service {
     private static final int REQUEST_CODE_STOP = 2;
     private static final int REQUEST_CODE_REPLAY = 3;
     private static final int REQUEST_CODE_OPEN_PLAYER = 4;
+    private static final int REQUEST_CODE_FORWARD = 5;
+    private static final int REQUEST_CODE_NEXT_STATION = 6;
+    private static final int REQUEST_CODE_PREV_STATION = 7;
+    private static final int REQUEST_CODE_PLAY_EPISODE = 8;
+    private static final int REQUEST_CODE_DISMISS = 9;
+    private static final int REQUEST_CODE_SLEEP_EXPIRE = 10;
     private static final long REPLAY_MS = 10_000L;
+    /** T6: bildirim kaydırılınca gelen STOP (getService; ön plana geçilmez). */
+    private static final String EXTRA_DISMISSED = "dismissed";
+
+    // ---- Tur 5: MediaSession özel komutları (T3, T6, T13) ----
+    static final String CMD_STOP = "rt.STOP";
+    static final String CMD_SLEEP = "rt.SLEEP";
+    static final String CMD_SPEED = "rt.SPEED";
+    static final String CMD_REWIND = "rt.REW10";
+    static final String CMD_FORWARD = "rt.FWD10";
+    private static final SessionCommand SESSION_STOP = new SessionCommand(CMD_STOP, Bundle.EMPTY);
+    private static final SessionCommand SESSION_SLEEP = new SessionCommand(CMD_SLEEP, Bundle.EMPTY);
+    private static final SessionCommand SESSION_SPEED = new SessionCommand(CMD_SPEED, Bundle.EMPTY);
+    private static final SessionCommand SESSION_REWIND = new SessionCommand(CMD_REWIND, Bundle.EMPTY);
+    private static final SessionCommand SESSION_FORWARD = new SessionCommand(CMD_FORWARD, Bundle.EMPTY);
+    /** rt.SLEEP döngüsü (dk): kapalı → 15 → 30 → 45 → 60 → kapalı. */
+    static final int[] SLEEP_CYCLE_MINUTES = {15, 30, 45, 60};
+    /** T4: art arda önceki/sonraki basışları birleştirilir; son hedef çalınır. */
+    static final long STATION_STEP_DEBOUNCE_MS = 600L;
+    /** T7: duraklatma/hata/tamamlanmadan bu süre sonra ön plandan çıkılır (bildirim kalır, kaydırılabilir). */
+    static final long FOREGROUND_DETACH_DELAY_MS = 10 * 60_000L;
+    /** T8 katman 1: ExoPlayer'ın kendi yükleme yeniden denemesi. */
+    private static final int LOAD_ERROR_MIN_RETRIES = 6;
+    /** T5: kapak bitmap'i kenar uzunluğu (px; düz renk + iki harf, PNG birkaç KB). */
+    private static final int ARTWORK_SIZE_PX = 320;
     /** Bölüm modunda kaldığın yer en az bu aralıkla kaydedilir. */
     private static final long EPISODE_SAVE_INTERVAL_MS = 10_000L;
 
@@ -167,6 +248,7 @@ public class RadioService extends Service {
      * Uygulamaya özgü UA. Tarayıcı UA'sı (Mozilla/Chrome) KULLANILMAZ: StreamTheWorld (CBC, C-SPAN, RTÉ,
      * SAfm, CNA938) tarayıcılara yalnız 32 KB önizleme verip bağlantıyı kesiyor, NPR ise hiç yanıt vermiyor
      * (curl + cihaz, 2026-12-01; docs/tur4c-kararlar.md §8). 17 istasyonun hepsi bu UA ile akış veriyor.
+     * Tur 5 T1: Media3 1.9.4'e geçildi ama metin BİLEREK değiştirilmedi (istasyonlar bu UA ile doğrulandı).
      */
     private static final String USER_AGENT = "RadioTimer/1.0 (Linux; Android) ExoPlayerLib/1.2.1";
 
@@ -204,13 +286,51 @@ public class RadioService extends Service {
     private final Runnable sleepEndRunnable = new Runnable() {
         @Override
         public void run() {
-            Log.d(TAG, "Uyku zamanlayıcı bitti");
-            cancelSleepTimer();
-            handleStop();
+            onSleepTimerEnd("handler");
         }
     };
+    /** rt.SLEEP döngüsünün bildiği son süre (dk); zamanlayıcı yoksa 0. */
+    private int sleepMinutesSet = 0;
 
     private ExoPlayer exoPlayer;
+    // ---- Tur 5: MediaSession (T2) ----
+    @Nullable private MediaSession mediaSession;
+    @Nullable private AppForwardingPlayer sessionPlayer;
+    @Nullable private String lastSessionMetadataKey;
+    private MediaMetadata sessionMetadata = MediaMetadata.EMPTY;
+    @Nullable private String lastSessionButtonsKey;
+    private ImmutableList<CommandButton> sessionButtons = ImmutableList.of();
+    @Nullable private PendingIntent lastSessionActivity;
+    private boolean lastSessionEpisodeMode = false;
+    /** Rozet|renk ⇒ PNG; istasyon/dizi başına bir kez üretilir. */
+    private final Map<String, byte[]> artworkCache = new LinkedHashMap<String, byte[]>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, byte[]> eldest) {
+            return size() > 32;
+        }
+    };
+    @Nullable private String largeIconKey;
+    @Nullable private Bitmap largeIcon;
+    // ---- T4: önceki/sonraki istasyon ----
+    @Nullable private Station pendingStepStation;
+    private final Runnable stationStepRunnable = () -> {
+        Station s = pendingStepStation;
+        pendingStepStation = null;
+        if (destroyed || s == null || exoPlayer == null || episodeMode) return;
+        handlePlayStation(s.getUrl(), s.getName());
+    };
+    // ---- T7: ön plan yaşam döngüsü ----
+    /** Ön plandan DETACH ile çıkıldı; bildirim duruyor (kaydırılabilir) ve güncellenmeye devam ediyor. */
+    private boolean notificationDetached = false;
+    private final Runnable detachRunnable = this::detachFromForeground;
+    // ---- T8: otomatik yeniden bağlanma ----
+    private final ReconnectPolicy reconnectPolicy = new ReconnectPolicy();
+    /** Yeniden bağlanma dizisi içindeyiz (bekleme, ağ bekleme ya da süren deneme). */
+    private boolean retrying = false;
+    /** Planlanan denemenin elapsedRealtime anı; bekleme yoksa 0. */
+    private long retryDueElapsed = 0L;
+    private final Runnable retryRunnable = this::runRetry;
+    @Nullable private ConnectivityManager.NetworkCallback networkCallback;
     private PreferenceHelper prefs;
     private NotificationManager notificationManager;
     private NotificationCompat.Builder playbackBuilder;
@@ -300,19 +420,32 @@ public class RadioService extends Service {
             return START_NOT_STICKY;
         }
         String action = intent.getAction();
+        // T6: kaydırılan bildirimin STOP'u ve uyku alarmı getService ile gelir; ön plana geçilmez.
+        boolean dismissed = ACTION_STOP.equals(action) && intent.getBooleanExtra(EXTRA_DISMISSED, false);
+        boolean background = dismissed || ACTION_SLEEP_EXPIRE.equals(action);
         if (isSleepTimerExpired()) {
             if (ACTION_PLAY_STATION.equals(action) || ACTION_TOGGLE.equals(action)
                     || ACTION_SLEEP_TIMER.equals(action) || ACTION_PLAY_EPISODE.equals(action)
+                    || ACTION_NEXT_STATION.equals(action) || ACTION_PREV_STATION.equals(action)
                     || (ACTION_SEEK.equals(action) && intent.getBooleanExtra(EXTRA_PLAY, false))) {
                 // V1: kullanıcı yeni bir şey istedi; gecikmiş zamanlayıcıyı iptal et, komutu uygula.
                 Log.d(TAG, "Uyku zamanlayıcı süresi geçmiş, iptal edildi; komut uygulanıyor");
                 cancelSleepTimer();
             } else {
-                // D2: derin uykuda gecikmiş uyku zamanlayıcı (REQUEST_STATE/STOP vb.): oturumu kapat.
-                Log.d(TAG, "Uyku zamanlayıcı süresi geçmiş, durduruluyor");
-                handleStop();
+                // D2: derin uykuda gecikmiş uyku zamanlayıcı (REQUEST_STATE/STOP/SLEEP_EXPIRE vb.): oturumu kapat.
+                if (ACTION_SLEEP_EXPIRE.equals(action)) {
+                    onSleepTimerEnd("alarm");
+                } else {
+                    Log.d(TAG, "Uyku zamanlayıcı süresi geçmiş, durduruluyor");
+                    handleStop(!background);
+                }
                 return START_NOT_STICKY;
             }
+        }
+        if (ACTION_SLEEP_EXPIRE.equals(action)) {
+            // T9: yedek alarm; zamanlayıcı yoksa ya da süresi gelmediyse (Handler zaten durdurdu) yok sayılır.
+            if (!hasLiveSession()) stopSelfResult(startId);
+            return START_NOT_STICKY;
         }
         if (ACTION_PLAY_STATION.equals(action)) {
             if (!startForegroundCompat()) return START_NOT_STICKY;
@@ -332,18 +465,32 @@ public class RadioService extends Service {
             // her zaman önce ön plana geç. Zaten ön plandaysa yalnız bildirim tazelenir.
             if (!startForegroundCompat()) return START_NOT_STICKY;
             if (!handleSeek(intent)) handleSeekWithoutSession(intent);
+        } else if (ACTION_NEXT_STATION.equals(action) || ACTION_PREV_STATION.equals(action)) {
+            // T4: bildirim eylemi (startForegroundService). Canlıda istasyon, bölümde ⟳10/⟲10.
+            if (!startForegroundCompat()) return START_NOT_STICKY;
+            ensurePlayer();
+            checkDayChange();
+            stepOrSeek(ACTION_NEXT_STATION.equals(action) ? +1 : -1);
         } else if (ACTION_SET_SPEED.equals(action)) {
             if (!handleSetSpeed(intent.getFloatExtra(EXTRA_SPEED, 1f))) handleRequestState(startId);
         } else if (ACTION_STOP.equals(action)) {
-            handleStop();
+            handleStop(!dismissed);
         } else if (ACTION_REQUEST_STATE.equals(action)) {
             handleRequestState(startId);
         } else if (ACTION_SLEEP_TIMER.equals(action)) {
             handleSleepTimer(intent.getIntExtra(EXTRA_SLEEP_MINUTES, 0), startId);
-        } else if (!isForeground) {
+        } else if (!hasLiveSession()) {
             stopSelfResult(startId);
         }
         return START_NOT_STICKY;
+    }
+
+    /**
+     * T7: oynatma oturumu sürüyor mu (ön planda ya da ön plandan çıkmış ama bildirimi duran oturum).
+     * Durum istekleri bu durumda servisi kapatmaz.
+     */
+    private boolean hasLiveSession() {
+        return isForeground || notificationDetached;
     }
 
     @Override
@@ -359,6 +506,8 @@ public class RadioService extends Service {
     public void onDestroy() {
         stopTick();
         sleepHandler.removeCallbacksAndMessages(null);
+        cancelSleepAlarm();
+        stopRetrying();
         if (episodeMode) {
             captureEpisodePosition();
             saveEpisodeProgress();
@@ -368,6 +517,7 @@ public class RadioService extends Service {
         destroyed = true;
         sessionActive = false;
         handler.removeCallbacksAndMessages(null);
+        releaseSession(); // R3: önce session, sonra player
         if (exoPlayer != null) {
             exoPlayer.release();
             exoPlayer = null;
@@ -404,7 +554,9 @@ public class RadioService extends Service {
                 .setAllowCrossProtocolRedirects(false);
         // DefaultDataSource: http(s) istekleri aynı httpFactory'ye gider; indirilen bölümler için file:// da çalar.
         DefaultMediaSourceFactory mediaSourceFactory = new DefaultMediaSourceFactory(this)
-                .setDataSourceFactory(new DefaultDataSource.Factory(this, httpFactory));
+                .setDataSourceFactory(new DefaultDataSource.Factory(this, httpFactory))
+                // T8 katman 1: kısa kopmalar hata yüzeye çıkmadan ExoPlayer içinde yeniden denenir.
+                .setLoadErrorHandlingPolicy(new DefaultLoadErrorHandlingPolicy(LOAD_ERROR_MIN_RETRIES));
 
         AudioAttributes audioAttributes = new AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -417,13 +569,19 @@ public class RadioService extends Service {
                 .setAudioAttributes(audioAttributes, true)
                 .setHandleAudioBecomingNoisy(true)
                 .setWakeMode(C.WAKE_MODE_NETWORK)
+                // T3: ⟲10/⟳10 standart COMMAND_SEEK_BACK/FORWARD (session dışında servis bunları kullanmaz).
+                .setSeekBackIncrementMs(AppForwardingPlayer.SEEK_INCREMENT_MS)
+                .setSeekForwardIncrementMs(AppForwardingPlayer.SEEK_INCREMENT_MS)
                 .build();
 
+        // Servisin dinleyicisi session'ınkinden ÖNCE eklenir: bir olayda (ör. hata) servis durumu önce günceller,
+        // session getter'ları (AppForwardingPlayer) güncel değerle okur.
         exoPlayer.addListener(new Player.Listener() {
             @Override
             public void onPlaybackStateChanged(int playbackState) {
                 if (playbackState == Player.STATE_READY) {
                     isPlayerReady = true;
+                    if (retrying) finishRetry(); // T8: bağlantı geri geldi
                     boolean wasSwitching = isSwitchingSource;
                     isSwitchingSource = false;
                     if (wasSwitching && !episodeMode && exoPlayer != null) {
@@ -470,6 +628,495 @@ public class RadioService extends Service {
                 }
             }
         });
+        createSession();
+    }
+
+    // ------------------------------------------------------------------ MediaSession (Tur 5 T2/T3)
+
+    /** Player kurulduktan hemen sonra; bildirim session'a bağlansın diye ardından zorla güncellenir. */
+    @OptIn(markerClass = UnstableApi.class)
+    private void createSession() {
+        if (exoPlayer == null || mediaSession != null) return;
+        sessionPlayer = new AppForwardingPlayer(exoPlayer, this);
+        lastSessionEpisodeMode = episodeMode;
+        lastSessionActivity = contentIntentForMode();
+        refreshSessionButtons(false);
+        try {
+            mediaSession = new MediaSession.Builder(this, sessionPlayer)
+                    .setId("radio_timer")
+                    .setSessionActivity(lastSessionActivity)
+                    .setCallback(new SessionCallback())
+                    .setMediaButtonPreferences(sessionButtons)
+                    // interrupted (kısa odak kaybı) bizde "çalıyor gibi": kartta ▶ değil ❚❚ görünsün.
+                    .setShowPlayButtonIfPlaybackIsSuppressed(false)
+                    .build();
+        } catch (RuntimeException e) {
+            // Session kurulamazsa oynatma yine çalışır (yalnız kilit ekranı/BT kontrolleri olmaz).
+            Log.e(TAG, "MediaSession kurulamadı", e);
+            mediaSession = null;
+            sessionPlayer = null;
+            return;
+        }
+        lastSessionMetadataKey = null;
+        updateNotification(true);
+    }
+
+    /** R3: player serbest bırakılmadan ÖNCE çağrılır. */
+    private void releaseSession() {
+        handler.removeCallbacks(stationStepRunnable);
+        pendingStepStation = null;
+        if (mediaSession != null) {
+            try {
+                mediaSession.release();
+            } catch (RuntimeException e) {
+                Log.w(TAG, "MediaSession kapatılırken", e);
+            }
+            mediaSession = null;
+        }
+        sessionPlayer = null;
+        lastSessionMetadataKey = null;
+        lastSessionButtonsKey = null;
+        lastSessionActivity = null;
+    }
+
+    /**
+     * Session'ın metadata'sı, düğmeleri, açılış etkinliği ve komut kümesi; değişmedikçe dokunmaz.
+     * updateNotification'dan çağrılır (durum değişimi, ICY, saniyelik tick ⇒ dakikalık metin değişimi).
+     */
+    @OptIn(markerClass = UnstableApi.class)
+    private void syncSession() {
+        if (mediaSession == null || sessionPlayer == null) return;
+        if (lastSessionEpisodeMode != episodeMode) {
+            lastSessionEpisodeMode = episodeMode;
+            sessionPlayer.invalidateCommands();
+        }
+        PendingIntent activity = contentIntentForMode();
+        if (activity != lastSessionActivity) {
+            lastSessionActivity = activity;
+            mediaSession.setSessionActivity(activity);
+        }
+        if (refreshSessionButtons(true)) mediaSession.setMediaButtonPreferences(sessionButtons);
+        if (refreshSessionMetadata()) sessionPlayer.invalidateMetadata();
+    }
+
+    /** T5: session metadata'sını hesaplar; değiştiyse true. */
+    private boolean refreshSessionMetadata() {
+        String title = notificationTitle();
+        String subtitle = sessionSubtitle();
+        String badge = currentBadge();
+        long dur = episodeMode ? durationMs() : 0L;
+        String key = episodeMode + "|" + title + "|" + subtitle + "|" + badge + "|" + dur + "|" + prefs.getPalette();
+        if (key.equals(lastSessionMetadataKey)) return false;
+        lastSessionMetadataKey = key;
+        MediaMetadata.Builder b = new MediaMetadata.Builder()
+                .setTitle(title)
+                .setDisplayTitle(title)
+                // Medya kartı/kilit ekranı ikinci satırı artist'ten okur; ICY başlığı istasyon adını ezmesin diye
+                // title her zaman istasyon/bölüm adıdır (ExoPlayer'ın ICY birleştirmesi kullanılmaz).
+                .setArtist(subtitle)
+                .setSubtitle(subtitle)
+                .setIsPlayable(true)
+                .setMediaType(episodeMode ? MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE
+                        : MediaMetadata.MEDIA_TYPE_RADIO_STATION);
+        if (episodeMode) {
+            PodcastShow show = PodcastCatalog.find(currentShowId);
+            if (show != null) b.setAlbumTitle(show.title);
+            if (dur > 0) b.setDurationMs(dur);
+        } else {
+            b.setStation(currentStationName);
+        }
+        byte[] art = artworkFor(badge);
+        if (art != null) b.setArtworkData(art, MediaMetadata.PICTURE_TYPE_FRONT_COVER);
+        sessionMetadata = b.build();
+        return true;
+    }
+
+    /**
+     * T5 alt başlık. Canlı: "♪ şu an çalan", yoksa "Bugün X / Y". Bölüm: "Dizi adı · hız".
+     * Yalnız güvenli bilgi (A4-68): metin notu/transkript yok.
+     */
+    private String sessionSubtitle() {
+        if (episodeMode) {
+            PodcastShow show = PodcastCatalog.find(currentShowId);
+            return getString(R.string.svc_episode_sub, show != null ? show.title : "",
+                    TimeFormatter.formatSpeed(speed));
+        }
+        if (!nowPlaying.isEmpty()) return getString(R.string.svc_now_playing, nowPlaying);
+        return todayProgressText();
+    }
+
+    /** "Bugün X / Y" (dakika çözünürlüğü: formatGoal). */
+    private String todayProgressText() {
+        return getString(R.string.svc_today_progress, TimeFormatter.formatGoal(timePlayedToday),
+                TimeFormatter.formatGoal(prefs.getGoalFor(currentDayKey)));
+    }
+
+    /** Mini oynatıcıdaki harflerle aynı (A4-65): istasyon rozeti, bölümde dizi kimliği büyük harf. */
+    private String currentBadge() {
+        if (episodeMode) {
+            PodcastShow show = PodcastCatalog.find(currentShowId);
+            return show != null ? show.id.toUpperCase(java.util.Locale.ROOT) : "";
+        }
+        Station target = pendingStepStation;
+        Station station = target != null ? target : StationRepository.findByUrl(currentStationUrl);
+        return station != null ? station.getBadge() : "";
+    }
+
+    /**
+     * T5 kapak: etkin paletin primaryContainer zemini üzerinde onPrimaryContainer renkli rozet (PNG baytları).
+     * Rozet ve renk başına önbelleklenir; hata olursa null (kapaksız).
+     */
+    @Nullable
+    private byte[] artworkFor(String badge) {
+        if (badge == null || badge.isEmpty()) return null;
+        int[] colors = paletteColors();
+        String key = badge + '|' + colors[0] + '|' + colors[1];
+        byte[] cached = artworkCache.get(key);
+        if (cached != null) return cached;
+        try {
+            Bitmap bmp = badgeBitmap(badge, colors[0], colors[1], ARTWORK_SIZE_PX);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, out);
+            bmp.recycle();
+            byte[] data = out.toByteArray();
+            artworkCache.put(key, data);
+            return data;
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Kapak üretilemedi", e);
+            return null;
+        }
+    }
+
+    /** Bildirimin büyük ikonu (Android 12 ve altı şablon); kapakla aynı görünüm, daha küçük. */
+    @Nullable
+    private Bitmap notificationLargeIcon() {
+        String badge = currentBadge();
+        if (badge.isEmpty()) return null;
+        int[] colors = paletteColors();
+        String key = badge + '|' + colors[0] + '|' + colors[1];
+        if (!key.equals(largeIconKey) || largeIcon == null) {
+            try {
+                largeIcon = badgeBitmap(badge, colors[0], colors[1], 192);
+                largeIconKey = key;
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Büyük ikon üretilemedi", e);
+                largeIcon = null;
+                largeIconKey = null;
+            }
+        }
+        return largeIcon;
+    }
+
+    /** {primaryContainer, onPrimaryContainer}: ThemeHelper paletinin teması üzerinden çözülür. */
+    private int[] paletteColors() {
+        int bg = 0xFFCCE8E0;
+        int fg = 0xFF00201A;
+        try {
+            Context themed = new ContextThemeWrapper(this, ThemeHelper.styleFor(prefs.getPalette()));
+            TypedArray a = themed.obtainStyledAttributes(new int[]{
+                    com.google.android.material.R.attr.colorPrimaryContainer,
+                    com.google.android.material.R.attr.colorOnPrimaryContainer});
+            bg = a.getColor(0, bg);
+            fg = a.getColor(1, fg);
+            a.recycle();
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Palet renkleri çözülemedi", e);
+        }
+        return new int[]{bg, fg};
+    }
+
+    private static Bitmap badgeBitmap(String badge, int bg, int fg, int size) {
+        Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bmp);
+        canvas.drawColor(bg);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(fg);
+        paint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        paint.setTextAlign(Paint.Align.CENTER);
+        float textSize = size * (badge.length() <= 2 ? 0.40f : badge.length() == 3 ? 0.32f : 0.26f);
+        paint.setTextSize(textSize);
+        Paint.FontMetrics fm = paint.getFontMetrics();
+        float y = size / 2f - (fm.ascent + fm.descent) / 2f;
+        canvas.drawText(badge, size / 2f, y, paint);
+        return bmp;
+    }
+
+    /**
+     * T3/T6/T13: medya kartı düğmeleri. Canlı: ⏮/⏭ standart komutlardan; taşma: Uyku döngüsü, Kapat.
+     * Bölüm: ⟲10 (geri yuvası), ⟳10 (ileri yuvası), taşma: Hız döngüsü, Kapat. Değiştiyse true.
+     */
+    @OptIn(markerClass = UnstableApi.class)
+    private boolean refreshSessionButtons(boolean onlyIfChanged) {
+        String sleepLabel = sleepMinutesSet > 0 && sleepEndElapsed > 0
+                ? getString(R.string.svc_cmd_sleep_on,
+                TimeFormatter.formatGoal(TimeFormatter.roundUpToMinute(sleepRemainingMs())))
+                : getString(R.string.svc_cmd_sleep_off);
+        String speedLabel = getString(R.string.svc_cmd_speed, TimeFormatter.formatSpeed(speed));
+        String key = episodeMode + "|" + (episodeMode ? speedLabel : sleepLabel);
+        if (onlyIfChanged && key.equals(lastSessionButtonsKey)) return false;
+        lastSessionButtonsKey = key;
+        CommandButton stop = new CommandButton.Builder(CommandButton.ICON_STOP)
+                .setSessionCommand(SESSION_STOP)
+                .setDisplayName(getString(R.string.notif_action_stop))
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .build();
+        if (episodeMode) {
+            sessionButtons = ImmutableList.of(
+                    new CommandButton.Builder(CommandButton.ICON_SKIP_BACK_10)
+                            .setSessionCommand(SESSION_REWIND)
+                            .setDisplayName(getString(R.string.notif_action_replay10))
+                            .setSlots(CommandButton.SLOT_BACK)
+                            .build(),
+                    new CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD_10)
+                            .setSessionCommand(SESSION_FORWARD)
+                            .setDisplayName(getString(R.string.svc_action_forward10))
+                            .setSlots(CommandButton.SLOT_FORWARD)
+                            .build(),
+                    new CommandButton.Builder(CommandButton.ICON_PLAYBACK_SPEED)
+                            .setSessionCommand(SESSION_SPEED)
+                            .setDisplayName(speedLabel)
+                            .setSlots(CommandButton.SLOT_OVERFLOW)
+                            .build(),
+                    stop);
+        } else {
+            sessionButtons = ImmutableList.of(
+                    new CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                            .setCustomIconResId(R.drawable.ic_sleep)
+                            .setSessionCommand(SESSION_SLEEP)
+                            .setDisplayName(sleepLabel)
+                            .setSlots(CommandButton.SLOT_OVERFLOW)
+                            .build(),
+                    stop);
+        }
+        return true;
+    }
+
+    /** Session geri çağrıları: özel komutlar ve medya tuşu yönlendirmesi (T3, T4). */
+    @OptIn(markerClass = UnstableApi.class)
+    private final class SessionCallback implements MediaSession.Callback {
+        @NonNull
+        @Override
+        public MediaSession.ConnectionResult onConnect(@NonNull MediaSession session,
+                                                       @NonNull MediaSession.ControllerInfo controller) {
+            SessionCommands commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                    .add(SESSION_STOP).add(SESSION_SLEEP).add(SESSION_SPEED)
+                    .add(SESSION_REWIND).add(SESSION_FORWARD)
+                    .build();
+            // Oyuncu komutları: varsayılan (hepsi) ∩ AppForwardingPlayer'ın mod filtresi.
+            return new MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                    .setAvailableSessionCommands(commands)
+                    .setMediaButtonPreferences(sessionButtons)
+                    .build();
+        }
+
+        @NonNull
+        @Override
+        public ListenableFuture<SessionResult> onCustomCommand(@NonNull MediaSession session,
+                                                               @NonNull MediaSession.ControllerInfo controller,
+                                                               @NonNull SessionCommand customCommand,
+                                                               @NonNull Bundle args) {
+            switch (customCommand.customAction) {
+                case CMD_STOP:
+                    onExternalStop();
+                    break;
+                case CMD_SLEEP:
+                    cycleSleepTimer();
+                    break;
+                case CMD_SPEED:
+                    cycleSpeed();
+                    break;
+                case CMD_REWIND:
+                    onExternalSeekBy(-AppForwardingPlayer.SEEK_INCREMENT_MS);
+                    break;
+                case CMD_FORWARD:
+                    onExternalSeekBy(AppForwardingPlayer.SEEK_INCREMENT_MS);
+                    break;
+                default:
+                    return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED));
+            }
+            return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
+        }
+
+        /**
+         * T4: önceki/sonraki (ve ileri/geri sar) tuşları komut kümesinden bağımsız burada yakalanır: canlıda
+         * istasyon değişir, bölümde ⟳10/⟲10. Oynat/duraklat tuşları Media3'ün varsayılan yoluna (play/pause →
+         * AppForwardingPlayer → servis) bırakılır; kulaklık çift tıkı da (sonraki) oradan gelir.
+         */
+        @Override
+        @SuppressWarnings("deprecation")
+        public boolean onMediaButtonEvent(@NonNull MediaSession session,
+                                          @NonNull MediaSession.ControllerInfo controllerInfo,
+                                          @NonNull Intent intent) {
+            KeyEvent event = intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
+            if (event == null) return false;
+            int dir;
+            boolean liveToo;
+            switch (event.getKeyCode()) {
+                case KeyEvent.KEYCODE_MEDIA_NEXT:
+                case KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD:
+                    dir = +1;
+                    liveToo = true;
+                    break;
+                case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+                case KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD:
+                    dir = -1;
+                    liveToo = true;
+                    break;
+                case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
+                    dir = +1;
+                    liveToo = false;
+                    break;
+                case KeyEvent.KEYCODE_MEDIA_REWIND:
+                    dir = -1;
+                    liveToo = false;
+                    break;
+                default:
+                    return false;
+            }
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0
+                    && (liveToo || episodeMode)) {
+                if (dir > 0) {
+                    onExternalNext();
+                } else {
+                    onExternalPrevious();
+                }
+            }
+            return true; // DOWN ve UP tüketilir (varsayılan yol yinelemesin)
+        }
+    }
+
+    // ------------------------------------------------------------------ AppForwardingPlayer.Commands
+
+    @Override
+    public boolean isEpisodeMode() {
+        return episodeMode;
+    }
+
+    @Override
+    public boolean isRetrying() {
+        return retrying;
+    }
+
+    @NonNull
+    @Override
+    public MediaMetadata sessionMetadata() {
+        return sessionMetadata;
+    }
+
+    /** Session ▶: çalıyorsa (interrupted dahil) no-op; ön planda değilse önce ön plana geçer (T7). */
+    @Override
+    public void onExternalPlay() {
+        if (destroyed || exoPlayer == null || isPlayingIntent()) return;
+        if (isSleepTimerExpired()) cancelSleepTimer(); // V1: kullanıcı yeni bir şey istedi
+        if (!startForegroundForSession()) return;
+        checkDayChange();
+        toggle();
+    }
+
+    @Override
+    public void onExternalPause() {
+        if (destroyed || exoPlayer == null || !isPlayingIntent()) return;
+        toggle();
+    }
+
+    @Override
+    public void onExternalStop() {
+        handler.post(() -> {
+            if (!destroyed) handleStop(false);
+        });
+    }
+
+    @Override
+    public void onExternalSeekTo(long positionMs) {
+        if (destroyed || !episodeMode || exoPlayer == null || currentEpisode == null) return;
+        cancelRetry();
+        seekEpisode(Math.max(0L, positionMs), false);
+    }
+
+    @Override
+    public void onExternalSeekBy(long deltaMs) {
+        if (destroyed || !episodeMode || exoPlayer == null || currentEpisode == null) return;
+        cancelRetry();
+        seekEpisode(livePositionMs() + deltaMs, false);
+    }
+
+    @Override
+    public void onExternalSpeed(float requested) {
+        if (destroyed) return;
+        handleSetSpeed(requested);
+    }
+
+    @Override
+    public void onExternalNext() {
+        if (destroyed || exoPlayer == null) return;
+        stepOrSeek(+1);
+    }
+
+    @Override
+    public void onExternalPrevious() {
+        if (destroyed || exoPlayer == null) return;
+        stepOrSeek(-1);
+    }
+
+    /** Canlı: önceki/sonraki istasyon (T4); bölüm: ⟳10/⟲10. */
+    private void stepOrSeek(int dir) {
+        if (episodeMode) {
+            onExternalSeekBy(dir * AppForwardingPlayer.SEEK_INCREMENT_MS);
+        } else {
+            stepStation(dir);
+        }
+    }
+
+    /**
+     * T4: kayıtlı bölge filtresine göre döngüsel sıra; art arda basışlar {@link #STATION_STEP_DEBOUNCE_MS}
+     * içinde birleştirilir (yalnız son hedef çalınır). Bekleme sırasında bildirim başlığı yeni istasyonu gösterir.
+     */
+    private void stepStation(int dir) {
+        List<Station> list = StationRepository.byFilter(prefs.getStationRegion());
+        if (list.isEmpty()) list = StationRepository.getStations();
+        String from = pendingStepStation != null ? pendingStepStation.getUrl() : currentStationUrl;
+        Station target = dir > 0 ? StationCycle.next(list, from) : StationCycle.previous(list, from);
+        if (target == null) return;
+        pendingStepStation = target;
+        handler.removeCallbacks(stationStepRunnable);
+        handler.postDelayed(stationStepRunnable, STATION_STEP_DEBOUNCE_MS);
+        updateNotification(true);
+    }
+
+    /** rt.SLEEP: kapalı → 15 → 30 → 45 → 60 → kapalı (A4-51). */
+    private void cycleSleepTimer() {
+        if (destroyed || !hasLiveSession() || STATE_IDLE.equals(playerState)) return;
+        int next = 0;
+        for (int m : SLEEP_CYCLE_MINUTES) {
+            if (m > sleepMinutesSet) {
+                next = m;
+                break;
+            }
+        }
+        if (sleepEndElapsed <= 0) next = SLEEP_CYCLE_MINUTES[0];
+        if (next == 0) {
+            cancelSleepTimer();
+        } else {
+            scheduleSleepTimer(next * 60_000L);
+            sleepMinutesSet = next;
+        }
+        updateNotification(true);
+        broadcastState();
+    }
+
+    /** rt.SPEED: 0,75 → 0,9 → 1 → 1,25 → 0,75 (T13). */
+    private void cycleSpeed() {
+        if (destroyed || !episodeMode) return;
+        float[] speeds = EpisodeProgressMath.SPEEDS;
+        float current = EpisodeProgressMath.normalizeSpeed(speed);
+        int idx = 0;
+        for (int i = 0; i < speeds.length; i++) {
+            if (Math.abs(speeds[i] - current) < 0.001f) {
+                idx = i;
+                break;
+            }
+        }
+        handleSetSpeed(speeds[(idx + 1) % speeds.length]);
     }
 
     // ------------------------------------------------------------------ komutlar
@@ -480,7 +1127,7 @@ public class RadioService extends Service {
             // T9: eksik istek. Aktif oturum yoksa tamamen kapan, varsa yok say.
             Log.w(TAG, "PLAY_STATION: station_url veya station_name eksik, istek yok sayıldı");
             if (STATE_IDLE.equals(playerState)) {
-                handleStop();
+                handleStop(true);
             } else {
                 broadcastState();
                 updateNotification(true);
@@ -489,6 +1136,9 @@ public class RadioService extends Service {
         }
         ensurePlayer();
         restoreVolume();
+        cancelRetry(); // T8: kullanıcı eylemi
+        handler.removeCallbacks(stationStepRunnable);
+        pendingStepStation = null;
         prefs.setLastStation(url, name);
         boolean fromEpisode = episodeMode;
         if (fromEpisode) leaveEpisodeMode();
@@ -504,6 +1154,7 @@ public class RadioService extends Service {
     }
 
     private void toggle() {
+        cancelRetry(); // T8: kullanıcı eylemi (duraklat ⇒ denemeler iptal, paused)
         if (episodeMode) {
             episodeToggle();
             return;
@@ -557,11 +1208,17 @@ public class RadioService extends Service {
         deriveState();
     }
 
-    private void handleStop() {
-        if (!isForeground) {
+    /**
+     * Oturumu tamamen kapatır. {@code viaForegroundStart}: istek startForegroundService ile gelmiş olabilir
+     * (bildirim eylemi); ön planda değilsek 5 sn kuralı için önce startForeground. Servis içi çağrılar, kaydırılan
+     * bildirim ve uyku alarmı false geçer (arka plandan ön plana geçilmez).
+     */
+    private void handleStop(boolean viaForegroundStart) {
+        if (!isForeground && viaForegroundStart) {
             // Bildirim aksiyonundan getForegroundService ile gelmiş olabilir; zaman aşımı crash'ini önle.
             startForegroundCompat();
         }
+        cancelRetry();
         cancelSleepTimer();
         accountPlayTime();
         pendingSeekMs = -1L; // K8c
@@ -569,6 +1226,7 @@ public class RadioService extends Service {
             captureEpisodePosition();
             saveEpisodeProgress();
         }
+        releaseSession(); // R3: önce session, sonra player
         if (exoPlayer != null) {
             exoPlayer.setPlayWhenReady(false);
             exoPlayer.stop();
@@ -592,7 +1250,7 @@ public class RadioService extends Service {
 
     private void handleRequestState(int startId) {
         checkDayChange();
-        if (isForeground) {
+        if (hasLiveSession()) {
             broadcastState();
             return;
         }
@@ -607,7 +1265,7 @@ public class RadioService extends Service {
     // ------------------------------------------------------------------ uyku zamanlayıcı
 
     private void handleSleepTimer(int minutes, int startId) {
-        if (!isForeground || STATE_IDLE.equals(playerState)) {
+        if (!hasLiveSession() || STATE_IDLE.equals(playerState)) {
             // Aktif oturum yok: yok say, REQUEST_STATE gibi davran (startForeground yok).
             handleRequestState(startId);
             return;
@@ -617,6 +1275,7 @@ public class RadioService extends Service {
         } else {
             int clamped = Math.max(SLEEP_MIN_MINUTES, Math.min(SLEEP_MAX_MINUTES, minutes));
             scheduleSleepTimer(clamped * 60_000L);
+            sleepMinutesSet = clamped;
         }
         updateNotification(true);
         broadcastState();
@@ -629,12 +1288,50 @@ public class RadioService extends Service {
         sleepEndElapsed = now + durationMs;
         sleepHandler.postDelayed(sleepFadeRunnable, Math.max(0L, durationMs - SLEEP_FADE_MS));
         sleepHandler.postDelayed(sleepEndRunnable, durationMs);
+        scheduleSleepAlarm(sleepEndElapsed);
     }
 
     private void cancelSleepTimer() {
         sleepHandler.removeCallbacksAndMessages(null);
+        cancelSleepAlarm();
         sleepEndElapsed = 0L;
+        sleepMinutesSet = 0;
         restoreVolume();
+    }
+
+    /** Uyku zamanlayıcının bitişi (Handler ya da T9 yedek alarmı); idempotent: zamanlayıcı yoksa no-op. */
+    private void onSleepTimerEnd(String source) {
+        if (destroyed || sleepEndElapsed <= 0) return;
+        // D2 ölçümü: bitiş anına göre gecikme (cihazda logcat ile bakılır).
+        Log.d(TAG, "Uyku zamanlayıcı bitti (" + source + "), gecikme "
+                + (SystemClock.elapsedRealtime() - sleepEndElapsed) + " ms");
+        cancelSleepTimer();
+        handleStop(false);
+    }
+
+    /**
+     * T9 (D2): derin uykuda Handler gecikebilir (özellikle duraklatılmışken wake lock yok). Yedek olarak
+     * bitiş anına setAndAllowWhileIdle alarmı; SCHEDULE_EXACT_ALARM gerektirmez, Doze'da birkaç dk gecikebilir.
+     */
+    private void scheduleSleepAlarm(long triggerElapsed) {
+        AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+        if (am == null) return;
+        try {
+            am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerElapsed, sleepAlarmIntent());
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Uyku alarmı kurulamadı", e);
+        }
+    }
+
+    private void cancelSleepAlarm() {
+        AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+        if (am != null) am.cancel(sleepAlarmIntent());
+    }
+
+    private PendingIntent sleepAlarmIntent() {
+        Intent i = new Intent(this, RadioService.class).setAction(ACTION_SLEEP_EXPIRE);
+        return PendingIntent.getService(this, REQUEST_CODE_SLEEP_EXPIRE, i,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     private void restoreVolume() {
@@ -675,7 +1372,7 @@ public class RadioService extends Service {
         if (isSleepTimerExpired() && !destroyed) {
             // D2: listener içinden player'ı serbest bırakmamak için bir sonraki döngüde durdur.
             handler.post(() -> {
-                if (!destroyed && isSleepTimerExpired()) handleStop();
+                if (!destroyed && isSleepTimerExpired()) onSleepTimerEnd("state");
             });
         }
         if (next.equals(playerState)) return;
@@ -703,6 +1400,7 @@ public class RadioService extends Service {
         } else {
             stopTick(); // PAUSED/IDLE/ERROR'da servis her saniye uyanmaz
         }
+        scheduleForegroundDetach(next);
         Log.d(TAG, "State: " + prev + " -> " + next);
         updateNotification(false);
         broadcastState();
@@ -771,7 +1469,7 @@ public class RadioService extends Service {
 
     private void onTick() {
         if (isSleepTimerExpired()) {
-            handleStop(); // D2
+            onSleepTimerEnd("tick"); // D2
             return;
         }
         checkDayChange();
@@ -846,7 +1544,7 @@ public class RadioService extends Service {
         if (!pendingStateRequests.isEmpty()) {
             List<Integer> ids = new ArrayList<>(pendingStateRequests);
             pendingStateRequests.clear();
-            if (!isForeground) {
+            if (!hasLiveSession()) {
                 for (int id : ids) stopSelfResult(id);
             }
         }
@@ -1231,7 +1929,7 @@ public class RadioService extends Service {
         if (episodeId == null || episodeId.isEmpty()) {
             Log.w(TAG, "PLAY_EPISODE: episode_id eksik, istek yok sayıldı");
             if (STATE_IDLE.equals(playerState)) {
-                handleStop();
+                handleStop(true);
             } else {
                 broadcastState();
                 updateNotification(true);
@@ -1492,7 +2190,7 @@ public class RadioService extends Service {
         if (episodeId != null && !episodeId.isEmpty() && intent.hasExtra(EXTRA_SEEK_TO_MS)) {
             handlePlayEpisode(showId, episodeId, Math.max(0L, intent.getLongExtra(EXTRA_SEEK_TO_MS, 0L)));
         } else if (idle) {
-            handleStop(); // idle yayını + stopForeground + stopSelf
+            handleStop(true); // idle yayını + stopForeground + stopSelf
         } else {
             broadcastState();
             updateNotification(true);

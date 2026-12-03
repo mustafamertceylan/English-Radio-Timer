@@ -24,7 +24,11 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // Tur 5 T10: R8 küçültme + kaynak budama. Release debug anahtarıyla imzalanır: aynı imza
+            // `adb install -r` ile dinleme geçmişini (Room) korur; başka anahtarla kurulum geçmişi siler.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -41,6 +45,7 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.common)
+    implementation(libs.media3.session)
 
     implementation(libs.room.runtime)
     annotationProcessor(libs.room.compiler)

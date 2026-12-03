@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tur 5 T12: bildirim küçük ikonu. Tek renk (beyaz + alfa; sistem yalnız alfa kanalını kullanır), 24dp.
+     Bildirim application context ile çizildiği için tema özniteliği (?attr) KULLANILMAZ.
+     Simge: ortada yayın noktası, iki yanda ikişer ses dalgası (radyo yayını). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Yayın noktası -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,9.5a2.5,2.5 0,1 1,0 5a2.5,2.5 0,1 1,0 -5z" />
+    <!-- İç dalgalar -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M8.1,8.1a5.5,5.5 0,0 0,0 7.8M15.9,8.1a5.5,5.5 0,0 1,0 7.8" />
+    <!-- Dış dalgalar -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M5.3,5.3a9.5,9.5 0,0 0,0 13.4M18.7,5.3a9.5,9.5 0,0 1,0 13.4" />
+</vector>

@@ -18,10 +18,10 @@ import java.util.Locale;
 
 /**
  * Adım 1 A10: ana ekran ve bölüm listesindeki ortak mini oynatıcı şeridi ({@code view_mini_player.xml}).
- * Servisin {@link RadioService#ACTION_STATE_UPDATE} yayınından beslenir; ▶/❚❚ = TOGGLE, ☾ = uyku zamanlayıcı
- * diyaloğu, gövde = podcast'te PlayerActivity (radyoda ekran sahibinin seçtiği davranış).
- * Faz B'de bu görünüm BottomSheetBehavior'lı sayfanın daraltılmış hâli olur; Tur 5'te veri kaynağı
- * MediaController'a geçer, görünüm bağlama kodu aynı kalır.
+ * Ekran sahibinin {@link PlaybackStateStore} gözlemcisinden {@link #bind(PlaybackSnapshot)} ile beslenir
+ * (Tur 5 T11; şeridin kendi alıcısı yok). ▶/❚❚ = TOGGLE, ☾ = uyku zamanlayıcı diyaloğu, gövde = podcast'te
+ * PlayerActivity (radyoda ekran sahibinin seçtiği davranış).
+ * Faz B'de bu görünüm BottomSheetBehavior'lı sayfanın daraltılmış hâli olur; görünüm bağlama kodu aynı kalır.
  */
 final class MiniPlayerController {
 
@@ -130,7 +130,7 @@ final class MiniPlayerController {
         return sleepRemainingMs;
     }
 
-    /** Servis yayını gelmeden önceki boş durum: son istasyon (ana ekran). */
+    /** Servis durumu gelmeden önceki boş durum: son istasyon (ana ekran). */
     void showIdle(@NonNull Station lastStation) {
         episodeMode = false;
         showId = null;
@@ -150,14 +150,14 @@ final class MiniPlayerController {
         setShown(true);
     }
 
-    /** {@link RadioService#ACTION_STATE_UPDATE} yayınını şeride uygular. */
-    void bind(@NonNull Intent intent) {
-        String state = intent.getStringExtra(RadioService.EXTRA_PLAYER_STATE);
+    /** Tur 5 T11: {@link PlaybackStateStore} anlık görüntüsünü şeride uygular. */
+    void bind(@NonNull PlaybackSnapshot snapshot) {
+        String state = snapshot.getPlayerState();
         playerState = state != null ? state : RadioService.STATE_IDLE;
-        boolean playing = intent.getBooleanExtra(RadioService.EXTRA_IS_PLAYING, false);
-        episodeMode = PlayerActivity.MEDIA_TYPE_EPISODE.equals(intent.getStringExtra(RadioService.EXTRA_MEDIA_TYPE));
-        showId = intent.getStringExtra(RadioService.EXTRA_SHOW_ID);
-        episodeId = intent.getStringExtra(RadioService.EXTRA_EPISODE_ID);
+        boolean playing = snapshot.isPlaying();
+        episodeMode = snapshot.isEpisode();
+        showId = snapshot.getShowId();
+        episodeId = snapshot.getEpisodeId();
 
         if (hideWhenIdle && RadioService.STATE_IDLE.equals(playerState)) {
             setShown(false);
@@ -166,22 +166,26 @@ final class MiniPlayerController {
         }
 
         boolean error = RadioService.STATE_ERROR.equals(playerState);
+        // T8: yeniden bağlanma / ağ bekleme metni (yalnız hata ve boşta değilken; denemeler bitince hata ipucu)
+        String retry = PlayerActivity.retryLabel(activity, snapshot);
         if (episodeMode) {
             PodcastShow show = showId != null ? PodcastCatalog.find(showId) : null;
             badge.setText(show != null ? show.id.toUpperCase(Locale.ROOT) : "");
-            title.setText(intent.getStringExtra(RadioService.EXTRA_EPISODE_TITLE));
+            title.setText(snapshot.getEpisodeTitle());
             if (error) {
                 setSubtitle(activity.getString(R.string.error_with_hint,
                         activity.getString(R.string.error_episode),
                         activity.getString(R.string.error_episode_hint)), true);
+            } else if (retry != null) {
+                setSubtitle(retry, false);
             } else {
-                float speed = intent.getFloatExtra(RadioService.EXTRA_SPEED, 1f);
+                float speed = snapshot.getSpeed();
                 setSubtitle(activity.getString(R.string.mini_status_now_playing,
                         activity.getString(PlayerActivity.stateLabel(playerState)),
                         TimeFormatter.formatSpeed(speed)), false);
             }
-            long pos = intent.getLongExtra(RadioService.EXTRA_POSITION_MS, 0L);
-            long dur = intent.getLongExtra(RadioService.EXTRA_DURATION_MS, 0L);
+            long pos = snapshot.getPositionMs();
+            long dur = snapshot.getDurationMs();
             if (dur > 0) {
                 progress.setProgress((int) Math.max(0, Math.min(1000, pos * 1000 / dur)));
                 progress.setVisibility(View.VISIBLE);
@@ -189,15 +193,15 @@ final class MiniPlayerController {
                 progress.setVisibility(View.GONE);
             }
         } else {
-            String url = intent.getStringExtra(RadioService.EXTRA_STATION_URL);
+            String url = snapshot.getStationUrl();
             Station station = StationRepository.findByUrl(url);
-            String name = intent.getStringExtra(RadioService.EXTRA_STATION_NAME);
+            String name = snapshot.getStationName();
             if (name == null && station != null) name = station.getName();
             if (name != null) title.setText(name);
             badge.setText(station != null ? station.getBadge() : "");
             progress.setVisibility(View.GONE);
             if (error) {
-                String code = intent.getStringExtra(RadioService.EXTRA_ERROR_CODE);
+                String code = snapshot.getErrorCode();
                 int msg = RadioService.ERROR_NETWORK.equals(code) ? R.string.error_network
                         : RadioService.ERROR_SOURCE.equals(code) ? R.string.error_source : R.string.error_unknown;
                 // K2: hata + tekrar deneme ipucu (▶ ya da şeride dokunmak TOGGLE ⇒ yeniden prepare)
@@ -206,9 +210,11 @@ final class MiniPlayerController {
             } else if (isIdle()) {
                 // B4: boşta son istasyon "seçili" gibi görünmesin
                 setSubtitle(activity.getString(R.string.mini_idle_last), false);
+            } else if (retry != null) {
+                setSubtitle(retry, false);
             } else {
                 String status = activity.getString(radioStateLabel(playerState));
-                String nowPlaying = intent.getStringExtra(RadioService.EXTRA_NOW_PLAYING);
+                String nowPlaying = snapshot.getNowPlaying();
                 String np = nowPlaying != null ? nowPlaying.trim() : "";
                 // §2.2: canlı yayında ICY/ID3 başlığı varsa durumla birlikte "Çalıyor · ♪ Başlık"
                 setSubtitle(np.isEmpty() ? status : activity.getString(R.string.mini_status_now_playing,
@@ -216,7 +222,7 @@ final class MiniPlayerController {
             }
         }
         renderToggle(playing);
-        renderSleep(intent.getLongExtra(RadioService.EXTRA_SLEEP_REMAINING_MS, 0L));
+        renderSleep(snapshot.getSleepRemainingMs());
         updateDescription();
         setShown(true);
     }

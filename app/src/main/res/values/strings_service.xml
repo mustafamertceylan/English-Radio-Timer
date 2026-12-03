@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tur 5 (Backend-A): RadioService'in bildirim, medya kartı ve MediaSession metinleri. Önek "svc_".
+     UI metinleri strings.xml'de; bu dosya yalnız servis tarafındadır (dosya çakışması olmasın diye ayrı). -->
+<resources>
+    <!-- T5: bildirim alt metni (subText) ve canlı yayında ICY yokken medya kartı alt başlığı -->
+    <string name="svc_today_progress">Bugün %1$s / %2$s</string>
+    <string name="svc_goal_left">Hedefe %1$s kaldı</string>
+    <string name="svc_goal_done">Hedef tamam</string>
+    <string name="svc_now_playing">♪ %1$s</string>
+    <!-- Bölüm: "Dizi adı · hız" -->
+    <string name="svc_episode_sub">%1$s · %2$s</string>
+    <!-- T8: yeniden bağlanma (player_state = connecting) -->
+    <string name="svc_retrying">Bağlantı koptu · yeniden bağlanıyor (%1$d/%2$d)</string>
+    <string name="svc_waiting_network">İnternet yok · bağlantı gelince devam edecek</string>
+    <!-- T3/T4/T6: bildirim eylemleri ve medya kartı düğmeleri -->
+    <string name="svc_action_prev_station">Önceki istasyon</string>
+    <string name="svc_action_next_station">Sonraki istasyon</string>
+    <string name="svc_action_forward10">10 sn ileri</string>
+    <string name="svc_cmd_sleep_off">Uyku zamanlayıcı</string>
+    <string name="svc_cmd_sleep_on">Uyku: %1$s</string>
+    <string name="svc_cmd_speed">Hız: %1$s</string>
+</resources>

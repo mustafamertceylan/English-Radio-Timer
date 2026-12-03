@@ -45,6 +45,9 @@
     <string name="state_playing">Çalıyor</string>
     <string name="state_paused">Duraklatıldı</string>
     <string name="state_interrupted">Başka bir uygulama sesi kullanıyor</string>
+    <!-- Tur 5 T8: otomatik yeniden bağlanma (player_state = connecting). Canlı bölgede: saniyelik geri sayım yok. -->
+    <string name="status_retrying">Bağlantı koptu · yeniden bağlanıyor (%1$d/%2$d)</string>
+    <string name="status_waiting_network">İnternet yok · bağlantı gelince devam edecek</string>
     <string name="error_network">Bağlantı hatası. İnternetinizi kontrol edin.</string>
     <string name="error_source">Bu istasyon şu an yayın vermiyor.</string>
     <string name="error_unknown">Çalma hatası oluştu.</string>

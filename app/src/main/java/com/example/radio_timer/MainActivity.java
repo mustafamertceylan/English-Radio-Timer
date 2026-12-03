@@ -124,6 +124,8 @@ public class MainActivity extends AppCompatActivity {
             todayReached = false;
             String today = DateKeys.today();
             shownDateKey = today;
+            // T11: store'un uygulama geneli filtresi de bugüne yükselir (dünün geç yayınları yok sayılır).
+            PlaybackStateStore.get(MainActivity.this).advanceDateFilter(today);
             loadTodayFromDb(preferenceHelper.getGoalFor(today));
             loadStreak();
             scheduleMidnightRefresh();
@@ -148,64 +150,67 @@ public class MainActivity extends AppCompatActivity {
         }
     };
 
-    private final BroadcastReceiver stateReceiver = new BroadcastReceiver() {
-        @Override
-        public void onReceive(Context context, Intent intent) {
-            if (!RadioService.ACTION_STATE_UPDATE.equals(intent.getAction())) return;
-            String dateKey = intent.getStringExtra(RadioService.EXTRA_DATE_KEY);
-            // T5: gösterilen günden eski bir güne ait (geç gelmiş) broadcast yok sayılır.
-            if (dateKey != null && shownDateKey != null && dateKey.compareTo(shownDateKey) < 0) return;
-            hasServiceState = true;
+    /**
+     * T11: {@link PlaybackStateStore} gözlemcisi (eski stateReceiver'ın gövdesi). Uygulama geneli eski date_key
+     * filtresi store'da; buradaki ekran-yerel kontrol gece yarısı yenilemesi (Y8) ve saat değişimi (D5) ile
+     * sıfırlanan {@link #shownDateKey}'e göre çalışır ve eski davranışı aynen korur.
+     */
+    private void onState(@NonNull PlaybackSnapshot snapshot) {
+        // EMPTY = servisten henüz yayın yok: DB'den yüklenen değerler kalır (hasServiceState işaretlenmez).
+        if (!snapshot.hasServiceState()) return;
+        String dateKey = snapshot.getDateKey();
+        // T5: gösterilen günden eski bir güne ait (geç gelmiş) yayın yok sayılır.
+        if (dateKey != null && shownDateKey != null && dateKey.compareTo(shownDateKey) < 0) return;
+        hasServiceState = true;
 
-            long millisPlayed = intent.getLongExtra(RadioService.EXTRA_MILLIS_PLAYED, 0L);
-            final String dayKey = dateKey != null ? dateKey : DateKeys.today();
-            long dailyGoal = intent.getLongExtra(RadioService.EXTRA_DAILY_GOAL, 0L);
-            if (dailyGoal <= 0) dailyGoal = preferenceHelper.getGoalFor(dayKey);
-            boolean goalReached = intent.getBooleanExtra(RadioService.EXTRA_GOAL_REACHED, false);
-            boolean isPlaying = intent.getBooleanExtra(RadioService.EXTRA_IS_PLAYING, false);
-            String playerState = intent.getStringExtra(RadioService.EXTRA_PLAYER_STATE);
-            String stationUrl = intent.getStringExtra(RadioService.EXTRA_STATION_URL);
+        long millisPlayed = snapshot.getMillisPlayed();
+        final String dayKey = dateKey != null ? dateKey : DateKeys.today();
+        long dailyGoal = snapshot.getDailyGoal();
+        if (dailyGoal <= 0) dailyGoal = preferenceHelper.getGoalFor(dayKey);
+        boolean goalReached = snapshot.isGoalReached();
+        boolean isPlaying = snapshot.isPlaying();
+        String playerState = snapshot.getPlayerState();
+        String stationUrl = snapshot.getStationUrl();
 
-            episodeMode = PlayerActivity.MEDIA_TYPE_EPISODE.equals(intent.getStringExtra(RadioService.EXTRA_MEDIA_TYPE));
-            lastIsPlaying = isPlaying;
-            showProgress(millisPlayed, dailyGoal, goalReached, dayKey);
-            miniPlayer.bind(intent);
-            if (episodeMode) {
-                // Tur 4: bölüm modu. Şerit bölümü gösterir, sayaç tamamlanınca artar; istasyon satırı vurgulanmaz.
-                showEpisodeCredit(intent, playerState);
-                stationAdapter.setPlaybackState(stationUrl, false, RadioService.STATE_IDLE);
-            } else {
-                currentShowId = null;
-                currentEpisodeId = null;
-                stationAdapter.setPlaybackState(stationUrl, isPlaying, playerState);
-                // "Son çalınan" bölümü yeni istasyona geçer (servis son istasyonu kaydetmiştir).
-                if (stationUrl != null && !stationUrl.equals(shownRecentUrl)
-                        && !stationUrl.equals(lastLiveStationUrl)) {
-                    lastLiveStationUrl = stationUrl;
-                    refreshStationList();
-                }
+        episodeMode = snapshot.isEpisode();
+        lastIsPlaying = isPlaying;
+        showProgress(millisPlayed, dailyGoal, goalReached, dayKey);
+        miniPlayer.bind(snapshot);
+        if (episodeMode) {
+            // Tur 4: bölüm modu. Şerit bölümü gösterir, sayaç tamamlanınca artar; istasyon satırı vurgulanmaz.
+            showEpisodeCredit(snapshot, playerState);
+            stationAdapter.setPlaybackState(stationUrl, false, RadioService.STATE_IDLE);
+        } else {
+            currentShowId = null;
+            currentEpisodeId = null;
+            stationAdapter.setPlaybackState(stationUrl, isPlaying, playerState);
+            // "Son çalınan" bölümü yeni istasyona geçer (servis son istasyonu kaydetmiştir).
+            if (stationUrl != null && !stationUrl.equals(shownRecentUrl)
+                    && !stationUrl.equals(lastLiveStationUrl)) {
+                lastLiveStationUrl = stationUrl;
+                refreshStationList();
             }
-            lastBroadcastStationUrl = stationUrl;
-
-            if (PlayerActivity.takeNewCredit(MainActivity.this, intent)) {
-                long creditMs = intent.getLongExtra(RadioService.EXTRA_LAST_CREDIT_MS, 0L);
-                showSnackbar(getString(R.string.credit_added, TimeFormatter.formatShort(creditMs)),
-                        Snackbar.LENGTH_LONG);
-            }
-
-            boolean refreshStreak = false;
-            if (dateKey != null && !dateKey.equals(shownDateKey)) {
-                shownDateKey = dateKey;
-                refreshStreak = true;
-            }
-            if (lastGoalReached == null || lastGoalReached != goalReached) {
-                lastGoalReached = goalReached;
-                todayReached = goalReached;
-                refreshStreak = true;
-            }
-            if (refreshStreak) loadStreak();
         }
-    };
+        lastBroadcastStationUrl = stationUrl;
+
+        if (PlayerActivity.takeNewCredit(this, snapshot)) {
+            long creditMs = snapshot.getLastCreditMs();
+            showSnackbar(getString(R.string.credit_added, TimeFormatter.formatShort(creditMs)),
+                    Snackbar.LENGTH_LONG);
+        }
+
+        boolean refreshStreak = false;
+        if (dateKey != null && !dateKey.equals(shownDateKey)) {
+            shownDateKey = dateKey;
+            refreshStreak = true;
+        }
+        if (lastGoalReached == null || lastGoalReached != goalReached) {
+            lastGoalReached = goalReached;
+            todayReached = goalReached;
+            refreshStreak = true;
+        }
+        if (refreshStreak) loadStreak();
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -299,6 +304,10 @@ public class MainActivity extends AppCompatActivity {
         // V5: kanallar servis çalışmadan da oluşsun (ayarlar ekranı kanal önemini okuyabilsin).
         NotificationChannels.ensure(this);
         ReminderScheduler.sync(this);
+
+        // T11: tek uygulama düzeyi alıcı (PlaybackStateStore); STARTED değilken teslim yok. onStart'ta gelen
+        // son değeri (çoğunlukla EMPTY) onResume'daki showInitialState + requestRefresh eskisi gibi yeniden kurar.
+        PlaybackStateStore.get(this).state().observe(this, this::onState);
 
         // §1.2: hatırlatma bildiriminin "Dinlemeye başla" eylemi. Döndürme / süreç geri yüklemesinde tekrar çalmaz.
         if (savedInstanceState == null) {
@@ -402,9 +411,6 @@ public class MainActivity extends AppCompatActivity {
         }
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         receiversRegistered = true;
-        ContextCompat.registerReceiver(this, stateReceiver,
-                new IntentFilter(RadioService.ACTION_STATE_UPDATE),
-                ContextCompat.RECEIVER_NOT_EXPORTED);
         // D5: korumalı sistem yayınları (yalnız sistem gönderebilir).
         IntentFilter timeFilter = new IntentFilter(Intent.ACTION_TIME_CHANGED);
         timeFilter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
@@ -429,7 +435,6 @@ public class MainActivity extends AppCompatActivity {
         super.onPause();
         if (receiversRegistered) {
             receiversRegistered = false;
-            unregisterReceiver(stateReceiver);
             unregisterReceiver(timeChangeReceiver);
         }
         midnightHandler.removeCallbacks(midnightRunnable);
@@ -663,15 +668,15 @@ public class MainActivity extends AppCompatActivity {
     // ===== Tur 4: bölüm modunda Bugün kartındaki kredi satırı =====
 
     /** Bölüm kimliklerini tutar; Bugün kartının "kalan" satırına kredi bilgisini yazar (eski üst kart kuralı). */
-    private void showEpisodeCredit(@NonNull Intent intent, @Nullable String state) {
-        currentShowId = intent.getStringExtra(RadioService.EXTRA_SHOW_ID);
-        currentEpisodeId = intent.getStringExtra(RadioService.EXTRA_EPISODE_ID);
-        lastEpisodePositionMs = intent.getLongExtra(RadioService.EXTRA_POSITION_MS, 0L);
+    private void showEpisodeCredit(@NonNull PlaybackSnapshot snapshot, @Nullable String state) {
+        currentShowId = snapshot.getShowId();
+        currentEpisodeId = snapshot.getEpisodeId();
+        lastEpisodePositionMs = snapshot.getPositionMs();
 
         // Kalan süre satırı yerine kredi bilgisi: "Bitince +6 dk eklenecek" ya da günlük sınır
         String credit = null;
-        long pending = intent.getLongExtra(RadioService.EXTRA_PENDING_CREDIT_MS, 0L);
-        if (PlayerActivity.CREDIT_BLOCKED_LIMIT.equals(intent.getStringExtra(RadioService.EXTRA_CREDIT_BLOCKED))) {
+        long pending = snapshot.getPendingCreditMs();
+        if (PlayerActivity.CREDIT_BLOCKED_LIMIT.equals(snapshot.getCreditBlocked())) {
             credit = getString(R.string.credit_limit);
         } else if (pending > 0 && RadioService.STATE_COMPLETED.equals(state)) {
             credit = getString(R.string.credit_not_enough, TimeFormatter.formatShort(pending)); // Q1
@@ -702,14 +707,9 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    /** T11: ACTION_REQUEST_STATE store üzerinden (arka plan kısıtında DB'den yüklenen değerler kalır). */
     private void requestServiceState() {
-        Intent intent = new Intent(this, RadioService.class);
-        intent.setAction(RadioService.ACTION_REQUEST_STATE);
-        try {
-            startService(intent);
-        } catch (IllegalStateException e) {
-            // Arka plan kısıtı: DB'den yüklenen değerler gösterilmeye devam eder.
-        }
+        PlaybackStateStore.get(this).requestRefresh(this);
     }
 
     private void startForegroundServiceCompat(Intent intent) {
