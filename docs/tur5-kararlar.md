@@ -67,3 +67,13 @@ Redmi (API 35, HyperOS) doğrulaması: `docs/tur5-ekler/tur5-dogrulama.md`. Geç
 | R5 | V5-53 | **Metin düzeltmesi.** Yedek uyku alarmının penceresi cihazda ~11 dk; kod yorumu ve T9 metni "en çok ~10–15 dk gecikebilir; çalarken wake lock sayesinde kesin" olarak düzeltilir. | Backend-A |
 | R6 | Ürün sahibi isteği (2026-12-03) | **Sürümleme:** her doğrulanmış tur küçük sürümü artırır; Faz A = 1.1.0 (geriye dönük etiket), **Tur 5 = 1.2.0** (`versionCode 3`, `versionName "1.2.0"`), push'ta `v1.2.0` etiketi. Hakkında alt bilgisi sabit "1.0" yerine `versionName`'den okunur. CLAUDE.md günlüğüne sürüm yazılır. | Backend-A (gradle), PM (etiket, Hakkında) |
 | — | V5-54, V5-57, V5-58 | **BACKLOG / bilgi.** Duraklatılmışken 3 sn'de bir durum gönderimi; MIUI ilk kurulum reddi; kulaklık çift basış = sonraki istasyon (T4'e uygun, ürün sahibine bildirilecek). | — |
+
+## 8. Tur 5-b doğrulaması ve kapanış (2026-12-03, sürüm 1.2.0)
+Redmi (API 35, HyperOS), `docs/tur5-ekler/tur5-dogrulama2.md`: R1 (özel düğmeler: canlı Uyku/Kapat, bölüm ⟲10/⟳10/Hız/Kapat; döngüler ve Kapat çalışıyor), R2 (10 dk'da oturum kapanıyor, kaydırılabilir "Devam et" bildirimi; dokununca uygulama açılıyor; bölümde konum korunuyor), R3 (yeniden bağlanırken ERROR yok), R4 kısmen (podcast küçük ikonu kulaklık), R5, R6 (Hakkında "1.2.0") GEÇTİ. Medya tuşlarında gerileme yok; release APK `install -r` + istasyon + bölüm + palet sorunsuz. FATAL/ANR yok. Kilit ekranı bu turda denenmedi (PIN kilidi); kart bildirim panelinden doğrulandı.
+
+**Backlog (Tur 5'ten kalan):**
+- V5-61 (Orta): HyperOS "Devam et" bildirimini daraltılmış gösteriyor; ▶/✕ yalnız elle genişletince görünür. Öneri: bildirime dokunma MainActivity'yi `EXTRA_AUTO_PLAY` ile açsın (hatırlatmadaki yol).
+- V5-62: yeniden bağlanırken duraklatınca platform durumu NONE (READY/PAUSED olmalı).
+- V5-63: HyperOS canlı kartında 00:00 çubuğu (Media3 1.9.4 DURATION=-1 yazıyor).
+- V5-64: "Devam et" bildirimi uygulama simgesine rozet ekliyor (`setShowBadge(false)`).
+- Kilit ekranı görünümü cihazda ayrıca görülecek.
