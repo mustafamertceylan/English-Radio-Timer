@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Adım 1 A10: ortak mini oynatıcı şeridi (ana ekran + bölüm listesi; MiniPlayerController bağlar).
      Zemin nötr surfaceContainerHigh (vurgu değil); tek Filled öğe ▶/❚❚.
-     Faz B: bu kök BottomSheetBehavior'lı sayfanın daraltılmış (peek) hâli olacak; alt dolguya
-     MiniPlayerController navigation bar payını ekler. -->
+     Faz B1: oynatıcı sayfasının (view_player_sheet) daraltılmış (peek) hâli; nav bar payı sayfa köküne verilir.
+     S6: ☾ düğmesi kalktı (uyku sayfadan kurulur); yalnız kalan süre göstergesi kalır. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -11,11 +11,8 @@
     android:layout_height="wrap_content"
     android:background="?attr/colorSurfaceContainerHigh"
     android:clickable="true"
-    android:elevation="3dp"
     android:focusable="false"
-    android:orientation="vertical"
-    android:visibility="gone"
-    tools:visibility="visible">
+    android:orientation="vertical">
 
     <!-- Podcast'te bölüm konumu (2dp); radyoda (canlı) gizli -->
     <com.google.android.material.progressindicator.LinearProgressIndicator
@@ -42,7 +39,7 @@
         android:paddingStart="8dp"
         android:paddingEnd="12dp">
 
-        <!-- Gövde: tek odak birimi. Podcast'te oynatıcıyı açar; radyoda ekran sahibine göre davranır. -->
+        <!-- Gövde: tek odak birimi. Radyoda sayfayı açar; podcast'te PlayerActivity'yi açar (B1). -->
         <LinearLayout
             android:id="@+id/miniPlayerBody"
             android:layout_width="0dp"
@@ -104,25 +101,19 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Uyku zamanlayıcı: ikon + (etkinse) kalan süre -->
+        <!-- Uyku zamanlayıcı göstergesi (etkinse "☾ 14 dk"); dokunulamaz, gövde açıklamasına eklenir -->
         <TextView
             android:id="@+id/miniPlayerSleepText"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginEnd="4dp"
+            android:importantForAccessibility="no"
             android:maxLines="1"
             android:textColor="?attr/colorOnSurfaceVariant"
             android:textSize="12sp"
             android:visibility="gone"
-            tools:text="14 dk"
+            tools:text="☾ 14 dk"
             tools:visibility="visible" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/miniPlayerSleep"
-            style="@style/Widget.RadioTimer.IconButton"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:contentDescription="@string/cd_sleep_timer"
-            app:icon="@drawable/ic_sleep" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/miniPlayerToggle"

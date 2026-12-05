@@ -205,6 +205,13 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
     private static final int REQUEST_CODE_PLAY_EPISODE = 8;
     private static final int REQUEST_CODE_DISMISS = 9;
     private static final int REQUEST_CODE_SLEEP_EXPIRE = 10;
+    /**
+     * Faz B1 S10: getActivity request code'ları. Kutlama bildirimi rc 0 (oynatıcıyı açmaz), ReminderReceiver 10/11;
+     * extra'lar filterEquals'a girmediği için oynatıcıyı açan PendingIntent'ler ayrı kodla üretilir.
+     */
+    private static final int REQUEST_CODE_OPEN_MAIN_PLAYER = 12;
+    private static final int REQUEST_CODE_RESUME_MAIN = 13;
+    private static final int REQUEST_CODE_RESUME_EPISODE = 14;
     private static final long REPLAY_MS = 10_000L;
     /** T6: bildirim kaydırılınca gelen STOP (getService; ön plana geçilmez). */
     private static final String EXTRA_DISMISSED = "dismissed";
@@ -2021,7 +2028,7 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
                 .setContentText(getString(R.string.svc_resume_text))
                 .setSubText(currentDayKey != null ? todayProgressText() : null)
                 .setLargeIcon(notificationLargeIcon())
-                .setContentIntent(contentIntentForMode())
+                .setContentIntent(resumeContentIntent())
                 .setOnlyAlertOnce(true)
                 .setShowWhen(false)
                 .setOngoing(false)
@@ -2149,11 +2156,35 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
             return episodeContentIntent;
         }
         if (mainContentIntent == null) {
+            // Faz B1 S10: radyoda bildirim/kilit ekranı/kart dokunuşu ana ekranı oynatıcı sayfası açık getirir.
             Intent openApp = new Intent(this, MainActivity.class)
-                    .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            mainContentIntent = PendingIntent.getActivity(this, 0, openApp, PendingIntent.FLAG_IMMUTABLE);
+                    .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    .putExtra(MainActivity.EXTRA_OPEN_PLAYER, true);
+            mainContentIntent = PendingIntent.getActivity(this, REQUEST_CODE_OPEN_MAIN_PLAYER, openApp,
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         }
         return mainContentIntent;
+    }
+
+    /**
+     * Faz B1 S10 (V5-61): "Devam et" bildiriminin içerik dokunuşu; çalma bildiriminin PendingIntent'inden AYRI
+     * (yoksa duraklatılmış çalma bildirimine dokunmak da çalmayı başlatırdı). Canlı: Main + AUTO_PLAY (son istasyon)
+     * + OPEN_PLAYER. Bölüm: PlayerActivity autoplay (servis PLAY_EPISODE ile kaldığı yerden sürdürür).
+     */
+    private PendingIntent resumeContentIntent() {
+        int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
+        String showId = currentShowId;
+        String episodeId = currentEpisode != null ? currentEpisode.id : requestedEpisodeId;
+        if (episodeMode && showId != null && episodeId != null) {
+            return TaskStackBuilder.create(this)
+                    .addNextIntentWithParentStack(PlayerActivity.intent(this, showId, episodeId, true))
+                    .getPendingIntent(REQUEST_CODE_RESUME_EPISODE, flags);
+        }
+        Intent openApp = new Intent(this, MainActivity.class)
+                .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(ReminderScheduler.EXTRA_AUTO_PLAY, true)
+                .putExtra(MainActivity.EXTRA_OPEN_PLAYER, true);
+        return PendingIntent.getActivity(this, REQUEST_CODE_RESUME_MAIN, openApp, flags);
     }
 
     private String notificationTitle() {

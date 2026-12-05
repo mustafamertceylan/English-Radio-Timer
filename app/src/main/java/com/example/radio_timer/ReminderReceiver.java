@@ -132,7 +132,11 @@ public class ReminderReceiver extends BroadcastReceiver {
         Intent open = new Intent(app, MainActivity.class)
                 .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                         | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        if (autoPlay) open.putExtra(ReminderScheduler.EXTRA_AUTO_PLAY, true);
+        if (autoPlay) {
+            open.putExtra(ReminderScheduler.EXTRA_AUTO_PLAY, true);
+            // Faz B1 S10: "Dinlemeye başla" oynatıcı sayfasını açık getirir; bildirim gövdesi açmaz.
+            open.putExtra(MainActivity.EXTRA_OPEN_PLAYER, true);
+        }
         return PendingIntent.getActivity(app, requestCode, open,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }

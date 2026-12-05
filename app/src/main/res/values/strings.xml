@@ -338,4 +338,37 @@
     <string name="today_less_than_minute">1 dakikadan az</string>
     <!-- Faz A-c: oynatıcıda tek satırlık senkron ipucu -->
     <string name="transcript_sync_hint_short">Dokun: oradan dinle · Uzun bas: seç</string>
+    <!-- Faz B1: sürüklenebilir oynatıcı (S4–S8) -->
+    <string name="player_sheet_title">Şu an çalıyor</string>
+    <string name="player_sheet_pane">Oynatıcı</string>
+    <string name="state_sheet_expanded">Oynatıcı açık</string>
+    <string name="state_sheet_collapsed">Oynatıcı küçültülmüş</string>
+    <string name="cd_player_collapse">Oynatıcıyı küçült</string>
+    <string name="player_live">● CANLI</string>
+    <string name="player_status_live">%1$s · %2$s</string>
+    <string name="cd_player_live_state">Canlı yayın, %1$s</string>
+    <string name="player_meta">%1$s · %2$s</string>
+    <string name="cd_player_identity">%1$s. %2$s</string>
+    <string name="cd_now_playing_full">Şu an çalan: %1$s</string>
+    <string name="player_goal_done">Hedef tuttu ✓</string>
+    <string name="player_goal_over">Hedef tuttu ✓ · +%1$s fazla</string>
+    <string name="player_weekend_suffix">%1$s (hafta sonu)</string>
+    <string name="player_counter_note">Sayaç yalnız ses çalarken ilerler</string>
+    <string name="cd_player_goal">Bugün %1$s, hedef %2$s, yüzde %3$d.</string>
+    <string name="cd_prev_station">Önceki istasyon: %1$s</string>
+    <string name="cd_next_station">Sonraki istasyon: %1$s</string>
+    <string name="cd_prev_station_plain">Önceki istasyon</string>
+    <string name="cd_next_station_plain">Sonraki istasyon</string>
+    <string name="cd_resume">Devam et</string>
+    <string name="player_sleep">Uyku</string>
+    <string name="player_sleep_fading">Ses azalıyor</string>
+    <string name="player_close">Kapat</string>
+    <string name="cd_player_close">Oynatmayı kapat</string>
+    <string name="status_interrupted">Bekleniyor · başka bir ses çalıyor</string>
+    <string name="status_error_station">Bu istasyona bağlanılamadı</string>
+    <string name="status_fading">%1$s · ses azalıyor</string>
+    <string name="player_retry">Yeniden dene</string>
+    <string name="snackbar_playback_closed">Oynatma kapatıldı</string>
+    <string name="mini_sleep_indicator">☾ %1$s</string>
+    <string name="a11y_about">yaklaşık</string>
 </resources>

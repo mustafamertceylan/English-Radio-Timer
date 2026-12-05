@@ -59,7 +59,8 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
     private TextView stateText;
     private MaterialButton stateRetry;
 
-    private MiniPlayerController miniPlayer;
+    /** Faz B1: oynatıcı sayfası; burada yalnız mini (S7: genişlemez, boşta gizli). */
+    private PlayerSheetController sheet;
     /** Adım 1: ThemeHelper.apply'ın uyguladığı palet; onResume'da değiştiyse recreate. */
     @Nullable private String appliedPalette;
     private boolean receiversRegistered = false;
@@ -145,8 +146,9 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
         listBasePaddingBottom = recyclerView.getPaddingBottom();
 
         // A10: ana ekranla aynı mini oynatıcı; oturum yokken gizli. Radyoda gövde ana ekranı açar.
-        miniPlayer = new MiniPlayerController(this, true);
-        miniPlayer.setLayoutListener(this::updateListBottomPadding);
+        // S7: podcast'te mini → PlayerActivity; radyoda → ana ekran (sayfa açık, EXTRA_OPEN_PLAYER).
+        sheet = new PlayerSheetController(this, true, false);
+        sheet.setLayoutListener(this::updateListBottomPadding);
         applyInsets();
 
         load(false);
@@ -382,13 +384,14 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
         // T11: EMPTY = servisten henüz yayın yok (eski alıcı bu durumda hiçbir şey almazdı).
         if (!snapshot.hasServiceState()) return;
         adapter.setCurrentEpisode(snapshot.isEpisode() ? snapshot.getEpisodeId() : null);
-        miniPlayer.bind(snapshot);
+        sheet.bind(snapshot);
 
         if (PlayerActivity.takeNewCredit(this, snapshot)) {
             long ms = snapshot.getLastCreditMs();
             Snackbar bar = Snackbar.make(recyclerView, getString(R.string.credit_added, TimeFormatter.formatShort(ms)),
                     Snackbar.LENGTH_LONG);
-            if (miniPlayer.isShown()) bar.setAnchorView(miniPlayer.getView());
+            View anchor = sheet.snackbarAnchor();
+            if (anchor != null) bar.setAnchorView(anchor);
             bar.show();
             loadStates();
         }
@@ -404,16 +407,18 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
                     | WindowInsetsCompat.Type.displayCutout());
             appBar.setPadding(0, bars.top, 0, 0);
             v.setPadding(bars.left, 0, bars.right, 0);
-            miniPlayer.setSystemInsets(0, 0, bars.bottom);
+            sheet.setSystemInsets(0, bars.top, 0, bars.bottom);
             navBarInset = bars.bottom;
             updateListBottomPadding();
             return WindowInsetsCompat.CONSUMED;
         });
     }
 
-    /** Mini oynatıcı listenin altında ayrı satırdır; gizliyken liste nav bar payı kadar boşluk bırakır. */
+    /** Oynatıcı sayfası listenin üstüne biner: görünürken peek, gizliyken nav bar payı kadar alt boşluk. */
     private void updateListBottomPadding() {
-        int target = listBasePaddingBottom + (miniPlayer.isShown() ? 0 : navBarInset);
+        // Faz B1: sayfa listenin üstüne biner; görünürken dolgu = peek (mini + nav bar)
+        int target = listBasePaddingBottom
+                + (sheet.isShown() ? Math.max(sheet.collapsedHeight(), navBarInset) : navBarInset);
         if (recyclerView.getPaddingBottom() == target) return;
         recyclerView.setPadding(recyclerView.getPaddingLeft(), recyclerView.getPaddingTop(),
                 recyclerView.getPaddingRight(), target);

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Adım 1 Faz A: üst çubuk (Takvim + Ayarlar) · "Bugün" kartı · sekmeler · bölge chip'leri · liste ·
-     altta mini oynatıcı. Kök CoordinatorLayout: Faz B'de mini oynatıcı BottomSheetBehavior'lı sayfa olur.
+     altta sürüklenebilir oynatıcı sayfası (Faz B1; kök CoordinatorLayout'un iki doğrudan çocuğu: içerik + sayfa).
      Inset'ler MainActivity.applyInsets()'te dağıtılır (üst çubuk: status bar; mini oynatıcı / liste: nav bar). -->
 <androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -214,10 +214,6 @@
             app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
     </LinearLayout>
 
-    <!-- A10: geçici mini oynatıcı (Faz B'de sürüklenebilir sayfa) -->
-    <include
-        layout="@layout/view_mini_player"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom" />
+    <!-- Faz B1 S1: sürüklenebilir oynatıcı (mini = peek; kökün ikinci ve son doğrudan çocuğu) -->
+    <include layout="@layout/view_player_sheet" />
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

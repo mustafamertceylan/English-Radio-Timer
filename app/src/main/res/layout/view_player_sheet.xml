@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Faz B1 S1: sürüklenebilir oynatıcı sayfası (ana ekran + bölüm listesi; PlayerSheetController bağlar).
+     CoordinatorLayout'un doğrudan çocuğu, match_parent. Daraltılmışken yalnız üstteki mini oynatıcı
+     (peek = mini yüksekliği + nav bar) görünür; açıkken playerFull. Görünürlük yalnız sayfa durumu ile
+     yönetilir (kök asla GONE olmaz). Alt/yan sistem payları köke, üst pay playerFull'e koddan verilir. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/playerSheet"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/colorSurfaceContainerHigh"
+    android:clickable="true"
+    android:elevation="3dp"
+    android:focusable="false"
+    app:layout_behavior="com.example.radio_timer.PlayerSheetBehavior">
+
+    <FrameLayout
+        android:id="@+id/playerFull"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="noHideDescendants"
+        android:visibility="invisible">
+
+        <include layout="@layout/view_player_full_radio" />
+    </FrameLayout>
+
+    <include
+        layout="@layout/view_mini_player"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top" />
+</FrameLayout>

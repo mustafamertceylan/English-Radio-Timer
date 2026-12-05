@@ -19,9 +19,11 @@ import java.util.Locale;
 /**
  * Adım 1 A10: ana ekran ve bölüm listesindeki ortak mini oynatıcı şeridi ({@code view_mini_player.xml}).
  * Ekran sahibinin {@link PlaybackStateStore} gözlemcisinden {@link #bind(PlaybackSnapshot)} ile beslenir
- * (Tur 5 T11; şeridin kendi alıcısı yok). ▶/❚❚ = TOGGLE, ☾ = uyku zamanlayıcı diyaloğu, gövde = podcast'te
- * PlayerActivity (radyoda ekran sahibinin seçtiği davranış).
- * Faz B'de bu görünüm BottomSheetBehavior'lı sayfanın daraltılmış hâli olur; görünüm bağlama kodu aynı kalır.
+ * (Tur 5 T11; şeridin kendi alıcısı yok). ▶/❚❚ = TOGGLE, gövde = podcast'te PlayerActivity (radyoda ekran
+ * sahibinin seçtiği davranış: ana ekranda sayfayı açar).
+ * Faz B1: oynatıcı sayfasının ({@link PlayerSheetController}) daraltılmış hâli. Kök görünürlüğü değişmez;
+ * "gösterilsin mi" bilgisi {@link #isShown()} + {@link LayoutListener} ile sayfaya iletilir (sayfa durumu).
+ * S6: ☾ düğmesi kalktı; uyku diyaloğu ({@link #showSleepTimerDialog()}) sayfadan açılır, şeritte gösterge kalır.
  */
 final class MiniPlayerController {
 
@@ -44,13 +46,11 @@ final class MiniPlayerController {
     private final TextView title;
     private final TextView subtitle;
     private final TextView sleepText;
-    private final MaterialButton sleepButton;
     private final MaterialButton toggle;
     private final LinearProgressIndicator progress;
     private final boolean hideWhenIdle;
-    private final int basePaddingBottom;
-    private final int basePaddingLeft;
-    private final int basePaddingRight;
+    /** Şerit gösterilmeli mi (bölüm listesinde boşta false ⇒ sayfa gizlenir). */
+    private boolean shown;
 
     @Nullable private RadioBodyAction radioBodyAction;
     @Nullable private LayoutListener layoutListener;
@@ -73,20 +73,16 @@ final class MiniPlayerController {
         title = activity.findViewById(R.id.miniPlayerTitle);
         subtitle = activity.findViewById(R.id.miniPlayerSubtitle);
         sleepText = activity.findViewById(R.id.miniPlayerSleepText);
-        sleepButton = activity.findViewById(R.id.miniPlayerSleep);
         toggle = activity.findViewById(R.id.miniPlayerToggle);
         progress = activity.findViewById(R.id.miniPlayerProgress);
-        basePaddingBottom = root.getPaddingBottom();
-        basePaddingLeft = root.getPaddingLeft();
-        basePaddingRight = root.getPaddingRight();
 
+        // S6: ▶/❚❚ yalnız oynat/duraklat (sayfayı açmaz)
         toggle.setOnClickListener(v -> PlayerActivity.toggle(activity));
-        sleepButton.setOnClickListener(v -> showSleepTimerDialog());
         activity.findViewById(R.id.miniPlayerBody).setOnClickListener(v -> onBodyClick());
         root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             if (b - t != ob - ot) notifyLayout();
         });
-        root.setVisibility(hideWhenIdle ? View.GONE : View.VISIBLE);
+        shown = !hideWhenIdle;
     }
 
     void setRadioBodyAction(@Nullable RadioBodyAction action) {
@@ -97,24 +93,32 @@ final class MiniPlayerController {
         layoutListener = listener;
     }
 
-    /** Sistem çubuğu payları: alt (navigation bar) şeridin zemini altına uzar, içerik üstte kalır. */
-    void setSystemInsets(int left, int right, int bottom) {
-        root.setPadding(basePaddingLeft + left, root.getPaddingTop(), basePaddingRight + right,
-                basePaddingBottom + bottom);
-    }
-
     @NonNull
     View getView() {
         return root;
     }
 
+    /** Şerit gösterilmeli mi (sayfa gizli değil). Kökün görünürlüğü değil, sayfa kuralı (S1). */
     boolean isShown() {
-        return root.getVisibility() == View.VISIBLE;
+        return shown;
     }
 
-    /** Görünürken şeridin yüksekliği (nav bar payı dahil); gizliyse 0. */
-    int visibleHeight() {
-        return isShown() ? root.getHeight() : 0;
+    /** Şeridin kendi yüksekliği (nav bar payı hariç; peek = bu + nav bar). */
+    int measuredHeight() {
+        return root.getHeight() > 0 ? root.getHeight() : root.getMeasuredHeight();
+    }
+
+    /** S8: yalnız görünen taraf canlı bölge olsun (TalkBack aynı durumu iki kez okumasın). */
+    void setLiveRegionActive(boolean active) {
+        androidx.core.view.ViewCompat.setAccessibilityLiveRegion(subtitle, active
+                ? androidx.core.view.ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE
+                : androidx.core.view.ViewCompat.ACCESSIBILITY_LIVE_REGION_NONE);
+    }
+
+    /** Gövde (TalkBack odağının döneceği yer). */
+    @NonNull
+    View getBody() {
+        return activity.findViewById(R.id.miniPlayerBody);
     }
 
     boolean isEpisodeMode() {
@@ -252,21 +256,20 @@ final class MiniPlayerController {
 
     private void renderSleep(long remainingMs) {
         sleepRemainingMs = Math.max(0L, remainingMs);
-        // B4: boşta uyku düğmesi gizli (işlevsiz soluk ikon yerine)
         boolean enabled = !RadioService.STATE_IDLE.equals(playerState);
-        sleepButton.setVisibility(enabled ? View.VISIBLE : View.GONE);
-        sleepButton.setEnabled(enabled);
         if (enabled && sleepRemainingMs > 0) {
-            // C5: yalnız süre ("14 dk"); ekran okuyucu için tam cümle.
-            String remaining = TimeFormatter.formatGoal(TimeFormatter.roundUpToMinute(sleepRemainingMs));
-            sleepText.setText(remaining);
+            // C5 + S6: yalnız gösterge ("☾ 14 dk"); ekran okuyucu için gövde açıklamasına eklenir.
+            sleepText.setText(activity.getString(R.string.mini_sleep_indicator, sleepRemainingText()));
             sleepText.setVisibility(View.VISIBLE);
-            sleepButton.setContentDescription(activity.getString(R.string.cd_sleep_remaining, remaining));
         } else {
             sleepText.setVisibility(View.GONE);
-            sleepButton.setContentDescription(activity.getString(R.string.cd_sleep_timer));
         }
-        sleepText.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    }
+
+    /** Uyku kalan süresi ("14 dk", yukarı yuvarlanmış; mini ve sayfa aynı). */
+    @NonNull
+    String sleepRemainingText() {
+        return TimeFormatter.formatGoal(TimeFormatter.roundUpToMinute(sleepRemainingMs));
     }
 
     /** TalkBack: gövde tek odak — "Şimdi çalıyor: X, durum. Podcast'te oynatıcıyı açar." */
@@ -275,17 +278,20 @@ final class MiniPlayerController {
         String desc = !episodeMode && isIdle()
                 ? activity.getString(R.string.cd_mini_player_idle, title.getText())
                 : activity.getString(R.string.cd_mini_player, title.getText(), subtitle.getText());
+        if (sleepText.getVisibility() == View.VISIBLE) {
+            desc = desc + ". " + activity.getString(R.string.cd_sleep_remaining, sleepRemainingText());
+        }
         body.setContentDescription(desc);
+        // Faz B1 S6: gövde her modda oynatıcıyı açar (radyoda sayfa, podcast'te PlayerActivity).
         androidx.core.view.ViewCompat.replaceAccessibilityAction(body,
                 androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
-                activity.getString(episodeMode ? R.string.a11y_open_player
-                        : radioBodyAction != null ? R.string.cd_play_pause : R.string.a11y_open_radio), null);
+                activity.getString(R.string.a11y_open_player), null);
     }
 
+    /** S1/S2: kök GONE yapılmaz (Behavior bozulur); sayfa durumu bu bayrağa göre değişir. */
     private void setShown(boolean shown) {
-        int v = shown ? View.VISIBLE : View.GONE;
-        if (root.getVisibility() == v) return;
-        root.setVisibility(v);
+        if (this.shown == shown) return;
+        this.shown = shown;
         notifyLayout();
     }
 
@@ -299,14 +305,17 @@ final class MiniPlayerController {
         } else if (radioBodyAction != null) {
             radioBodyAction.onRadioBodyClick();
         } else {
+            // S7: bölüm listesinde radyo ⇒ ana ekran, oynatıcı sayfası açık
             activity.startActivity(new Intent(activity, MainActivity.class)
+                    .putExtra(MainActivity.EXTRA_OPEN_PLAYER, true)
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         }
     }
 
     // ===== Uyku zamanlayıcı (B3) =====
 
-    private void showSleepTimerDialog() {
+    /** Uyku diyaloğu (S6: tam görünümdeki Uyku düğmesinden açılır). */
+    void showSleepTimerDialog() {
         if (RadioService.STATE_IDLE.equals(playerState)) return;
         final boolean active = sleepRemainingMs > 0;
         String[] items = new String[SLEEP_OPTIONS.length + (active ? 1 : 0)];

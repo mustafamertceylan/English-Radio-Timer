@@ -90,6 +90,31 @@ public class StationAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
 
     /** Bölge sabitinin ya da filtre grubunun Türkçe adı (chip'ler ve başlıklar). */
     @StringRes
+    /**
+     * F3: "Tür · ~Seviye" (bölge yazılmaz). Türü zaten "Müzik ağırlıklı" olan istasyonda tür tekrarlanmaz.
+     * Liste satırı ve oynatıcı sayfası ({@link #fullMetaLine}) aynı kaynaktan üretir.
+     */
+    @NonNull
+    static String metaLine(@NonNull Context ctx, @NonNull Station station) {
+        String genre = ctx.getString(station.getGenreRes());
+        String music = ctx.getString(R.string.station_music_heavy);
+        return station.isMusicHeavy() && genre.equals(music)
+                ? ctx.getString(R.string.station_meta_no_genre, station.getLevel())
+                : ctx.getString(R.string.station_meta, genre, station.getLevel());
+    }
+
+    /** Faz B1 S4: "Bölge · Tür · ~Seviye" (+ "· Müzik ağırlıklı"; listedeki etiketle aynı). */
+    @NonNull
+    static String fullMetaLine(@NonNull Context ctx, @NonNull Station station) {
+        String meta = ctx.getString(R.string.player_meta,
+                ctx.getString(regionLabel(station.getRegion())), metaLine(ctx, station));
+        String music = ctx.getString(R.string.station_music_heavy);
+        if (station.isMusicHeavy() && !meta.contains(music)) {
+            meta = ctx.getString(R.string.player_meta, meta, music);
+        }
+        return meta;
+    }
+
     static int regionLabel(@Nullable String region) {
         if (Station.REGION_UK.equals(region)) return R.string.region_uk;
         if (Station.REGION_NA.equals(region)) return R.string.region_na;
@@ -133,13 +158,8 @@ public class StationAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
 
         holder.stationName.setText(station.getName());
         holder.stationBadge.setText(station.getBadge());
-        String genre = ctx.getString(station.getGenreRes());
         String music = ctx.getString(R.string.station_music_heavy);
-        // F3: "Tür · ~Seviye" (bölge yazılmaz). Türü zaten "Müzik ağırlıklı" olan istasyonda tür
-        // tekrarlanmaz; yalnız ayrı etiket kalır.
-        String meta = station.isMusicHeavy() && genre.equals(music)
-                ? ctx.getString(R.string.station_meta_no_genre, station.getLevel())
-                : ctx.getString(R.string.station_meta, genre, station.getLevel());
+        String meta = metaLine(ctx, station);
         holder.stationMeta.setText(meta);
         holder.stationMusic.setVisibility(station.isMusicHeavy() ? View.VISIBLE : View.GONE);
 

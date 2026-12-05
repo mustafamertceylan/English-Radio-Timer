@@ -46,6 +46,9 @@ import java.util.Map;
 
 public class MainActivity extends AppCompatActivity {
 
+    /** Faz B1: bildirim/servis ana ekranı açarken oynatıcı sayfasını genişletir (Backend kullanır). */
+    public static final String EXTRA_OPEN_PLAYER = "open_player";
+
     private static final int PERMISSION_REQUEST_CODE = 100;
 
     private StationAdapter stationAdapter;
@@ -63,7 +66,8 @@ public class MainActivity extends AppCompatActivity {
     /** ThemeHelper.apply'ın uyguladığı palet; onResume'da değiştiyse recreate. */
     @Nullable private String appliedPalette;
     private boolean receiversRegistered = false;
-    private MiniPlayerController miniPlayer;
+    /** Faz B1: sürüklenebilir oynatıcı (mini oynatıcıyı sarar). */
+    private PlayerSheetController sheet;
     private int navBarInset = 0;
     private int listBasePaddingBottom;
     /** Bugün kartının erişilebilirlik metni parçaları. */
@@ -175,7 +179,7 @@ public class MainActivity extends AppCompatActivity {
         episodeMode = snapshot.isEpisode();
         lastIsPlaying = isPlaying;
         showProgress(millisPlayed, dailyGoal, goalReached, dayKey);
-        miniPlayer.bind(snapshot);
+        sheet.bind(snapshot);
         if (episodeMode) {
             // Tur 4: bölüm modu. Şerit bölümü gösterir, sayaç tamamlanınca artar; istasyon satırı vurgulanmaz.
             showEpisodeCredit(snapshot, playerState);
@@ -266,15 +270,16 @@ public class MainActivity extends AppCompatActivity {
             return false;
         });
 
-        // A10: mini oynatıcı (her zaman görünür; boşta son istasyon). Radyoda gövdeye dokunma = oynat/duraklat
-        // (eski üst kartın davranışı; hata durumunda TOGGLE yeniden prepare eder).
-        miniPlayer = new MiniPlayerController(this, false);
-        miniPlayer.setRadioBodyAction(() -> PlayerActivity.toggle(this));
-        miniPlayer.setLayoutListener(this::updateListBottomPadding);
+        // A10 + Faz B1: oynatıcı sayfası; mini her zaman görünür (boşta son istasyon). S6: radyoda gövdeye
+        // dokunma sayfayı açar (boştaysa son istasyonu çalar + açar); ▶/❚❚ yalnız oynat/duraklat.
+        sheet = new PlayerSheetController(this, false, true);
+        sheet.setHost(this::playLastStation);
+        sheet.setLayoutListener(this::updateListBottomPadding);
 
         // İstasyon listesi tek kaynaktan (H6)
         stationRecyclerView.setLayoutManager(new LinearLayoutManager(this));
-        stationAdapter = new StationAdapter(this::playStation);
+        // S6: istasyona dokunma çalar + sayfayı açar (zaten çalıyorsa yalnız açar).
+        stationAdapter = new StationAdapter(station -> playStation(station, true));
         stationRecyclerView.setAdapter(stationAdapter);
         setupRegionChips();
         podcastShowAdapter = new PodcastShowAdapter(new PodcastShowAdapter.Listener() {
@@ -310,9 +315,13 @@ public class MainActivity extends AppCompatActivity {
         PlaybackStateStore.get(this).state().observe(this, this::onState);
 
         // §1.2: hatırlatma bildiriminin "Dinlemeye başla" eylemi. Döndürme / süreç geri yüklemesinde tekrar çalmaz.
+        // S10: EXTRA_OPEN_PLAYER da tek kullanımlık (döndürmede sayfa durumunu CoordinatorLayout korur).
         if (savedInstanceState == null) {
+            boolean open = consumeOpenPlayer(getIntent());
             handleAutoPlay(getIntent());
+            if (open) sheet.expand();
         } else {
+            consumeOpenPlayer(getIntent());
             consumeAutoPlay(getIntent());
         }
     }
@@ -348,10 +357,38 @@ public class MainActivity extends AppCompatActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        boolean open = consumeOpenPlayer(intent);
         handleAutoPlay(intent);
+        if (open) sheet.expand();
     }
 
-    private void playStation(@NonNull Station station) {
+    /** S10: EXTRA_OPEN_PLAYER varsa intent'ten siler; sayfa açılmalıysa true (son uygulamalardan açılışta false). */
+    private static boolean consumeOpenPlayer(@Nullable Intent intent) {
+        if (intent == null || !intent.getBooleanExtra(EXTRA_OPEN_PLAYER, false)) return false;
+        intent.removeExtra(EXTRA_OPEN_PLAYER);
+        return (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0;
+    }
+
+    /** Boştaki mini'ye dokunma (A4-77): son istasyon (listede yoksa varsayılan) çalar + sayfa açılır. */
+    private void playLastStation() {
+        Station station = StationRepository.findByUrl(preferenceHelper.getLastStationUrl());
+        if (station == null) station = StationRepository.getDefault();
+        playStation(station, true);
+    }
+
+    /**
+     * @param expand true: oynatıcı sayfası açılır (S6). Zaten çalan / bağlanan istasyonsa servise komut
+     *               gönderilmez (handlePlayStation aynı URL'de toggle yapar) — yalnız sayfa açılır.
+     */
+    private void playStation(@NonNull Station station, boolean expand) {
+        PlaybackSnapshot current = PlaybackStateStore.get(this).current();
+        if (current.hasServiceState() && !current.isEpisode() && current.isPlayingIntent()) {
+            Station playing = StationRepository.findByUrl(current.getStationUrl());
+            if (playing != null && playing.getUrl().equals(station.getUrl())) {
+                if (expand) sheet.expand();
+                return;
+            }
+        }
         if (episodeMode && lastIsPlaying) {
             // Tur 4: radyo ve podcast birbirini dışlar; servis bölüm konumunu kaydeder.
             showSnackbar(getString(R.string.podcast_paused_at,
@@ -362,6 +399,11 @@ public class MainActivity extends AppCompatActivity {
         serviceIntent.putExtra(RadioService.EXTRA_STATION_URL, station.getUrl());
         serviceIntent.putExtra(RadioService.EXTRA_STATION_NAME, station.getName());
         startForegroundServiceCompat(serviceIntent);
+        if (expand) {
+            // İyimser: yayın gelene kadar ad/rozet + "Bağlanıyor…"
+            sheet.showPending(station);
+            sheet.expandForStation();
+        }
     }
 
     /** EXTRA_AUTO_PLAY varsa intent'ten siler; oynatılmalıysa true döner. */
@@ -389,7 +431,7 @@ public class MainActivity extends AppCompatActivity {
         if (alreadyPlaying) {
             requestServiceState();
         } else {
-            playStation(station);
+            playStation(station, false);
         }
     }
 
@@ -403,6 +445,8 @@ public class MainActivity extends AppCompatActivity {
             // animasyonsuz olarak yeni bir örnekle değiştirilir; çalan oturum serviste olduğundan etkilenmez.
             Intent restart = new Intent(this, MainActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION);
+            // S9: SavedState kaybolur; açık sayfa yeni örnekte de açık gelsin.
+            if (sheet.isExpanded()) restart.putExtra(EXTRA_OPEN_PLAYER, true);
             finish();
             overridePendingTransition(0, 0);
             startActivity(restart);
@@ -457,15 +501,20 @@ public class MainActivity extends AppCompatActivity {
         // K9: servisle aynı kural — listede olmayan kayıtlı URL ⇒ varsayılan istasyon.
         Station last = StationRepository.findByUrl(preferenceHelper.getLastStationUrl());
         if (last == null) last = StationRepository.getDefault();
-        miniPlayer.showIdle(last);
+        // S9 (A5-77): store'da servis durumu varsa sayfa/mini boşa çekilmez (Ayarlar/Takvim dönüşünde
+        // açık sayfada "boşta" titremesi olmasın); yenileme yanıtı zaten gelecek.
+        boolean liveState = PlaybackStateStore.get(this).current().hasServiceState();
+        if (!liveState) sheet.showIdle(last);
 
         final String today = DateKeys.today();
         shownDateKey = today;
 
         final long dailyGoal = preferenceHelper.getGoalFor(today);
         showProgress(0L, dailyGoal, false, today);
-        stationAdapter.setPlaybackState(last.getUrl(), false, RadioService.STATE_IDLE);
-        episodeMode = false;
+        if (!liveState) {
+            stationAdapter.setPlaybackState(last.getUrl(), false, RadioService.STATE_IDLE);
+            episodeMode = false;
+        }
         loadTodayFromDb(dailyGoal);
     }
 
@@ -751,6 +800,8 @@ public class MainActivity extends AppCompatActivity {
         goalLabelText.setText(getString(R.string.goal_label_weekend, TimeFormatter.formatGoal(goal)));
         goalLabelText.setVisibility(weekend ? View.VISIBLE : View.GONE);
         updateTodayDescription();
+        // Faz B1 S4: sayfadaki hedef bloğu aynı değerlerden (saniyeli)
+        sheet.showProgress(played, goal, goalReached, weekend);
     }
 
     /** TalkBack: kart tek odak — "Bugün 23 dk / 1 sa, yüzde 38. Hedefe 37 dk kaldı. 4 gün seri. …" */
@@ -787,6 +838,7 @@ public class MainActivity extends AppCompatActivity {
         } else {
             streakText.setText(getString(R.string.streak_at_risk, lastStreak));
         }
+        sheet.setStreakText(streakText.getText());
         updateTodayDescription();
     }
 
@@ -804,7 +856,7 @@ public class MainActivity extends AppCompatActivity {
                     | WindowInsetsCompat.Type.displayCutout());
             appBar.setPadding(0, bars.top, 0, 0);
             content.setPadding(bars.left, 0, bars.right, 0);
-            miniPlayer.setSystemInsets(bars.left, bars.right, bars.bottom);
+            sheet.setSystemInsets(bars.left, bars.top, bars.right, bars.bottom);
             navBarInset = bars.bottom;
             updateListBottomPadding();
             return WindowInsetsCompat.CONSUMED;
@@ -812,8 +864,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void updateListBottomPadding() {
-        int bottom = miniPlayer.isShown()
-                ? Math.max(miniPlayer.visibleHeight(), navBarInset) : navBarInset;
+        // A5-72: sayfa match_parent; dolgu peek'ten (mini + nav bar) hesaplanır
+        int bottom = sheet.isShown()
+                ? Math.max(sheet.collapsedHeight(), navBarInset) : navBarInset;
         int target = listBasePaddingBottom + bottom;
         if (stationRecyclerView.getPaddingBottom() == target) return;
         stationRecyclerView.setPadding(stationRecyclerView.getPaddingLeft(), stationRecyclerView.getPaddingTop(),
@@ -823,7 +876,8 @@ public class MainActivity extends AppCompatActivity {
     /** Snackbar mini oynatıcının üstünde açılır. */
     private void showSnackbar(@NonNull String text, int duration) {
         Snackbar bar = Snackbar.make(findViewById(R.id.mainRoot), text, duration);
-        if (miniPlayer.isShown()) bar.setAnchorView(miniPlayer.getView());
+        View anchor = sheet.snackbarAnchor();
+        if (anchor != null) bar.setAnchorView(anchor);
         bar.show();
     }
 
