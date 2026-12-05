@@ -181,6 +181,7 @@ final class PlayerSheetController {
         });
         // Restore (döndürme) durumu callback'siz uygular; ilk yerleşimde eşitle.
         sheet.addOnLayoutChangeListener((v, l, t, r, bt, ol, ot, or, ob) -> {
+            //noinspection WrongConstant
             if (behavior.getState() != lastAppliedState) applyState(behavior.getState(), false);
         });
 

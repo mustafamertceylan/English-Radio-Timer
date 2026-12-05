@@ -74,6 +74,7 @@ public class PlayerSheetBehavior<V extends View> extends BottomSheetBehavior<V> 
     }
 
     /** S11 B2'ye kadar: sürükleyerek gizleme yok (gizleme yalnız programatik, bölüm listesinde boşta). */
+    @android.annotation.SuppressLint("RestrictedApi")
     @Override
     public boolean isHideableWhenDragging() {
         return false;

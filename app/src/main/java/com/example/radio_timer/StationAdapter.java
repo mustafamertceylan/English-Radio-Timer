@@ -88,8 +88,6 @@ public class StationAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         notifyDataSetChanged();
     }
 
-    /** Bölge sabitinin ya da filtre grubunun Türkçe adı (chip'ler ve başlıklar). */
-    @StringRes
     /**
      * F3: "Tür · ~Seviye" (bölge yazılmaz). Türü zaten "Müzik ağırlıklı" olan istasyonda tür tekrarlanmaz.
      * Liste satırı ve oynatıcı sayfası ({@link #fullMetaLine}) aynı kaynaktan üretir.
@@ -115,6 +113,8 @@ public class StationAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         return meta;
     }
 
+    /** Bölge sabitinin ya da filtre grubunun Türkçe adı (chip'ler ve başlıklar). */
+    @StringRes
     static int regionLabel(@Nullable String region) {
         if (Station.REGION_UK.equals(region)) return R.string.region_uk;
         if (Station.REGION_NA.equals(region)) return R.string.region_na;
