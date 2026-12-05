@@ -391,8 +391,13 @@ public class MainActivity extends AppCompatActivity {
         }
         if (episodeMode && lastIsPlaying) {
             // Tur 4: radyo ve podcast birbirini dışlar; servis bölüm konumunu kaydeder.
-            showSnackbar(getString(R.string.podcast_paused_at,
-                    TimeFormatter.formatMinSec(lastEpisodePositionMs)), Snackbar.LENGTH_SHORT);
+            // V5-71: sayfa açılırken çapa mini'den alt düğme satırına geçer; Snackbar açılış
+            // animasyonu (~300 ms) bittikten sonra gösterilir ki Uyku/Kapat'ı örtmesin.
+            String pausedText = getString(R.string.podcast_paused_at,
+                    TimeFormatter.formatMinSec(lastEpisodePositionMs));
+            findViewById(R.id.mainRoot).postDelayed(() -> {
+                if (!isFinishing() && !isDestroyed()) showSnackbar(pausedText, Snackbar.LENGTH_SHORT);
+            }, 450);
         }
         Intent serviceIntent = new Intent(MainActivity.this, RadioService.class);
         serviceIntent.setAction(RadioService.ACTION_PLAY_STATION);
