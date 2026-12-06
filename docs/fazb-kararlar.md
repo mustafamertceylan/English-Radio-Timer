@@ -57,3 +57,24 @@ Girdi: `docs/fazb-ekler/fazb2-ajan4.md` (A4-90…115), `docs/fazb-ekler/fazb2-aj
 ## 6. B2 doğrulaması ve kapanış (2026-12-06, sürüm 1.4.0)
 Emülatör (`docs/fazb-ekler/fazb2-dogrulama.md`) ve Redmi (`docs/fazb-ekler/fazb2-cihaz-dogrulama.md`, release APK). İlk turda V6-01 (Yüksek; bölüm Devam et son istasyonu çalıyordu), V6-02, V6-03 kaldı → UI/Backend düzeltme turu (`5ae402a`). Yeniden doğrulamada aynı sınıftan V6-10 (açık sayfada oturumsuz ▶) ve cihazda V6-20 (boştaki bölüm mini'sinde ▶) bulundu → PM düzeltmeleri (`8b38354`, `929c79b`): oturum yoksa ▶ her zaman kimlikli `PLAY_EPISODE`. V6-04/05/21 düzeltildi; V6-06 cihazda yok. FATAL/ANR yok.
 - **Backlog:** V6-22 yatayda/font 1.3'te hız düğmesi dar; V6-08 font değişiminde takip bırakılıyor; V6-11 Bugün kartı a11y çift noktalama; V6-24 dokun-atla sonrası ilk satır kısmen kesik; TalkBack odak testi (V5-78; eğitim ekranı engelliyor — kullanıcı bir kez tamamlamalı); uçak modunda indirilmiş bölüm; S22 kalemleri.
+
+## 7. B3 "B2 cilaları" kararları (2026-12-06, PM; sürüm hedefi 1.5.0)
+Ürün sahibi B2 cilalarını seçti. Ayrı ön rapor turu yapılmadı: girdi, Ajan 4/5'in B2 doğrulama raporlarındaki öneri sütunları (`fazb2-dogrulama.md`, `fazb2-cihaz-dogrulama.md`) ve §5 S22 backlog'u.
+
+| # | Karar | Kaynak | Sahibi |
+|---|---|---|---|
+| C1 | Hız düğmesi yatayda ve font 1.3'te kesilmesin: sabit en az genişlik (~72dp), ⟲10 ile en az 8dp boşluk; gerekiyorsa "1,25×" yerine kısa biçim + ▾ simgesi `iconGravity=end`. | V6-22 | UI |
+| C2 | Takip korunması: yapılandırma değişiminde (font, yön) ve bildirimden/OPEN ile açılışta, kayıtlı `following` değeri yoksa varsayılan **takip açık** ve çalan paragrafa programatik kaydırma; dokun-atla sonrası vurgulu paragraf üst kenardan bir satır payla görünür (ilk satır kesilmesin). | V6-08, V6-24 | UI |
+| C3 | Üst şerit sıkılaştırma: tutamaç başlık satırının üstüne bindirilir (ayrı 126 px satır kalkar); dikeyde metin alanı ~+100 px. Sürükleme bölgesi aynı kalır (tutamaç + başlık satırı). | V6-09 | UI |
+| C4 | Yatayda podcast kontrol sütunu üstten başlar (`gravity=top`), radyo görünümüyle tutarlı. | V6-25 | UI |
+| C5 | Bugün kartı erişilebilirlik metninde çift noktalama yok (birleştirmede metin noktalama ile bitiyorsa "." eklenmez). | V6-11 | UI |
+| C6 | **Son ortam:** boştaki mini her yolda (✕/⋮ kapat, kaydırma, uyku bitişi, 10 dk kapanış, süreç ölümü sonrası açılış) son dinleneni gösterir: istasyon **ya da bölüm** (kaldığın yer). Bölümde ▶ kimlikli `PLAY_EPISODE` (V6-20 kuralı); gövde sayfayı podcast boşta görünümünde açar. Kaynak: store'daki son snapshot; yoksa kalıcı tercih (Backend: `PreferenceHelper` son ortam = `live`/`episode` + show/episode id; servis oturum başında yazar). Hatırlatmanın "Dinlemeye başla" eylemi radyoda kalır. | A4-106, V6-04/05 | UI + Backend |
+| C7 | Ekran okuyucu metinlerinde "~" ve "·" okunmasın: content description üretiminde "~B2" → "yaklaşık B2", "·" → ", " (ortak yardımcı `PlaybackLabels.spoken(...)`; istasyon satırı, sayfa meta satırı, seviye başlıkları). | V4-3, V4-4 | UI |
+| C8 | Son 30 sn'de kapatılan/duraklatılıp kapanan bölümde kapsam kaybolmasın: `resumePosition` 0 döndüğünde kapsam ve oturum başı korunur, yalnız konum başa alınır; kredi eşiği dolmuşsa yeni oturum kredisi hakkı kaybolmaz. Saf kural `EpisodeProgressMath` + test. | A4-107, A5-105 | Backend |
+| C9 | **PlayerActivity trampolin:** gelen intent'i Main + `EXTRA_OPEN_PLAYER` + `EXTRA_OPEN_SHOW_ID/EPISODE_ID` (+ autoplay → `EXTRA_OPEN_AUTOPLAY`) olarak iletip `finish()`; manifestte kalır (eski PendingIntent'ler). `activity_player.xml` ve host kodu silinir. | S22 | UI |
+| C10 | Sürüm: doğrulamadan sonra `versionCode 6`, `"1.5.0"`, etiket `v1.5.0`. | — | PM |
+
+**Backlog'da kalan:** sayfa içi tamamlanma paneli (A4-94; mevcut dialog sahada sorunsuz), TalkBack odak testi (ürün sahibinin eğitimi bir kez tamamlaması gerekiyor), uçak modunda indirilmiş bölüm, Tur 5 kalanları V5-62..64.
+
+**Sözleşme:** `PreferenceHelper.setLastMedia(String type, @Nullable String showId, @Nullable String episodeId)`, `getLastMediaType()` (`"live"`/`"episode"`, varsayılan `"live"`), `getLastShowId()`, `getLastEpisodeId()`; mevcut son istasyon tercihi aynen kalır. Servis: radyo oturumu başlarken `live`, bölüm oturumu başlarken `episode` + kimlikler yazar.
+**Dosya sahipliği:** Backend: `RadioService`, `PreferenceHelper`, `EpisodeProgressMath`, testler. UI: geri kalanı (`PodcastPlayerController`, `PlayerSheetController`, `MiniPlayerController`, `MainActivity`, `EpisodeListActivity`, `PlayerActivity`, `StationAdapter`, `PodcastShowAdapter`, `PlaybackLabels`, `res/`).
