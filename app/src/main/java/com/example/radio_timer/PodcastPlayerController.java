@@ -723,7 +723,8 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
     // ===== Kontroller =====
 
     private void onPlayClicked() {
-        if (isCurrent) {
+        // V6-10: idle yayını da bölüm kimliğini taşır; oturumsuz serviste TOGGLE son istasyonu çalar.
+        if (isSessionAlive()) {
             PlaybackCommands.toggle(activity);
         } else {
             startEpisodeAt(-1L);

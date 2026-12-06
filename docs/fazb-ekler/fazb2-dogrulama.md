@@ -77,3 +77,32 @@ Ekran görüntüleri: `docs/fazb-ekler/fazb2-ekran/` (01–15).
 Faz B2'nin sayfa mekaniği emülatörde sağlam: sürükleme kapısı, metin ve Slider ile çakışmama, seçim + geri, ⋮ menüleri, V5-77, V5-80, kaydırarak kapatma + Geri al (Main ve EpisodeList, çalan ve duraklatılmış), döndürme, yatay düzen ve font 1.3 beklendiği gibi çalışıyor. Çökme ve ANR yok. Kabul için **V6-01 (Yüksek)** düzeltilmeli. Bölüm Devam et bildirimi bugün son istasyonu çalıyor; kök neden bayat LiveData anlık görüntüsü üzerine gönderilen TOGGLE. V6-02 ve V6-03 (kredi metinleri, Orta) aynı kısa düzeltme turunda kapatılabilir ve birim testlenebilir. V6-04…06 backlog'a ya da telefon testine bırakılabilir. Öneri: kısa düzeltme turu (V6-01…03) → T18 ve T12/T13 yeniden denemesi → `v1.4.0`. TalkBack (T25), uçak modu (T27) ve V5-79 telefon turunda denenmeli.
 
 Test sonu durumu: font 1.0, TalkBack kapalı, uçak modu hiç açılmadı (kapalı), otomatik döndürme açık, palet Zümrüt / mod Sistem, oynatma durduruldu (media_session ve bildirim yok), `svc power stayon false`.
+
+## B2-b yeniden doğrulama
+
+Tarih: 2026-12-06 · Dal `tur3` @ `5ae402a` (V6-01…05 düzeltmeleri), debug APK `emulator-5554`'e kurulu. Kod değiştirilmedi.
+Test sırasında kullanıcının telefonu (Redmi) USB'ye bağlandı. Bundan sonraki bütün adb komutları `-s emulator-5554` ile emülatöre sabitlendi; telefona komut gönderilmedi. (Not: başka bir oturum ortak `scratchpad/h.sh`'yi telefon için yeniden yazmıştı. O sırada yalnız salt okunur bir `dumpsys`/dump telefona gitti; dokunma ya da durum değiştiren bir komut gitmedi. Sonraki adımlarda ayrı bir yardımcı, `scratchpad/v6emu/e.sh`, kullanıldı.)
+Yeni ekran görüntüleri: 16–21.
+
+| # | Test | Sonuç | Kanıt |
+|---|---|---|---|
+| R1 | **V6-01** Bölüm "Devam et" bildirimi (gerçek 10 dk bekleme, Main arka planda) → doğru bölüm kaldığı yerden çalar | **GEÇTİ** | 15:04 duraklatıldı (2:50) → "Oturum kapatılıyor… Devam et bildirimi" → dokunuş (`START flg=0x24000000 … (has extras)`) → Main + açık sayfa "Podcast", Friday 4th, idle→connecting→playing, konum 2:54. Son istasyon çalmadı. 21_b2b_devam_et_bolum.png. (İlk denemede dokunuş, aynı anda gelen "Tebrikler!" kutlama bildirimine gitti: başlatıcı intent'i açıldı, iki bildirim de kalktı. Test yeniden yapıldı.) |
+| R2 | **V6-02** Kredili tamamlanma (SEND Friday 27th Nov, 1,25×, baştan sona, ≥%90): başlık "+X eklendi", kredi Snackbar'ı tek kez | **GEÇTİ** | 15:00:50 Snackbar "Bölüm tamamlandı! +7 dk 17 sn günlük toplamına eklendi ✓" (tek kez görüldü). 15:01:15 doneTitle aynı metin, doneToday "34 dk 57 sn". 16_b2b_kredi_baslik.png |
+| R3 | **V6-03** Günün 2. kredisi (SEND Thursday 3rd, bugün 2. kez tamamlandı): "2 kez sayıldı" yazmamalı | **GEÇTİ** | Kredi anında durum satırı yalnız "Çalıyor". Tamamlanma başlığı "Bölüm tamamlandı! +6 dk 34 sn günlük toplamına eklendi ✓", toplam 41:32. 17_b2b_ikinci_kredi.png. 3. dinlemede "2 kez sayıldı" metninin görünmesi zaman yüzünden **denenmedi**. |
+| R4 | **V6-04** Podcast çalarken uyku biter, sayfa açık: (a) podcast görünümü korunur, (b) ▶ kaldığı yerden başlatır | **(a) GEÇTİ / (b) KALDI** | (a) Uyku 15 dk (UI'da 1 dk seçeneği yok), Easy English 0,75×. Uyku bitince (`Uyku zamanlayıcı bitti`, paused→idle) sayfa "Podcast", bölüm başlığı, %85, konum 19:49, ▶ "Oynat" (18_b2b_uyku_bitti_podcast.png). (b) ▶'ye dokununca **NPR News (son istasyon) çaldı**, sayfa "Canlı radyo" oldu (19_b2b_uyku_sonrasi_oynat_radyo.png). V6-10 |
+| R5 | **V6-05** Oturum kapanınca Bugün kartında "Bitince +X eklenecek" kalmaz | **GEÇTİ** | ⋮ → Oynatmayı kapat, 7 sn sonra todayCard "Bugün 44 dk / 30 dk. Hedefe ulaşıldı!. 1 gün seri". 20_b2b_bugun_karti_kapat_sonrasi.png. Bkz. V6-11 (noktalama). |
+| R6 | Regresyon: listeden bölüme dokun → çalar + sayfa açık. Aynı çalan bölüme tekrar dokun → duraklamaz | GEÇTİ | topResumed EpisodeList, üst 0. İkinci dokunuşta PLAYING ve sayfa açık kaldı. |
+| R7 | Regresyon: kaydırarak kapat + Geri al (podcast) | GEÇTİ | üst 2400 → Geri al → 2164. Log playing→paused→playing, mini "Çalıyor · 0,75×" |
+| R8 | Regresyon: logcat crash / FATAL / ANR | TEMİZ | crash tamponu 0 satır, FATAL/ANR 0 |
+
+**Yeni bulgular**
+
+| ID | Şiddet | Bulgu | Yeniden üretim | Olası neden (dosya:satır) | Öneri |
+|---|---|---|---|---|---|
+| V6-10 | **Yüksek** | Uyku bittikten (ya da oturum başka nedenle idle olduktan) sonra açık podcast sayfasında ▶'ye basınca bölüm yerine **son radyo istasyonu** çalıyor. V6-04 düzeltmesi görünümü koruyor ama düğme yanlış komut gönderiyor. Kök neden V6-01 ile aynı sınıf. | Podcast çal → ☾ 15 dk → sayfa açıkken bekle → ▶. | `PodcastPlayerController.onPlayClicked` (`:725-731`) yalnız `isCurrent`'e bakıyor. idle yayını hâlâ bu bölümün kimliğini taşıdığı için `isCurrent=true` ⇒ `PlaybackCommands.toggle`. Oturumsuz servis TOGGLE'ı son istasyonla çalıyor. | `if (isSessionAlive()) toggle(); else startEpisodeAt(-1L);` (`isSessionAlive` `:719-721` zaten var). Aynı denetim mini'nin ▶'sinde ve bölüm bağlamlı her TOGGLE çağrısında yapılmalı. İsteğe bağlı: servis, oturumsuz TOGGLE'da son ortam bölümse radyoya düşmemeli. |
+| V6-11 | Düşük | Bugün kartının erişilebilirlik açıklamasında çift noktalama: "Hedefe ulaşıldı!. 1 gün seri". | Hedef tuttuktan sonra kartın content-desc'i. | `MainActivity.updateTodayDescription` birleştirmesi, metin zaten "!" ile bitiyor. | Birleştirmede son karakter noktalama ise "." eklenmemeli. |
+| V6-12 | Bilgi | Kutlama bildirimi (hedefe ulaşma) sesi kısa odak kaybı oluşturdu: podcast durumu bir an "Başka bir uygulama sesi kullanıyor" (`interrupted`) oldu, sonra devam etti. Backlog #8'deki "interrupted canlı denenmedi" kalemi ilk kez gözlendi. | 30 dk hedef bir podcast kredisiyle geçildiğinde. | Beklenen davranış. | — |
+
+**B2-b sonucu:** V6-01, V6-02, V6-03 ve V6-05 kapandı; V6-04'ün görünüm kısmı da kapandı. Kalan: **V6-10 (Yüksek)**. Uyku/idle sonrası podcast sayfasındaki ▶ son istasyonu çalıyor; tek satırlık bir düzeltme (`onPlayClicked` → `isSessionAlive()`). Düzeltildikten sonra R4(b) yeniden denenmeli (15 dk uyku ya da ⋮ → Oynatmayı kapat sonrası açık sayfa yoksa 10 dk Devam et yolu), sonra `v1.4.0`.
+
+Test sonu durumu: oynatma durduruldu (media_session ve bildirim 0), hız 1×'e geri alındı, font 1.0, TalkBack kapalı, uçak modu kapalı, palet Zümrüt / mod Sistem, `svc power stayon false` (yalnız emülatörde).
