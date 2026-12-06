@@ -115,3 +115,14 @@ Test sonu durumu: oynatma durduruldu (media_session ve bildirim 0), hız 1×'e g
 | R8 | logcat crash / FATAL / ANR | TEMİZ | 0 / 0 |
 
 V6-10 kapandı. Faz B2 emülatör doğrulamasında açık Yüksek bulgu kalmadı. Test sonu: oynatma durduruldu, `stayon false`.
+
+### V6-20 yeniden (2026-12-06, `929c79b` kodlu debug APK, yalnız `-s emulator-5554`)
+| # | Test | Sonuç | Kanıt |
+|---|---|---|---|
+| V20-1 | Podcast (SEND Friday 4th) duraklatıldı, sayfa küçük, Main önde, 10 dk beklendi. Servis 15:49:02'de kapandı (paused→idle). Mini ne gösteriyor? | Bölümü gösteriyor | Başlık "Friday 4th December 2026…", alt yazı "Son dinlenen · çalmak için dokun", ▶ "Oynat". Erişilebilirlik metni "Son dinlenen: Friday 4th…. Çalmak için dokun" ("Şimdi çalıyor" yok → V6-21 GEÇTİ). 24_v620_bos_mini_bolum.png |
+| V20-2 | Boştaki bölüm mini'sinde ▶ → aynı bölüm kaldığı yerden çalmalı | **GEÇTİ** | idle→connecting→playing, media_session "Friday 4th…", konum 4:35 (275,8 sn → 275,8 sn). İstasyon çalmadı. |
+| V20-3 | Regresyon: radyo (NPR) çal → mini ▶ ile duraklat/devam | GEÇTİ | log idle→connecting→playing→paused→playing |
+| V20-4 | Regresyon V6-10: açık sayfada oturum idle (10 dk, 15:59:51) → ▶ aynı bölümü kaldığı yerden çalar | GEÇTİ | 288,4 sn → 288,5 sn, PLAYING, sayfa açık |
+| V20-5 | logcat crash / FATAL / ANR | TEMİZ | 0 / 0 |
+
+Not: radyo çalarken `uiautomator dump` "could not get idle state" verip asılı kalabiliyor (V5-76). Bu turda bazı dokunuşlar bilinen koordinatlarla yapıldı. V6-20 ve V6-21 kapandı. Test sonu: oynatma durduruldu (session/bildirim 0), `stayon false`.
