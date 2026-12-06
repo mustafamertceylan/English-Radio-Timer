@@ -17,13 +17,23 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior;
  * kilitlediği ve {@code draggableOnNestedScroll} olmadığı için sürüklenebilirlik her ACTION_DOWN'da kurulur:
  * daraltılmışken her yerden, açıkken yalnız {@link #setDragRegion(View) sürükleme bölgesinden} (tutamaç +
  * başlık şeridi) başlayan hareket sayfayı taşır. {@link #setLocked(boolean) Kilitliyken} (B1'de podcast,
- * bölüm listesi) hiç sürüklenmez. Sürükleyerek gizleme yok (S11 B2'ye kaldı).
+ * bölüm listesi) hiç sürüklenmez.
+ * Faz B2 S19 (A5-107): sürükleyerek gizleme yalnız daraltılmış sayfada başlayan harekette ve etkin oturumda
+ * ({@link SheetStateRules#canSwipeDismiss}); karar ACTION_DOWN'da alınır ve sürükleme boyunca sabit kalır.
  * Layout'ta {@code app:layout_behavior="com.example.radio_timer.PlayerSheetBehavior"}.
  */
 public class PlayerSheetBehavior<V extends View> extends BottomSheetBehavior<V> {
 
+    /** Oturumun kaydırarak kapatılabilir olup olmadığını söyler (ekran sahibi). */
+    interface DismissGate {
+        boolean isSessionDismissable();
+    }
+
     @Nullable private View dragRegion;
     private boolean locked = false;
+    @Nullable private DismissGate dismissGate;
+    /** ACTION_DOWN'da alınan kaydırarak kapatma kararı (sürükleme/yerleşme boyunca geçerli). */
+    private boolean dragHideable = false;
     private final Rect tmpRect = new Rect();
 
     public PlayerSheetBehavior() {
@@ -45,6 +55,17 @@ public class PlayerSheetBehavior<V extends View> extends BottomSheetBehavior<V> 
         if (locked) setDraggable(false);
     }
 
+    void setDismissGate(@Nullable DismissGate gate) {
+        dismissGate = gate;
+    }
+
+    /** Şu anki durumda (yerleşik) kaydırarak kapatma serbest mi. */
+    boolean canDismissNow() {
+        DismissGate gate = dismissGate;
+        return gate != null && SheetStateRules.canSwipeDismiss(getState() == STATE_COLLAPSED,
+                gate.isSessionDismissable(), locked);
+    }
+
     boolean isLocked() {
         return locked;
     }
@@ -53,6 +74,7 @@ public class PlayerSheetBehavior<V extends View> extends BottomSheetBehavior<V> 
     public boolean onInterceptTouchEvent(@NonNull CoordinatorLayout parent, @NonNull V child,
                                          @NonNull MotionEvent event) {
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            dragHideable = canDismissNow();
             if (locked) {
                 setDraggable(false);
             } else if (getState() == STATE_EXPANDED) {
@@ -73,10 +95,15 @@ public class PlayerSheetBehavior<V extends View> extends BottomSheetBehavior<V> 
         return tmpRect.contains(x, y);
     }
 
-    /** S11 B2'ye kadar: sürükleyerek gizleme yok (gizleme yalnız programatik, bölüm listesinde boşta). */
+    /**
+     * S19: sürükleme/yerleşme sırasında ACTION_DOWN kararı; yerleşikken (erişilebilirlik eylemleri) anlık karar.
+     * Açık sayfadan hızlı fırlatma yalnız mini'ye indirir, asla kapatmaz.
+     */
     @android.annotation.SuppressLint("RestrictedApi")
     @Override
     public boolean isHideableWhenDragging() {
-        return false;
+        int state = getState();
+        if (state == STATE_DRAGGING || state == STATE_SETTLING) return dragHideable;
+        return canDismissNow();
     }
 }

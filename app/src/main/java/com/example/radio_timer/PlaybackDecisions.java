@@ -88,4 +88,32 @@ public final class PlaybackDecisions {
         if (playWhenReady) return ToggleAction.PAUSE;
         return ToggleAction.RESUME;
     }
+
+    /**
+     * Faz B2 S20: bu komut bekleyen ertelenmiş STOP'u iptal eder mi? Oynatma başlatan komutlar (TOGGLE,
+     * PLAY_STATION, PLAY_EPISODE, SEEK+play, canlıda NEXT/PREV) iptal eder; REQUEST_STATE, SLEEP_TIMER, SET_SPEED,
+     * STOP, UNDO_STOP (kendi yolu) ve yalnız atlama etmez. Bölüm modunda NEXT/PREV ⟳10/⟲10'dur (çalmaz) ⇒ etmez.
+     * Session ▶ ({@code onExternalPlay}) servis içinde doğrudan iptal eder.
+     */
+    public static boolean cancelsPendingStop(String action, boolean seekPlay, boolean episodeMode) {
+        if (action == null) return false;
+        switch (action) {
+            case RadioService.ACTION_TOGGLE:
+            case RadioService.ACTION_PLAY_STATION:
+            case RadioService.ACTION_PLAY_EPISODE:
+                return true;
+            case RadioService.ACTION_SEEK:
+                return seekPlay;
+            case RadioService.ACTION_NEXT_STATION:
+            case RadioService.ACTION_PREV_STATION:
+                return !episodeMode;
+            default:
+                return false;
+        }
+    }
+
+    /** Kısa biçim: SEEK'te play=false, canlı mod varsayılır. */
+    public static boolean cancelsPendingStop(String action) {
+        return cancelsPendingStop(action, false, false);
+    }
 }

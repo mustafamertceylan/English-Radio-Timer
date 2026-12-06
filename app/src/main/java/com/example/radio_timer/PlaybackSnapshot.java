@@ -68,6 +68,8 @@ public final class PlaybackSnapshot {
     private final int retryMax;
     private final long retryInMs;
     private final boolean waitingNetwork;
+    /** Faz B2 S20: ertelenmiş STOP bekliyor. */
+    private final boolean stopPending;
 
     private final boolean hasServiceState;
 
@@ -100,6 +102,7 @@ public final class PlaybackSnapshot {
         retryMax = 0;
         retryInMs = 0L;
         waitingNetwork = false;
+        stopPending = false;
         hasServiceState = false;
     }
 
@@ -133,6 +136,7 @@ public final class PlaybackSnapshot {
         retryMax = Math.max(0, e.getInt(RadioService.EXTRA_RETRY_MAX, 0));
         retryInMs = Math.max(0L, e.getLong(RadioService.EXTRA_RETRY_IN_MS, 0L));
         waitingNetwork = e.getBoolean(RadioService.EXTRA_WAITING_NETWORK, false);
+        stopPending = e.getBoolean(RadioService.EXTRA_STOP_PENDING, false);
         hasServiceState = true;
     }
 
@@ -263,6 +267,11 @@ public final class PlaybackSnapshot {
         return waitingNetwork;
     }
 
+    /** Faz B2 S20: ertelenmiş STOP bekliyor ({@code player_state} paused kalır); EMPTY'de false. */
+    public boolean isStopPending() {
+        return stopPending;
+    }
+
     // ------------------------------------------------------------------ türetilmiş
 
     /** false ⇒ {@link #EMPTY}: servisten henüz yayın alınmadı (DB değerlerini göstermeye devam et). */
@@ -312,7 +321,7 @@ public final class PlaybackSnapshot {
     public String toString() {
         return "PlaybackSnapshot{" + playerState + ", media=" + mediaType + ", date=" + dateKey
                 + ", played=" + millisPlayed + "/" + dailyGoal + ", retry=" + retryAttempt + "/" + retryMax
-                + (waitingNetwork ? " waitNet" : "") + (hasServiceState ? "" : " EMPTY") + "}";
+                + (waitingNetwork ? " waitNet" : "") + (stopPending ? " stopPending" : "") + (hasServiceState ? "" : " EMPTY") + "}";
     }
 
     @NonNull

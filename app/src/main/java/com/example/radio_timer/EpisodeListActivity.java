@@ -59,7 +59,7 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
     private TextView stateText;
     private MaterialButton stateRetry;
 
-    /** Faz B1: oynatıcı sayfası; burada yalnız mini (S7: genişlemez, boşta gizli). */
+    /** Faz B1/B2: oynatıcı sayfası; boşta gizli, B2'den beri genişler (radyo + podcast; V5-80). */
     private PlayerSheetController sheet;
     /** Adım 1: ThemeHelper.apply'ın uyguladığı palet; onResume'da değiştiyse recreate. */
     @Nullable private String appliedPalette;
@@ -145,9 +145,20 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
 
         listBasePaddingBottom = recyclerView.getPaddingBottom();
 
-        // A10: ana ekranla aynı mini oynatıcı; oturum yokken gizli. Radyoda gövde ana ekranı açar.
-        // S7: podcast'te mini → PlayerActivity; radyoda → ana ekran (sayfa açık, EXTRA_OPEN_PLAYER).
-        sheet = new PlayerSheetController(this, true, false);
+        // A10: ana ekranla aynı mini oynatıcı; oturum yokken gizli. Faz B2 S17: sayfa burada da açılır.
+        sheet = new PlayerSheetController(this, true, true);
+        sheet.setHost(new PlayerSheetController.Host() {
+            @Override
+            public void onPlayLastStation() {
+                // Bölüm listesinde boştaki mini gösterilmez.
+            }
+
+            @Override
+            public void onOpenShow(@NonNull String id) {
+                sheet.collapse();
+                if (!id.equals(showId)) startActivity(intent(EpisodeListActivity.this, id));
+            }
+        });
         sheet.setLayoutListener(this::updateListBottomPadding);
         applyInsets();
 
@@ -310,8 +321,8 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
 
     @Override
     public void onOpen(@NonNull Episode episode) {
-        // R1: oynatıcı açılır ve bölüm başlar; bölüm zaten etkinse PlayerActivity yalnız açar.
-        startActivity(PlayerActivity.intent(this, showId, episode.id, true));
+        // S17: sayfada çalar + açılır; bölüm zaten etkinse yalnız açar (duraklatılmışsa devam ettirir).
+        sheet.playEpisode(showId, episode.id);
     }
 
     @Override
@@ -385,13 +396,17 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
         if (!snapshot.hasServiceState()) return;
         adapter.setCurrentEpisode(snapshot.isEpisode() ? snapshot.getEpisodeId() : null);
         sheet.bind(snapshot);
+        // A5-114: radyo görünümünün hedef bloğu burada snapshot'tan (seri satırı gizli)
+        String dayKey = snapshot.getDateKey() != null ? snapshot.getDateKey() : DateKeys.today();
+        long goal = snapshot.getDailyGoal() > 0 ? snapshot.getDailyGoal() : preferenceHelper.getGoalFor(dayKey);
+        sheet.showProgress(snapshot.getMillisPlayed(), goal, snapshot.isGoalReached(),
+                preferenceHelper.isWeekendGoalEnabled() && DateKeys.isWeekend(dayKey));
 
-        if (PlayerActivity.takeNewCredit(this, snapshot)) {
+        if (PlaybackLabels.takeNewCredit(this, snapshot)) {
             long ms = snapshot.getLastCreditMs();
             Snackbar bar = Snackbar.make(recyclerView, getString(R.string.credit_added, TimeFormatter.formatShort(ms)),
                     Snackbar.LENGTH_LONG);
-            View anchor = sheet.snackbarAnchor();
-            if (anchor != null) bar.setAnchorView(anchor);
+            bar.setAnchorView(sheet.snackbarAnchor());
             bar.show();
             loadStates();
         }

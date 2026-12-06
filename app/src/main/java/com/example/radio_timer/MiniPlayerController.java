@@ -19,8 +19,7 @@ import java.util.Locale;
 /**
  * Adım 1 A10: ana ekran ve bölüm listesindeki ortak mini oynatıcı şeridi ({@code view_mini_player.xml}).
  * Ekran sahibinin {@link PlaybackStateStore} gözlemcisinden {@link #bind(PlaybackSnapshot)} ile beslenir
- * (Tur 5 T11; şeridin kendi alıcısı yok). ▶/❚❚ = TOGGLE, gövde = podcast'te PlayerActivity (radyoda ekran
- * sahibinin seçtiği davranış: ana ekranda sayfayı açar).
+ * (Tur 5 T11; şeridin kendi alıcısı yok). ▶/❚❚ = TOGGLE, gövde = ekran sahibinin eylemi (Faz B2: her modda sayfayı açar).
  * Faz B1: oynatıcı sayfasının ({@link PlayerSheetController}) daraltılmış hâli. Kök görünürlüğü değişmez;
  * "gösterilsin mi" bilgisi {@link #isShown()} + {@link LayoutListener} ile sayfaya iletilir (sayfa durumu).
  * S6: ☾ düğmesi kalktı; uyku diyaloğu ({@link #showSleepTimerDialog()}) sayfadan açılır, şeritte gösterge kalır.
@@ -77,7 +76,7 @@ final class MiniPlayerController {
         progress = activity.findViewById(R.id.miniPlayerProgress);
 
         // S6: ▶/❚❚ yalnız oynat/duraklat (sayfayı açmaz)
-        toggle.setOnClickListener(v -> PlayerActivity.toggle(activity));
+        toggle.setOnClickListener(v -> PlaybackCommands.toggle(activity));
         activity.findViewById(R.id.miniPlayerBody).setOnClickListener(v -> onBodyClick());
         root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             if (b - t != ob - ot) notifyLayout();
@@ -171,7 +170,7 @@ final class MiniPlayerController {
 
         boolean error = RadioService.STATE_ERROR.equals(playerState);
         // T8: yeniden bağlanma / ağ bekleme metni (yalnız hata ve boşta değilken; denemeler bitince hata ipucu)
-        String retry = PlayerActivity.retryLabel(activity, snapshot);
+        String retry = PlaybackLabels.retryLabel(activity, snapshot);
         if (episodeMode) {
             PodcastShow show = showId != null ? PodcastCatalog.find(showId) : null;
             badge.setText(show != null ? show.id.toUpperCase(Locale.ROOT) : "");
@@ -185,7 +184,7 @@ final class MiniPlayerController {
             } else {
                 float speed = snapshot.getSpeed();
                 setSubtitle(activity.getString(R.string.mini_status_now_playing,
-                        activity.getString(PlayerActivity.stateLabel(playerState)),
+                        activity.getString(PlaybackLabels.stateLabel(playerState)),
                         TimeFormatter.formatSpeed(speed)), false);
             }
             long pos = snapshot.getPositionMs();
@@ -234,7 +233,7 @@ final class MiniPlayerController {
     /** Radyo durum etiketi (boşta "Dinlemeye başlamak için dokun"). */
     private static int radioStateLabel(@NonNull String state) {
         if (RadioService.STATE_COMPLETED.equals(state)) return R.string.state_idle;
-        return PlayerActivity.stateLabel(state);
+        return PlaybackLabels.stateLabel(state);
     }
 
     private void setSubtitle(@NonNull CharSequence text, boolean error) {
@@ -282,7 +281,7 @@ final class MiniPlayerController {
             desc = desc + ". " + activity.getString(R.string.cd_sleep_remaining, sleepRemainingText());
         }
         body.setContentDescription(desc);
-        // Faz B1 S6: gövde her modda oynatıcıyı açar (radyoda sayfa, podcast'te PlayerActivity).
+        // Faz B2: gövde her modda oynatıcı sayfasını açar.
         androidx.core.view.ViewCompat.replaceAccessibilityAction(body,
                 androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
                 activity.getString(R.string.a11y_open_player), null);
@@ -299,23 +298,31 @@ final class MiniPlayerController {
         if (layoutListener != null) layoutListener.onMiniPlayerLayoutChanged();
     }
 
+    /** Faz B2: gövde her modda ekran sahibinin eylemi (sayfayı açar / boştaysa son ortamı çalar). */
     private void onBodyClick() {
-        if (episodeMode && showId != null && episodeId != null) {
-            activity.startActivity(PlayerActivity.intent(activity, showId, episodeId, false));
-        } else if (radioBodyAction != null) {
-            radioBodyAction.onRadioBodyClick();
-        } else {
-            // S7: bölüm listesinde radyo ⇒ ana ekran, oynatıcı sayfası açık
-            activity.startActivity(new Intent(activity, MainActivity.class)
-                    .putExtra(MainActivity.EXTRA_OPEN_PLAYER, true)
-                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-        }
+        if (radioBodyAction != null) radioBodyAction.onRadioBodyClick();
+    }
+
+    @Nullable
+    String getShowId() {
+        return showId;
+    }
+
+    @Nullable
+    String getEpisodeId() {
+        return episodeId;
     }
 
     // ===== Uyku zamanlayıcı (B3) =====
 
     /** Uyku diyaloğu (S6: tam görünümdeki Uyku düğmesinden açılır). */
     void showSleepTimerDialog() {
+        showSleepDialog(activity, playerState, sleepRemainingMs, episodeMode);
+    }
+
+    /** Faz B2 S16: radyo ve podcast görünümlerinin ortak uyku diyaloğu (yalnız idle değilken). */
+    static void showSleepDialog(@NonNull AppCompatActivity activity, @NonNull String playerState,
+                                long sleepRemainingMs, boolean episodeMode) {
         if (RadioService.STATE_IDLE.equals(playerState)) return;
         final boolean active = sleepRemainingMs > 0;
         String[] items = new String[SLEEP_OPTIONS.length + (active ? 1 : 0)];
@@ -329,14 +336,13 @@ final class MiniPlayerController {
                 .setSingleChoiceItems(items, -1, (dialog, which) -> {
                     dialog.dismiss();
                     int minutes = which < SLEEP_OPTIONS.length ? SLEEP_OPTIONS[which] : 0;
-                    sendSleepTimer(minutes);
+                    sendSleepTimer(activity, minutes, episodeMode);
                 })
                 .show();
     }
 
-    /** @param minutes 15/30/45/60; 0 = iptal. Yalnız startService ve yalnız idle değilken. */
-    private void sendSleepTimer(int minutes) {
-        if (RadioService.STATE_IDLE.equals(playerState)) return;
+    /** @param minutes 15/30/45/60; 0 = iptal. Yalnız startService. */
+    private static void sendSleepTimer(@NonNull AppCompatActivity activity, int minutes, boolean episodeMode) {
         Intent intent = new Intent(activity, RadioService.class);
         intent.setAction(RadioService.ACTION_SLEEP_TIMER);
         intent.putExtra(RadioService.EXTRA_SLEEP_MINUTES, minutes);

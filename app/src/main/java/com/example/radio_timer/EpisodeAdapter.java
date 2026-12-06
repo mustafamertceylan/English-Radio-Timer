@@ -107,7 +107,7 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.EpisodeV
         h.title.setText(e.title);
         long dur = e.durationMs > 0 ? e.durationMs : (st != null ? st.durationMs : 0L);
         String date = e.pubDateMillis > 0 ? dateFormat.format(new Date(e.pubDateMillis)) : "";
-        String length = dur > 0 ? PlayerActivity.formatEpisodeLength(dur) : "";
+        String length = dur > 0 ? PlaybackLabels.formatEpisodeLength(dur) : "";
         if (!date.isEmpty() && !length.isEmpty()) {
             h.meta.setText(c.getString(R.string.episode_meta, date, length));
         } else {

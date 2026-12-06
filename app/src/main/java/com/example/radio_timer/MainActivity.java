@@ -48,6 +48,11 @@ public class MainActivity extends AppCompatActivity {
 
     /** Faz B1: bildirim/servis ana ekranı açarken oynatıcı sayfasını genişletir (Backend kullanır). */
     public static final String EXTRA_OPEN_PLAYER = "open_player";
+    /** Faz B2 S17: OPEN_PLAYER ile açılacak bölüm (bildirim, Devam et, palet restart). */
+    public static final String EXTRA_OPEN_SHOW_ID = "open_show_id";
+    public static final String EXTRA_OPEN_EPISODE_ID = "open_episode_id";
+    /** Faz B2 S17: bölüm "Devam et" bildirimi — bölüm kaldığı yerden çalar (EXTRA_AUTO_PLAY bölümde kullanılmaz). */
+    public static final String EXTRA_OPEN_AUTOPLAY = "open_autoplay";
 
     private static final int PERMISSION_REQUEST_CODE = 100;
 
@@ -197,7 +202,7 @@ public class MainActivity extends AppCompatActivity {
         }
         lastBroadcastStationUrl = stationUrl;
 
-        if (PlayerActivity.takeNewCredit(this, snapshot)) {
+        if (PlaybackLabels.takeNewCredit(this, snapshot)) {
             long creditMs = snapshot.getLastCreditMs();
             showSnackbar(getString(R.string.credit_added, TimeFormatter.formatShort(creditMs)),
                     Snackbar.LENGTH_LONG);
@@ -273,7 +278,19 @@ public class MainActivity extends AppCompatActivity {
         // A10 + Faz B1: oynatıcı sayfası; mini her zaman görünür (boşta son istasyon). S6: radyoda gövdeye
         // dokunma sayfayı açar (boştaysa son istasyonu çalar + açar); ▶/❚❚ yalnız oynat/duraklat.
         sheet = new PlayerSheetController(this, false, true);
-        sheet.setHost(this::playLastStation);
+        sheet.setHost(new PlayerSheetController.Host() {
+            @Override
+            public void onPlayLastStation() {
+                playLastStation();
+            }
+
+            @Override
+            public void onOpenShow(@NonNull String showId) {
+                // S18: ⋮ → Diziye git
+                sheet.collapse();
+                startActivity(EpisodeListActivity.intent(MainActivity.this, showId));
+            }
+        });
         sheet.setLayoutListener(this::updateListBottomPadding);
 
         // İstasyon listesi tek kaynaktan (H6)
@@ -290,7 +307,8 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public void onOpenEpisode(@NonNull PodcastShow show, @NonNull Episode episode) {
-                startActivity(PlayerActivity.intent(MainActivity.this, show.id, episode.id, true));
+                // S17: sayfada çalar + açılır (aynı bölüm etkinse yalnız açar)
+                sheet.playEpisode(show.id, episode.id);
             }
         });
         applyUserLevelOrder();
@@ -317,9 +335,9 @@ public class MainActivity extends AppCompatActivity {
         // §1.2: hatırlatma bildiriminin "Dinlemeye başla" eylemi. Döndürme / süreç geri yüklemesinde tekrar çalmaz.
         // S10: EXTRA_OPEN_PLAYER da tek kullanımlık (döndürmede sayfa durumunu CoordinatorLayout korur).
         if (savedInstanceState == null) {
-            boolean open = consumeOpenPlayer(getIntent());
+            OpenRequest open = consumeOpenPlayer(getIntent());
             handleAutoPlay(getIntent());
-            if (open) sheet.expand();
+            applyOpenRequest(open);
         } else {
             consumeOpenPlayer(getIntent());
             consumeAutoPlay(getIntent());
@@ -357,16 +375,49 @@ public class MainActivity extends AppCompatActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        boolean open = consumeOpenPlayer(intent);
+        OpenRequest open = consumeOpenPlayer(intent);
         handleAutoPlay(intent);
-        if (open) sheet.expand();
+        applyOpenRequest(open);
     }
 
-    /** S10: EXTRA_OPEN_PLAYER varsa intent'ten siler; sayfa açılmalıysa true (son uygulamalardan açılışta false). */
-    private static boolean consumeOpenPlayer(@Nullable Intent intent) {
-        if (intent == null || !intent.getBooleanExtra(EXTRA_OPEN_PLAYER, false)) return false;
+    /** S10/S17: tek kullanımlık "oynatıcıyı aç" isteği (isteğe bağlı bölüm + autoplay). */
+    private static final class OpenRequest {
+        @Nullable final String showId;
+        @Nullable final String episodeId;
+        final boolean autoplay;
+
+        OpenRequest(@Nullable String showId, @Nullable String episodeId, boolean autoplay) {
+            this.showId = showId;
+            this.episodeId = episodeId;
+            this.autoplay = autoplay;
+        }
+    }
+
+    /**
+     * S10/S17: EXTRA_OPEN_PLAYER (+ bölüm kimlikleri, autoplay) varsa intent'ten siler; sayfa açılmalıysa istek
+     * döner. Son uygulamalardan açılışta (LAUNCHED_FROM_HISTORY) null.
+     */
+    @Nullable
+    private static OpenRequest consumeOpenPlayer(@Nullable Intent intent) {
+        if (intent == null || !intent.getBooleanExtra(EXTRA_OPEN_PLAYER, false)) return null;
+        String showId = intent.getStringExtra(EXTRA_OPEN_SHOW_ID);
+        String episodeId = intent.getStringExtra(EXTRA_OPEN_EPISODE_ID);
+        boolean autoplay = intent.getBooleanExtra(EXTRA_OPEN_AUTOPLAY, false);
         intent.removeExtra(EXTRA_OPEN_PLAYER);
-        return (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0;
+        intent.removeExtra(EXTRA_OPEN_SHOW_ID);
+        intent.removeExtra(EXTRA_OPEN_EPISODE_ID);
+        intent.removeExtra(EXTRA_OPEN_AUTOPLAY);
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return null;
+        return new OpenRequest(showId, episodeId, autoplay);
+    }
+
+    private void applyOpenRequest(@Nullable OpenRequest open) {
+        if (open == null) return;
+        if (open.showId != null && open.episodeId != null) {
+            sheet.openEpisode(open.showId, open.episodeId, open.autoplay);
+        } else {
+            sheet.expand();
+        }
     }
 
     /** Boştaki mini'ye dokunma (A4-77): son istasyon (listede yoksa varsayılan) çalar + sayfa açılır. */
@@ -451,7 +502,15 @@ public class MainActivity extends AppCompatActivity {
             Intent restart = new Intent(this, MainActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION);
             // S9: SavedState kaybolur; açık sayfa yeni örnekte de açık gelsin.
-            if (sheet.isExpanded()) restart.putExtra(EXTRA_OPEN_PLAYER, true);
+            if (sheet.isExpanded()) {
+                restart.putExtra(EXTRA_OPEN_PLAYER, true);
+                // V5-77: podcast görünümü yeni örnekte de (radyo titremesi olmadan)
+                String showId = sheet.shownShowId();
+                String episodeId = sheet.shownEpisodeId();
+                if (showId != null && episodeId != null) {
+                    restart.putExtra(EXTRA_OPEN_SHOW_ID, showId).putExtra(EXTRA_OPEN_EPISODE_ID, episodeId);
+                }
+            }
             finish();
             overridePendingTransition(0, 0);
             startActivity(restart);
@@ -730,7 +789,7 @@ public class MainActivity extends AppCompatActivity {
         // Kalan süre satırı yerine kredi bilgisi: "Bitince +6 dk eklenecek" ya da günlük sınır
         String credit = null;
         long pending = snapshot.getPendingCreditMs();
-        if (PlayerActivity.CREDIT_BLOCKED_LIMIT.equals(snapshot.getCreditBlocked())) {
+        if (RadioService.CREDIT_BLOCKED_LIMIT.equals(snapshot.getCreditBlocked())) {
             credit = getString(R.string.credit_limit);
         } else if (pending > 0 && RadioService.STATE_COMPLETED.equals(state)) {
             credit = getString(R.string.credit_not_enough, TimeFormatter.formatShort(pending)); // Q1

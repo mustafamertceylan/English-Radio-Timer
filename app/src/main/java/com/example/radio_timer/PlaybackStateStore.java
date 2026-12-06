@@ -29,7 +29,7 @@ import androidx.lifecycle.LiveData;
  */
 public final class PlaybackStateStore {
 
-    /** PlayerActivity.takeNewCredit ile aynı depo/anahtar (geçişte çift gösterim olmasın). */
+    /** Kredi "gösterildi" deposu/anahtarı; UI yalnız {@link #consumeCredit} üzerinden okur (PlaybackLabels.takeNewCredit). */
     static final String UI_PREFS = "ui_state";
     static final String KEY_LAST_CREDIT_SHOWN = "last_credit_shown";
 

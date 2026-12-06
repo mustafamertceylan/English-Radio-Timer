@@ -247,4 +247,19 @@ public class PlaybackSnapshotTest {
         assertTrue(PlaybackSnapshot.parse(liveBase()
                 .put(RadioService.EXTRA_PLAYER_STATE, RadioService.STATE_COMPLETED)).isActive());
     }
+
+    // ---- Faz B2 S20
+
+    @Test
+    public void stopPending_parsedDefaultFalse() {
+        assertFalse(PlaybackSnapshot.EMPTY.isStopPending());
+        assertFalse(PlaybackSnapshot.parse(new MapExtras()).isStopPending());
+        assertFalse(PlaybackSnapshot.parse(liveBase()).isStopPending());
+        PlaybackSnapshot s = PlaybackSnapshot.parse(liveBase()
+                .put(RadioService.EXTRA_PLAYER_STATE, RadioService.STATE_PAUSED)
+                .put(RadioService.EXTRA_IS_PLAYING, false)
+                .put(RadioService.EXTRA_STOP_PENDING, true));
+        assertTrue(s.isStopPending());
+        assertEquals(RadioService.STATE_PAUSED, s.getPlayerState());
+    }
 }

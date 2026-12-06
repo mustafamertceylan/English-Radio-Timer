@@ -71,7 +71,7 @@ public class PlaybackStateStoreLogicTest {
 
     @Test
     public void creditGate_matchesLegacyPrefsKey() {
-        // PlayerActivity.takeNewCredit ile aynı depo: geçiş sırasında kredi iki kez gösterilmez.
+        // Eski sürümlerle aynı depo/anahtar (PlaybackLabels.takeNewCredit → consumeCredit): kredi iki kez gösterilmez.
         assertEquals("ui_state", PlaybackStateStore.UI_PREFS);
         assertEquals("last_credit_shown", PlaybackStateStore.KEY_LAST_CREDIT_SHOWN);
     }

@@ -196,7 +196,6 @@
     <string name="error_episode_hint">İndirip çevrimdışı dinlemeyi dene.</string>
     <string name="cd_replay_10">10 saniye geri</string>
     <string name="cd_forward_10">10 saniye ileri</string>
-    <string name="cd_speed">Oynatma hızı %1$s</string>
     <string name="cd_seek">Konum</string>
     <string name="seek_state">%1$s / %2$s</string>
     <string name="cd_transcript_hide">Metni gizle</string>
@@ -208,8 +207,8 @@
     <string name="open_web">Web sayfasında aç</string>
     <string name="transcript_tip">İpucu: Önce metni gizleyip dinle, sonra metinle tekrar dinle.</string>
     <string name="tip_dismiss">Anladım</string>
-    <string name="menu_text_bigger">Yazıyı büyüt</string>
-    <string name="menu_text_smaller">Yazıyı küçült</string>
+    <string name="menu_text_bigger">Yazıyı büyüt (A+)</string>
+    <string name="menu_text_smaller">Yazıyı küçült (A−)</string>
     <string name="action_add_word">Kelime kartına ekle</string>
 
     <string name="dl_start">İndir</string>
@@ -339,7 +338,6 @@
     <!-- Faz A-c: oynatıcıda tek satırlık senkron ipucu -->
     <string name="transcript_sync_hint_short">Dokun: oradan dinle · Uzun bas: seç</string>
     <!-- Faz B1: sürüklenebilir oynatıcı (S4–S8) -->
-    <string name="player_sheet_title">Şu an çalıyor</string>
     <string name="player_sheet_pane">Oynatıcı</string>
     <string name="state_sheet_expanded">Oynatıcı açık</string>
     <string name="state_sheet_collapsed">Oynatıcı küçültülmüş</string>
@@ -371,4 +369,16 @@
     <string name="snackbar_playback_closed">Oynatma kapatıldı</string>
     <string name="mini_sleep_indicator">☾ %1$s</string>
     <string name="a11y_about">yaklaşık</string>
+    <!-- Faz B2: podcast sayfada, ⋮ menüsü, kaydırarak kapatma (S13–S21) -->
+    <string name="player_title_radio">Canlı radyo</string>
+    <string name="player_title_podcast">Podcast</string>
+    <string name="player_title_last">Son dinlenen</string>
+    <string name="speed_button">%1$s ▾</string>
+    <string name="cd_speed_change">Oynatma hızı %1$s, değiştir</string>
+    <string name="menu_go_to_show">Diziye git</string>
+    <string name="menu_settings">Ayarlar</string>
+    <string name="menu_calendar">Takvim</string>
+    <string name="menu_close_playback">Oynatmayı kapat</string>
+    <string name="action_undo">Geri al</string>
+    <string name="cd_pod_header">%1$s. %2$s</string>
 </resources>

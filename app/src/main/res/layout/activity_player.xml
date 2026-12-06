@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Faz B2 S13: yedek tam ekran oynatıcı (PlayerActivity, ince host). Gövde oynatıcı sayfasıyla aynı
+     view_player_podcast.xml (PodcastPlayerController); araç çubuğunda geri · metni gizle/göster · diğer.
+     Status bar payı AppBar'a, nav bar payı kontrol paneline koddan. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/playerRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="?attr/colorSurface"
     android:orientation="vertical">
 
-    <!-- Adım 1 A9: MaterialToolbar (geri) + bölüm adı (2 satır) · metni gizle/göster · diğer.
-         Başlık ve iki düğme araç çubuğunun çocuğu (Java aynı id'leri kullanır); status bar payı AppBar'a koddan. -->
     <com.google.android.material.appbar.AppBarLayout
         android:id="@+id/playerAppBar"
         android:layout_width="match_parent"
@@ -23,44 +23,23 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             app:contentInsetStartWithNavigation="0dp"
+            app:navigationContentDescription="@string/cd_back"
             app:navigationIcon="@drawable/ic_arrow_back">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
+                android:gravity="center_vertical|end"
                 android:orientation="horizontal"
                 android:paddingEnd="4dp">
 
-                <!-- B7: başlık TitleMedium (en çok 2 satır) + "Bugün X / Y" alt başlık; metin alanına yer açar -->
-                <LinearLayout
+                <TextView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
                     android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:paddingVertical="2dp">
-
-                    <TextView
-                        android:id="@+id/episodeTitleBar"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:maxLines="2"
-                        android:textAppearance="?attr/textAppearanceTitleMedium"
-                        android:textColor="?attr/colorOnSurface"
-                        tools:text="Why we procrastinate" />
-
-                    <TextView
-                        android:id="@+id/todayText"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textSize="12sp"
-                        tools:text="Bugün 1 sa 20 dk / 4 sa" />
-                </LinearLayout>
+                    android:text="@string/player_title_podcast"
+                    android:textAppearance="?attr/textAppearanceLabelLarge"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnTranscriptToggle"
@@ -68,6 +47,8 @@
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:contentDescription="@string/cd_transcript_hide"
+                    android:insetLeft="0dp"
+                    android:insetRight="0dp"
                     app:icon="@drawable/ic_subject" />
 
                 <com.google.android.material.button.MaterialButton
@@ -76,414 +57,16 @@
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:contentDescription="@string/cd_more"
+                    android:insetLeft="0dp"
+                    android:insetRight="0dp"
                     app:icon="@drawable/ic_more_vert" />
             </LinearLayout>
         </com.google.android.material.appbar.MaterialToolbar>
     </com.google.android.material.appbar.AppBarLayout>
 
-    <!-- Tek seferlik ipucu -->
-    <LinearLayout
-        android:id="@+id/tipBanner"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginHorizontal="16dp"
-        android:layout_marginTop="4dp"
-        android:background="@drawable/bg_warning"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="14dp"
-        android:paddingEnd="4dp"
-        android:visibility="gone"
-        tools:visibility="visible">
-
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:paddingVertical="8dp"
-            android:text="@string/transcript_tip"
-            android:textColor="@color/warning_text"
-            android:textSize="13sp" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/tipHideText"
-            style="@style/Widget.RadioTimer.Button.Text"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:text="@string/tip_hide_text"
-            android:textColor="@color/warning_text" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/tipDismiss"
-            style="@style/Widget.RadioTimer.Button.Text"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:text="@string/tip_dismiss"
-            android:textColor="@color/warning_text" />
-    </LinearLayout>
-
-    <!-- Tur 4d K1–K3: metnin üstünde sabit bilgi şeridi (kaydırmayla hareket etmez).
-         Görünürlük PlayerActivity.renderSyncNotes()'ta; metin gizli/yükleniyor/yokken gizli. -->
-    <LinearLayout
-        android:id="@+id/transcriptInfoBar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:visibility="gone"
-        tools:visibility="visible">
-
-        <!-- Faz A-c: senkron ipucu TEK satır (48dp): kısa metin · [ⓘ otomatik not, yalnız ipucu varken] · "Anladım".
-             tipBanner kapatıldıktan sonra görünür; "Anladım" ile kalıcı kapanır. -->
-        <LinearLayout
-            android:id="@+id/syncHint"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="20dp"
-            android:paddingEnd="4dp"
-            android:visibility="gone"
-            tools:visibility="visible">
-
-            <TextView
-                android:id="@+id/syncHintText"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="@string/transcript_sync_hint_short"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="12sp" />
-
-            <!-- Otomatik metinde ipucu varken notun tek satırı yerine ikon (dokununca tam not açılır) -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/autoNoteIcon"
-                style="@style/Widget.RadioTimer.IconButton"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:contentDescription="@string/transcript_auto_short"
-                android:visibility="gone"
-                app:icon="@drawable/ic_info"
-                app:iconSize="18dp"
-                tools:visibility="visible" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/syncHintDismiss"
-                style="@style/Widget.RadioTimer.Button.Text"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:minWidth="48dp"
-                android:paddingHorizontal="8dp"
-                android:text="@string/tip_dismiss"
-                android:textColor="?attr/colorPrimary"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <!-- F4 / K2: otomatik metin notu; tek satır, dokununca tam açıklama açılır/kapanır -->
-        <TextView
-            android:id="@+id/autoNote"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="?attr/selectableItemBackground"
-            android:drawableEnd="@drawable/ic_info"
-            android:drawablePadding="6dp"
-            android:ellipsize="end"
-            android:focusable="true"
-            android:clickable="true"
-            android:gravity="center_vertical"
-            android:maxLines="1"
-            android:minHeight="48dp"
-            android:paddingHorizontal="20dp"
-            android:text="@string/transcript_auto_short"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="12sp"
-            android:textStyle="italic"
-            android:visibility="gone"
-            tools:visibility="visible" />
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="?attr/colorOutlineVariant"
-            android:importantForAccessibility="no" />
-    </LinearLayout>
-
-    <!-- Metin alanı (kaydırılabilir) -->
-    <FrameLayout
+    <include
+        layout="@layout/view_player_podcast"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1">
-
-        <androidx.core.widget.NestedScrollView
-            android:id="@+id/transcriptScroll"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:fadingEdgeLength="24dp"
-            android:requiresFadingEdge="vertical"
-            android:visibility="gone">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical">
-
-                <TextView
-                    android:id="@+id/transcriptText"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:contentDescription="@null"
-                    android:lineSpacingMultiplier="1.4"
-                    android:paddingHorizontal="20dp"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="72dp"
-                    android:textColor="?attr/colorOnSurface"
-                    android:textColorHighlight="@color/transcript_selection"
-                    android:textIsSelectable="true"
-                    android:textSize="18sp"
-                    tools:text="Neil: Hello, this is 6 Minute English from BBC Learning English." />
-            </LinearLayout>
-        </androidx.core.widget.NestedScrollView>
-
-        <!-- Tur 4c §3.3: elle kaydırınca takip durur; bu düğme takibi geri getirir -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnFollow"
-            style="@style/Widget.RadioTimer.Button.Tonal"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom|center_horizontal"
-            android:layout_marginBottom="8dp"
-            android:contentDescription="@string/cd_follow_transcript"
-            android:minHeight="48dp"
-            android:text="@string/follow_transcript"
-            android:textSize="13sp"
-            android:visibility="gone"
-            app:icon="@drawable/ic_subject"
-            app:iconSize="18dp"
-            tools:visibility="visible" />
-
-        <!-- Metin yükleniyor / yok / gizli -->
-        <LinearLayout
-            android:id="@+id/transcriptState"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:padding="24dp">
-
-            <com.google.android.material.progressindicator.CircularProgressIndicator
-                android:id="@+id/transcriptProgress"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:importantForAccessibility="no"
-                android:indeterminate="true"
-                app:indicatorColor="?attr/colorPrimary" />
-
-            <TextView
-                android:id="@+id/transcriptStateText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:gravity="center"
-                android:text="@string/transcript_loading"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="15sp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/transcriptStateButton"
-                style="@style/Widget.RadioTimer.Button.Outlined"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:minHeight="48dp"
-                android:visibility="gone"
-                tools:text="@string/open_web"
-                tools:visibility="visible" />
-        </LinearLayout>
-    </FrameLayout>
-
-    <!-- Alttaki sabit kontroller (alt dolguya nav bar payı koddan eklenir) -->
-    <LinearLayout
-        android:id="@+id/controlsPanel"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="?attr/colorSurfaceContainer"
-        android:orientation="vertical"
-        android:paddingHorizontal="16dp"
-        android:paddingTop="4dp"
-        android:paddingBottom="4dp">
-
-        <!-- Faz A-c: durum ve kapsam ilerlemesi aynı satırda (dikey alan metne kalsın) -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/playerStatus"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:accessibilityLiveRegion="polite"
-                android:ellipsize="end"
-                android:gravity="center"
-                android:maxLines="2"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="13sp"
-                tools:text="Bitince +6 dk eklenecek" />
-
-            <!-- Tur 4d K11: uzun bölümde kapsam ilerlemesi (live region YOK) -->
-            <TextView
-                android:id="@+id/episodeProgressText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:ellipsize="end"
-                android:maxLines="2"
-                android:maxWidth="200dp"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="12sp"
-                android:visibility="gone"
-                tools:text="%60 dinlendi"
-                tools:visibility="visible" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/positionText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:importantForAccessibility="no"
-                android:minWidth="44dp"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="12sp"
-                tools:text="3:12" />
-
-            <com.google.android.material.slider.Slider
-                android:id="@+id/seekSlider"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:valueFrom="0"
-                android:valueTo="1"
-                app:labelBehavior="gone"
-                app:thumbColor="?attr/colorPrimary"
-                app:trackColorActive="?attr/colorPrimary"
-                app:trackColorInactive="?attr/colorSurfaceContainerHighest" />
-
-            <TextView
-                android:id="@+id/durationText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="end"
-                android:importantForAccessibility="no"
-                android:minWidth="44dp"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="12sp"
-                tools:text="6:20" />
-        </LinearLayout>
-
-        <!-- G2: dikeyde iki satır (düğmeler / hız); alçak ekranda (yatay) koddan tek satıra geçer -->
-        <LinearLayout
-            android:id="@+id/controlsRow"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:orientation="vertical">
-
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:gravity="center"
-            android:orientation="horizontal">
-
-            <!-- A11: ⟲10 / ⟳10 tonal simge düğmeleri; büyük daire oynat (ekrandaki tek Filled) -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnReplay"
-                style="@style/Widget.RadioTimer.IconButton.Tonal"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:contentDescription="@string/cd_replay_10"
-                app:icon="@drawable/ic_replay_10" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnPlay"
-                style="@style/Widget.RadioTimer.PlayButton.Large"
-                android:layout_width="72dp"
-                android:layout_height="72dp"
-                android:layout_marginHorizontal="28dp"
-                android:layout_marginVertical="0dp"
-                android:contentDescription="@string/cd_play"
-                app:icon="@drawable/ic_play" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnForward"
-                style="@style/Widget.RadioTimer.IconButton.Tonal"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:contentDescription="@string/cd_forward_10"
-                app:icon="@drawable/ic_forward_10" />
-        </LinearLayout>
-
-        <!-- Hız: büyük yazı boyutunda satırı sarmak yerine yatay kayar -->
-        <HorizontalScrollView
-            android:id="@+id/speedScroll"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="2dp"
-            android:scrollbars="none">
-
-            <com.google.android.material.button.MaterialButtonToggleGroup
-                android:id="@+id/speedGroup"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                app:selectionRequired="true"
-                app:singleSelection="true">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/speed075"
-                    style="@style/Widget.RadioTimer.SegmentedButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minWidth="72dp"
-                    android:text="@string/speed_0_75" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/speed09"
-                    style="@style/Widget.RadioTimer.SegmentedButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minWidth="72dp"
-                    android:text="@string/speed_0_9" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/speed1"
-                    style="@style/Widget.RadioTimer.SegmentedButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minWidth="72dp"
-                    android:text="@string/speed_1" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/speed125"
-                    style="@style/Widget.RadioTimer.SegmentedButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minWidth="72dp"
-                    android:text="@string/speed_1_25" />
-            </com.google.android.material.button.MaterialButtonToggleGroup>
-        </HorizontalScrollView>
-        </LinearLayout>
-    </LinearLayout>
+        android:layout_weight="1" />
 </LinearLayout>

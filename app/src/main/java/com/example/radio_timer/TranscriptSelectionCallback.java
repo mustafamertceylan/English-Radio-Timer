@@ -40,10 +40,16 @@ public final class TranscriptSelectionCallback implements ActionMode.Callback {
         void onAddWord(@NonNull WordSelection selection);
     }
 
+    /** Faz B2 (A5-103): seçim menüsü açıldı/kapandı (açıkken sayfanın geri çağrısı devre dışı). */
+    public interface ModeListener {
+        void onSelectionModeChanged(boolean active);
+    }
+
     @NonNull private final TextView textView;
     @NonNull private final LongSupplier positionSupplier;
     @Nullable private Listener listener;
     @Nullable private TranscriptFormatter.Result result;
+    @Nullable private ModeListener modeListener;
 
     public TranscriptSelectionCallback(@NonNull TextView textView, @NonNull LongSupplier positionSupplier) {
         this.textView = textView;
@@ -52,6 +58,10 @@ public final class TranscriptSelectionCallback implements ActionMode.Callback {
 
     public void setListener(@Nullable Listener listener) {
         this.listener = listener;
+    }
+
+    public void setModeListener(@Nullable ModeListener listener) {
+        this.modeListener = listener;
     }
 
     public void setResult(@Nullable TranscriptFormatter.Result result) {
@@ -63,6 +73,7 @@ public final class TranscriptSelectionCallback implements ActionMode.Callback {
         MenuItem item = menu.add(Menu.NONE, R.id.action_add_word, Menu.FIRST, R.string.action_add_word);
         item.setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
         item.setVisible(WORD_CARDS_ENABLED && listener != null);
+        if (modeListener != null) modeListener.onSelectionModeChanged(true);
         return true;
     }
 
@@ -83,6 +94,7 @@ public final class TranscriptSelectionCallback implements ActionMode.Callback {
     @Override
     public void onDestroyActionMode(ActionMode mode) {
         // Sistem seçimi kendisi temizler.
+        if (modeListener != null) modeListener.onSelectionModeChanged(false);
     }
 
     /** Geçerli seçimi kelime + bağlam olarak döndürür; seçim boşsa null. */

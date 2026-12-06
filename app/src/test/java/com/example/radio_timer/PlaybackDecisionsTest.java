@@ -204,4 +204,35 @@ public class PlaybackDecisionsTest {
         // Canlıdaki "30 sn'den uzun duraklatma ⇒ yeniden hazırla" kuralı bölümde yok.
         assertEquals(ToggleAction.RESUME, PlaybackDecisions.decideEpisodeToggle(RadioService.STATE_PAUSED, false));
     }
+
+    // ---- Faz B2 S20: cancelsPendingStop
+
+    @Test
+    public void cancelsPendingStop_playbackStartingCommands() {
+        assertTrue(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_TOGGLE));
+        assertTrue(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_PLAY_STATION));
+        assertTrue(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_PLAY_EPISODE));
+        assertTrue(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_NEXT_STATION));
+        assertTrue(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_PREV_STATION));
+        assertTrue(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_SEEK, true, true));
+        assertTrue(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_TOGGLE, false, true));
+    }
+
+    @Test
+    public void cancelsPendingStop_nonPlayingCommandsKeepPending() {
+        assertFalse(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_REQUEST_STATE));
+        assertFalse(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_SLEEP_TIMER));
+        assertFalse(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_SET_SPEED));
+        assertFalse(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_STOP));
+        assertFalse(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_UNDO_STOP));
+        assertFalse(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_SLEEP_EXPIRE));
+        assertFalse(PlaybackDecisions.cancelsPendingStop(null));
+        assertFalse(PlaybackDecisions.cancelsPendingStop("bogus"));
+        // Yalnız atlama çalmaz.
+        assertFalse(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_SEEK));
+        assertFalse(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_SEEK, false, true));
+        // Bölümde NEXT/PREV = ⟳10/⟲10 (çalmaz).
+        assertFalse(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_NEXT_STATION, false, true));
+        assertFalse(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_PREV_STATION, false, true));
+    }
 }

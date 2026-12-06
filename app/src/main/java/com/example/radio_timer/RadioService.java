@@ -5,7 +5,6 @@ import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
-import android.app.TaskStackBuilder;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
@@ -191,6 +190,25 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
      */
     public static final String ACTION_NEXT_STATION = "com.example.radio_timer.action.NEXT_STATION";
     public static final String ACTION_PREV_STATION = "com.example.radio_timer.action.PREV_STATION";
+    /**
+     * Faz B2 S20: {@link #ACTION_STOP} ile isteğe bağlı long. &gt; 0 ⇒ ertelenmiş STOP: servis duraklatır,
+     * {@link #EXTRA_STOP_PENDING}=true yayınlar ({@code player_state} paused kalır), süre sonunda oturumu kapatır
+     * ("Devam et" bildirimi bırakılmaz). Yok/0 ⇒ anında STOP.
+     */
+    public static final String EXTRA_STOP_GRACE_MS = "stop_grace_ms";
+    /**
+     * Faz B2 S20: bekleyen ertelenmiş STOP'u iptal eder; STOP öncesi çalıyorsa devam ettirir (startService).
+     * Bekleyen STOP yoksa {@link #ACTION_REQUEST_STATE} gibi davranır.
+     */
+    public static final String ACTION_UNDO_STOP = "com.example.radio_timer.action.UNDO_STOP";
+    /** Faz B2 S20: boolean, her yayında; ertelenmiş STOP bekliyor mu. */
+    public static final String EXTRA_STOP_PENDING = "stop_pending";
+
+    // Faz B2 S17: MainActivity.EXTRA_OPEN_SHOW_ID / EXTRA_OPEN_EPISODE_ID / EXTRA_OPEN_AUTOPLAY ile AYNI değerler
+    // (UI ajanı MainActivity'de tanımlar; paralel derleme sırası bozulmasın diye burada yerel kopya).
+    private static final String OPEN_SHOW_ID = "open_show_id";
+    private static final String OPEN_EPISODE_ID = "open_episode_id";
+    private static final String OPEN_AUTOPLAY = "open_autoplay";
 
     // ---- Bildirim ----
     private static final int NOTIFICATION_ID_PLAYBACK = 1;
@@ -330,6 +348,12 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
     private final Runnable stationStepRunnable = this::playPendingStepStation;
     // ---- T7: ön plan yaşam döngüsü ----
     private final Runnable detachRunnable = this::detachFromForeground;
+    // ---- Faz B2 S20: ertelenmiş STOP ----
+    /** Ertelenmiş STOP bekliyor (oturum duraklatıldı, süre sonunda handleStop). */
+    private boolean stopPending = false;
+    /** Ertelenmiş STOP geldiğinde oynatma niyeti vardı mı (Geri al'da devam ettirilir). */
+    private boolean playingBeforeStop = false;
+    private final Runnable pendingStopRunnable = this::onPendingStopExpired;
     // ---- T8: otomatik yeniden bağlanma ----
     private final ReconnectPolicy reconnectPolicy = new ReconnectPolicy();
     /** Yeniden bağlanma dizisi içindeyiz (bekleme, ağ bekleme ya da süren deneme). */
@@ -454,6 +478,15 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
             if (!hasLiveSession()) stopSelfResult(startId);
             return START_NOT_STICKY;
         }
+        // Faz B2 S20: oynatma başlatan komutlar bekleyen ertelenmiş STOP'u iptal eder (komut sonra normal uygulanır).
+        if (stopPending && PlaybackDecisions.cancelsPendingStop(action,
+                intent.getBooleanExtra(EXTRA_PLAY, false), episodeMode)) {
+            clearPendingStop();
+        }
+        if (ACTION_UNDO_STOP.equals(action)) {
+            handleUndoStop(startId);
+            return START_NOT_STICKY;
+        }
         if (ACTION_PLAY_STATION.equals(action)) {
             if (!startForegroundCompat()) return START_NOT_STICKY;
             handlePlayStation(intent.getStringExtra(EXTRA_STATION_URL),
@@ -481,7 +514,12 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
         } else if (ACTION_SET_SPEED.equals(action)) {
             if (!handleSetSpeed(intent.getFloatExtra(EXTRA_SPEED, 1f))) handleRequestState(startId);
         } else if (ACTION_STOP.equals(action)) {
-            handleStop(!dismissed);
+            long graceMs = dismissed ? 0L : intent.getLongExtra(EXTRA_STOP_GRACE_MS, 0L);
+            if (graceMs > 0 && hasLiveSession() && !STATE_IDLE.equals(playerState)) {
+                handleDeferredStop(graceMs);
+            } else {
+                handleStop(!dismissed);
+            }
         } else if (ACTION_REQUEST_STATE.equals(action)) {
             handleRequestState(startId);
         } else if (ACTION_SLEEP_TIMER.equals(action)) {
@@ -524,8 +562,10 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
         // R2 (V5-51): handleStop'suz kapanış (sistem durdurdu): oturum vardıysa yetim/ölü token'lı bildirim yerine
         // kaydırılabilir "Devam et" bildirimi bırakılır ve ekranlar bayat durum görmesin diye idle yayınlanır.
         Notification resume = null;
+        boolean wasStopPending = stopPending;
+        clearPendingStop(); // Faz B2 S20
         if (!STATE_IDLE.equals(playerState)) {
-            resume = buildResumeNotification();
+            resume = wasStopPending ? null : buildResumeNotification();
             playerState = STATE_IDLE;
             sessionActive = false;
             broadcastState();
@@ -1064,6 +1104,7 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
         if (destroyed || exoPlayer == null || isPlayingIntent()) return;
         if (isSleepTimerExpired()) cancelSleepTimer(); // V1: kullanıcı yeni bir şey istedi
         if (!startForegroundForSession()) return;
+        if (stopPending) clearPendingStop(); // Faz B2 S20: session ▶ bekleyen STOP'u iptal eder
         checkDayChange();
         toggle();
     }
@@ -1102,12 +1143,18 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
     @Override
     public void onExternalNext() {
         if (destroyed || exoPlayer == null) return;
+        if (stopPending && PlaybackDecisions.cancelsPendingStop(ACTION_NEXT_STATION, false, episodeMode)) {
+            clearPendingStop();
+        }
         stepOrSeek(+1);
     }
 
     @Override
     public void onExternalPrevious() {
         if (destroyed || exoPlayer == null) return;
+        if (stopPending && PlaybackDecisions.cancelsPendingStop(ACTION_PREV_STATION, false, episodeMode)) {
+            clearPendingStop();
+        }
         stepOrSeek(-1);
     }
 
@@ -1283,6 +1330,7 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
             // Bildirim aksiyonundan getForegroundService ile gelmiş olabilir; zaman aşımı crash'ini önle.
             startForegroundCompat();
         }
+        clearPendingStop(); // Faz B2 S20: bekleyen ertelenmiş STOP (varsa) bu kapanışla tamamlanır
         cancelRetry();
         cancelSleepTimer();
         accountPlayTime();
@@ -1311,6 +1359,62 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
         stopTick();
         stopForegroundCompat();
         stopSelf();
+    }
+
+    /**
+     * Faz B2 S20: ertelenmiş STOP. Oturumu duraklatır (uyku zamanlayıcı, kapsam ve konum korunur), {@code stop_pending}
+     * yayınlar, {@code graceMs} sonunda {@link #handleStop} ("Devam et" bildirimi yok). Zaten bekliyorsa yalnız süre
+     * yenilenir; ilk STOP öncesi oynatma niyeti korunur.
+     */
+    private void handleDeferredStop(long graceMs) {
+        handler.removeCallbacks(pendingStopRunnable);
+        if (!stopPending) {
+            playingBeforeStop = isPlayingIntent();
+            stopPending = true;
+        }
+        handler.removeCallbacks(stationStepRunnable); // bekleyen istasyon adımı çalmayı yeniden başlatmasın
+        pendingStepStation = null;
+        if (isPlayingIntent()) {
+            cancelRetry();
+            if (exoPlayer != null) {
+                isSwitchingSource = false;
+                exoPlayer.setPlayWhenReady(false); // pausedAtElapsed / bölüm konumu listener'da
+            }
+            deriveState();
+        }
+        handler.postDelayed(pendingStopRunnable, graceMs);
+        broadcastState();
+        updateNotification(true);
+    }
+
+    /** Faz B2 S20: Geri al. Bekleyen STOP yoksa REQUEST_STATE gibi. */
+    private void handleUndoStop(int startId) {
+        if (!stopPending) {
+            handleRequestState(startId);
+            return;
+        }
+        boolean resume = playingBeforeStop;
+        clearPendingStop();
+        if (resume && exoPlayer != null) {
+            checkDayChange();
+            toggle(); // radyo: decideToggle RESUME (STALE_PAUSE_MS içinde); bölüm: decideEpisodeToggle RESUME
+        } else {
+            broadcastState();
+            updateNotification(true);
+        }
+    }
+
+    /** Bekleyen ertelenmiş STOP'u iptal eder (yayın yapmaz; çağıran komut zaten yayınlar). */
+    private void clearPendingStop() {
+        handler.removeCallbacks(pendingStopRunnable);
+        stopPending = false;
+        playingBeforeStop = false;
+    }
+
+    private void onPendingStopExpired() {
+        if (destroyed || !stopPending) return;
+        Log.d(TAG, "Ertelenmiş STOP süresi doldu; oturum kapatılıyor");
+        handleStop(false); // clearPendingStop dahil; Devam et bildirimi bırakılmaz
     }
 
     private void handleRequestState(int startId) {
@@ -1938,6 +2042,7 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
         i.putExtra(EXTRA_RETRY_MAX, reconnectPolicy.maxAttempts());
         i.putExtra(EXTRA_RETRY_IN_MS, retryInMs());
         i.putExtra(EXTRA_WAITING_NETWORK, waitingNetwork());
+        i.putExtra(EXTRA_STOP_PENDING, stopPending); // Faz B2 S20
         if (episodeMode) {
             i.putExtra(EXTRA_SHOW_ID, currentShowId);
             i.putExtra(EXTRA_EPISODE_ID, currentEpisode != null ? currentEpisode.id : requestedEpisodeId);
@@ -2015,6 +2120,10 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
         if (destroyed || !isForeground || isPlayingIntent() || STATE_IDLE.equals(playerState)) return;
         Log.d(TAG, "Oturum kapatılıyor (" + playerState + ", " + FOREGROUND_DETACH_DELAY_MS / 60_000L
                 + " dk etkin değil); Devam et bildirimi bırakılıyor");
+        if (stopPending) { // Faz B2 S20: kullanıcı kapattı; Devam et bildirimi bırakılmaz
+            handleStop(false);
+            return;
+        }
         Notification resume = buildResumeNotification(); // durum alanları temizlenmeden önce
         handleStop(false); // kayıt + session/player + idle yayını + stopForeground + stopSelf
         postResumeNotification(resume);
@@ -2140,17 +2249,19 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
     @Nullable private PendingIntent episodeContentIntent;
     @Nullable private String episodeContentIntentKey;
 
-    /** P7: bölüm modunda PlayerActivity (geri ⇒ MainActivity), canlı modda MainActivity. */
+    /**
+     * Bildirim / session activity dokunuşu. Faz B2 S17 (A5-108): bölüm modunda da MainActivity + OPEN_PLAYER +
+     * bölüm kimlikleri (rc 4; sayfa podcast görünümüyle açılır), canlı modda Main + OPEN_PLAYER (rc 12).
+     */
     private PendingIntent contentIntentForMode() {
         String showId = currentShowId;
         String episodeId = currentEpisode != null ? currentEpisode.id : requestedEpisodeId;
         if (episodeMode && showId != null && episodeId != null) {
             String key = showId + '|' + episodeId;
             if (episodeContentIntent == null || !key.equals(episodeContentIntentKey)) {
-                episodeContentIntent = TaskStackBuilder.create(this)
-                        .addNextIntentWithParentStack(PlayerActivity.intent(this, showId, episodeId, false))
-                        .getPendingIntent(REQUEST_CODE_OPEN_PLAYER,
-                                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+                episodeContentIntent = PendingIntent.getActivity(this, REQUEST_CODE_OPEN_PLAYER,
+                        openEpisodeIntent(showId, episodeId, false),
+                        PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
                 episodeContentIntentKey = key;
             }
             return episodeContentIntent;
@@ -2169,22 +2280,34 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
     /**
      * Faz B1 S10 (V5-61): "Devam et" bildiriminin içerik dokunuşu; çalma bildiriminin PendingIntent'inden AYRI
      * (yoksa duraklatılmış çalma bildirimine dokunmak da çalmayı başlatırdı). Canlı: Main + AUTO_PLAY (son istasyon)
-     * + OPEN_PLAYER. Bölüm: PlayerActivity autoplay (servis PLAY_EPISODE ile kaldığı yerden sürdürür).
+     * + OPEN_PLAYER. Bölüm (Faz B2 S17): Main + OPEN_PLAYER + kimlikler + {@code open_autoplay} (rc 14; sayfa
+     * PLAY_EPISODE ile kaldığı yerden sürdürür). {@code ReminderScheduler.EXTRA_AUTO_PLAY} bölümde KULLANILMAZ
+     * (son istasyonu çalardı).
      */
     private PendingIntent resumeContentIntent() {
         int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
         String showId = currentShowId;
         String episodeId = currentEpisode != null ? currentEpisode.id : requestedEpisodeId;
         if (episodeMode && showId != null && episodeId != null) {
-            return TaskStackBuilder.create(this)
-                    .addNextIntentWithParentStack(PlayerActivity.intent(this, showId, episodeId, true))
-                    .getPendingIntent(REQUEST_CODE_RESUME_EPISODE, flags);
+            return PendingIntent.getActivity(this, REQUEST_CODE_RESUME_EPISODE,
+                    openEpisodeIntent(showId, episodeId, true), flags);
         }
         Intent openApp = new Intent(this, MainActivity.class)
                 .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 .putExtra(ReminderScheduler.EXTRA_AUTO_PLAY, true)
                 .putExtra(MainActivity.EXTRA_OPEN_PLAYER, true);
         return PendingIntent.getActivity(this, REQUEST_CODE_RESUME_MAIN, openApp, flags);
+    }
+
+    /** Faz B2 S17: Main + OPEN_PLAYER + bölüm kimlikleri (+ isteğe bağlı autoplay). */
+    private Intent openEpisodeIntent(@NonNull String showId, @NonNull String episodeId, boolean autoplay) {
+        Intent i = new Intent(this, MainActivity.class)
+                .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(MainActivity.EXTRA_OPEN_PLAYER, true)
+                .putExtra(OPEN_SHOW_ID, showId)
+                .putExtra(OPEN_EPISODE_ID, episodeId);
+        if (autoplay) i.putExtra(OPEN_AUTOPLAY, true);
+        return i;
     }
 
     private String notificationTitle() {
