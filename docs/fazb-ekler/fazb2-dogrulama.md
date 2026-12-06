@@ -106,3 +106,12 @@ Yeni ekran görüntüleri: 16–21.
 **B2-b sonucu:** V6-01, V6-02, V6-03 ve V6-05 kapandı; V6-04'ün görünüm kısmı da kapandı. Kalan: **V6-10 (Yüksek)**. Uyku/idle sonrası podcast sayfasındaki ▶ son istasyonu çalıyor; tek satırlık bir düzeltme (`onPlayClicked` → `isSessionAlive()`). Düzeltildikten sonra R4(b) yeniden denenmeli (15 dk uyku ya da ⋮ → Oynatmayı kapat sonrası açık sayfa yoksa 10 dk Devam et yolu), sonra `v1.4.0`.
 
 Test sonu durumu: oynatma durduruldu (media_session ve bildirim 0), hız 1×'e geri alındı, font 1.0, TalkBack kapalı, uçak modu kapalı, palet Zümrüt / mod Sistem, `svc power stayon false` (yalnız emülatörde).
+
+### V6-10 yeniden (2026-12-06, yeni debug APK, yalnız `-s emulator-5554`)
+| # | Test | Sonuç | Kanıt |
+|---|---|---|---|
+| R4b | Podcast sayfası açıkken (Main önde) oturumu duraklat ve 10 dk bekle. Servis 15:30:00'da kapandı (paused→idle). Podcast görünümü korundu (Friday 4th, 3:51, "Oynat"). ▶'ye basınca aynı bölüm kaldığı yerden çalmalı. | **GEÇTİ** | 22_v610_idle_podcast.png. ▶ → idle→connecting→playing, media_session "Friday 4th…", konum 3:51 → 3:59, sayfa "Podcast" kaldı (23_v610_oynat_bolum.png). İstasyon çalmadı. |
+| R4c | Boştaki mini ▶ (⋮ → Oynatmayı kapat sonrası) | GEÇTİ (tutarlı) | Mini boşta "NPR News · Son dinlenen" gösteriyor. ▶ NPR'ı çaldı. Mini radyoyu gösterdiği için radyo çalması tutarlı. |
+| R8 | logcat crash / FATAL / ANR | TEMİZ | 0 / 0 |
+
+V6-10 kapandı. Faz B2 emülatör doğrulamasında açık Yüksek bulgu kalmadı. Test sonu: oynatma durduruldu, `stayon false`.
