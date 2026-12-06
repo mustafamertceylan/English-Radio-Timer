@@ -123,6 +123,8 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
         });
         TextView info = findViewById(R.id.showInfo);
         info.setText(getString(R.string.two_lines, PodcastShowAdapter.metaLine(this, show), getString(show.descRes)));
+        info.setContentDescription(getString(R.string.two_lines,
+                PlaybackLabels.spoken(this, PodcastShowAdapter.metaLine(this, show)), getString(show.descRes)));
 
         chipTranscriptOnly = findViewById(R.id.chipTranscriptOnly);
         chipDownloaded = findViewById(R.id.chipDownloaded);

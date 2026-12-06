@@ -39,7 +39,7 @@
         android:paddingStart="8dp"
         android:paddingEnd="12dp">
 
-        <!-- Gövde: tek odak birimi. Radyoda sayfayı açar; podcast'te PlayerActivity'yi açar (B1). -->
+        <!-- Gövde: tek odak birimi. Oynatıcı sayfasını açar (radyo ve podcast). -->
         <LinearLayout
             android:id="@+id/miniPlayerBody"
             android:layout_width="0dp"

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Faz B2 S13: podcast oynatıcısının gövdesi (PodcastPlayerController bağlar; bütün kimlikler "pod" önekli,
-     bağlama root.findViewById ile). Oynatıcı sayfasında (view_player_sheet.xml) radyo görünümünün kardeşi,
-     PlayerActivity'de (yedek) araç çubuğunun altında. Sistem payları host'tan verilir.
+     bağlama root.findViewById ile). Oynatıcı sayfasında (view_player_sheet.xml) radyo görünümünün kardeşi.
+     Sistem payları host'tan verilir.
      Yatayda podBody yönü koddan yataya döner: metin solda, kontroller sağda (A4-96). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -363,7 +363,7 @@
                     tools:text="6:20" />
             </LinearLayout>
 
-            <!-- S16 / A4-92: [1× ▾]  ⟲10  ( ▶ )  ⟳10  [☾] — tek satır -->
+            <!-- S16 / A4-92: [1× ⌄]  ⟲10  ( ▶ )  ⟳10  [☾] — tek satır -->
             <LinearLayout
                 android:id="@+id/podControlsRow"
                 android:layout_width="match_parent"
@@ -371,8 +371,10 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
+                <!-- C1 (V6-22): yan kaplar wrap_content + ağırlık; hız düğmesi hiçbir zaman kendi genişliğinin
+                     altına sıkışmaz (en az 72dp, ⟲10 ile 8dp boşluk). ▾ metin değil simge (iconGravity=end). -->
                 <FrameLayout
-                    android:layout_width="0dp"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_weight="1">
 
@@ -382,15 +384,19 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_gravity="start|center_vertical"
+                        android:layout_marginEnd="8dp"
                         android:maxLines="1"
-                        android:minWidth="48dp"
+                        android:minWidth="72dp"
                         android:minHeight="48dp"
-                        android:paddingHorizontal="10dp"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="6dp"
                         android:textSize="13sp"
-                        app:autoSizeMaxTextSize="13sp"
-                        app:autoSizeMinTextSize="10sp"
-                        app:autoSizeTextType="uniform"
-                        tools:text="0,75× ▾" />
+                        app:icon="@drawable/ic_expand_more"
+                        app:iconGravity="end"
+                        app:iconPadding="0dp"
+                        app:iconSize="18dp"
+                        app:iconTint="?attr/colorOnSecondaryContainer"
+                        tools:text="0,75×" />
                 </FrameLayout>
 
                 <com.google.android.material.button.MaterialButton
@@ -423,7 +429,7 @@
                     app:icon="@drawable/ic_forward_10" />
 
                 <FrameLayout
-                    android:layout_width="0dp"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_weight="1">
 

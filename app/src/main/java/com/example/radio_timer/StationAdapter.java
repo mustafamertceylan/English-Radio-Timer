@@ -204,7 +204,7 @@ public class StationAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
 
         StringBuilder cd = new StringBuilder(station.getName())
                 .append(", ").append(ctx.getString(regionLabel(station.getRegion())))
-                .append(", ").append(meta);
+                .append(", ").append(PlaybackLabels.spoken(ctx, meta)); // C7: "~B2" → "yaklaşık B2"
         if (station.isMusicHeavy() && !meta.contains(music)) cd.append(", ").append(music);
         if (status != null) cd.append(", ").append(status);
         holder.itemView.setContentDescription(cd);

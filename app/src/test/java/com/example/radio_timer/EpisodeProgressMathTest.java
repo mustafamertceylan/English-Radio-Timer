@@ -227,4 +227,63 @@ public class EpisodeProgressMathTest {
         assertFalse(EpisodeProgressMath.creditBlockedByLimit(1, false));
         assertFalse(EpisodeProgressMath.creditBlockedByLimit(0, false));
     }
+
+    // ---- C8: son 30 sn'de kapanan bölümde kapsam korunur
+
+    private static final long DUR = 400_000L;
+
+    @Test
+    public void resumeAction_noSavedSession_isNewSession() {
+        assertEquals(EpisodeProgressMath.ResumeAction.NEW_SESSION,
+                EpisodeProgressMath.resumeAction(0L, 100_000, 50_000, DUR));
+        assertEquals(EpisodeProgressMath.ResumeAction.NEW_SESSION,
+                EpisodeProgressMath.resumeAction(0L, 390_000, 380_000, DUR)); // değerlendirilmiş ⇒ baştan yeni
+    }
+
+    @Test
+    public void resumeAction_midEpisode_continuesSession() {
+        assertEquals(EpisodeProgressMath.ResumeAction.CONTINUE_SESSION,
+                EpisodeProgressMath.resumeAction(1234L, 100_000, 50_000, DUR));
+        assertEquals(EpisodeProgressMath.ResumeAction.CONTINUE_SESSION,
+                EpisodeProgressMath.resumeAction(1234L, 5_000, 0, 0)); // süre bilinmiyor
+    }
+
+    @Test
+    public void resumeAction_tailWithPartialCoverage_keepsCoverageFromStart() {
+        assertEquals(EpisodeProgressMath.ResumeAction.KEEP_COVERAGE_FROM_START,
+                EpisodeProgressMath.resumeAction(1234L, 380_000, 200_000, DUR));
+        assertEquals(EpisodeProgressMath.ResumeAction.KEEP_COVERAGE_FROM_START,
+                EpisodeProgressMath.resumeAction(1234L, DUR, 359_999, DUR)); // ENDED, %90'ın hemen altı
+        // Konum 0 (başa sarılıp kapandı) ama kapsam var: eşik dolu olsa da kuyrukta değil ⇒ korunur.
+        assertEquals(EpisodeProgressMath.ResumeAction.KEEP_COVERAGE_FROM_START,
+                EpisodeProgressMath.resumeAction(1234L, 0, 380_000, DUR));
+    }
+
+    @Test
+    public void resumeAction_tailWithoutCoverage_isNewSession() {
+        assertEquals(EpisodeProgressMath.ResumeAction.NEW_SESSION,
+                EpisodeProgressMath.resumeAction(1234L, 390_000, 0, DUR));
+        assertEquals(EpisodeProgressMath.ResumeAction.NEW_SESSION,
+                EpisodeProgressMath.resumeAction(1234L, 0, 0, DUR));
+    }
+
+    @Test
+    public void resumeAction_tailWithThresholdMet_evaluatesThenNewSession() {
+        assertEquals(EpisodeProgressMath.ResumeAction.EVALUATE_THEN_NEW_SESSION,
+                EpisodeProgressMath.resumeAction(1234L, 380_000, 360_000, DUR)); // tam %90
+        assertEquals(EpisodeProgressMath.ResumeAction.EVALUATE_THEN_NEW_SESSION,
+                EpisodeProgressMath.resumeAction(1234L, DUR, DUR, DUR));
+    }
+
+    @Test
+    public void resumeAction_evaluateMatchesIsComplete() {
+        // Değerlendirme kararı her zaman isComplete ile tutarlı: servis aynı süreyle değerlendirir.
+        long[][] cases = {{370_001, 360_000}, {369_999, 390_000}, {380_000, 359_999}, {DUR, 360_000}};
+        for (long[] c : cases) {
+            boolean eval = EpisodeProgressMath.resumeAction(1L, c[0], c[1], DUR)
+                    == EpisodeProgressMath.ResumeAction.EVALUATE_THEN_NEW_SESSION;
+            assertEquals(eval, EpisodeProgressMath.isComplete(c[1], DUR, c[0], false)
+                    && EpisodeProgressMath.resumePosition(c[0], DUR) == 0);
+        }
+    }
 }

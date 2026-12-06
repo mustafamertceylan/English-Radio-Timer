@@ -101,6 +101,36 @@ public final class EpisodeProgressMath {
         return savedPositionMs < durationMs - TAIL_MS ? savedPositionMs : 0L;
     }
 
+    /** Kayıtlı oturumla bölüm yeniden açılırken ne yapılacağı (Faz B3 C8). */
+    public enum ResumeAction {
+        /** Kayıtlı açık oturum yok (ya da boş): yeni oturum, kaldığın yerden/baştan. */
+        NEW_SESSION,
+        /** Kaldığın yer > 0: aynı oturum ve kapsamla o konumdan devam (§2). */
+        CONTINUE_SESSION,
+        /** Konum son 30 sn'de olduğu için başa alınır; kapsam ve oturum başı korunur. */
+        KEEP_COVERAGE_FROM_START,
+        /** Kayıtlı oturum tamamlanma koşulunu zaten sağlıyor ama değerlendirilmemiş: önce kayıtlı konumla
+         *  değerlendir (kredi kuralları ve günde 2 sınırı aynen), sonra baştan yeni oturum. */
+        EVALUATE_THEN_NEW_SESSION
+    }
+
+    /**
+     * C8: kayıtlı oturum ({@code savedSessionStart > 0} ⇒ henüz değerlendirilmemiş; değerlendirilen oturum
+     * kayıtta 0 olur) ile açılışta karar. Konum son 30 sn'de olsa bile kapsam silinmez; tamamlanma koşulu
+     * (kapsam ≥ %90 + kuyruk) sağlanmışsa kredi hakkı değerlendirmeyle kullanılır. Değerlendirme aynı
+     * {@code bölüm@oturumBaşı} kimliğiyle yapıldığı için çift kredi oluşmaz.
+     */
+    public static ResumeAction resumeAction(long savedSessionStart, long savedPositionMs, long savedCoveredMs,
+                                            long durationMs) {
+        if (savedSessionStart <= 0) return ResumeAction.NEW_SESSION;
+        if (resumePosition(savedPositionMs, durationMs) > 0) return ResumeAction.CONTINUE_SESSION;
+        if (savedCoveredMs <= 0) return ResumeAction.NEW_SESSION;
+        if (isComplete(savedCoveredMs, durationMs, savedPositionMs, false)) {
+            return ResumeAction.EVALUATE_THEN_NEW_SESSION;
+        }
+        return ResumeAction.KEEP_COVERAGE_FROM_START;
+    }
+
     /** Benzersiz içerik kapsamı: sıralı, çakışmasız [başlangıç, bitiş) aralıkları. */
     public static final class Coverage {
         // Çift indeksler başlangıç, tek indeksler bitiş; sıralı ve birleşik.

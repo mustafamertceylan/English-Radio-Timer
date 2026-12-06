@@ -149,6 +149,53 @@ public class PreferenceHelper {
                 .apply();
     }
 
+    // ------------------------------------------------------------------ son ortam (Faz B3 C6)
+
+    /** Son ortam türü: canlı radyo. */
+    public static final String MEDIA_LIVE = "live";
+    /** Son ortam türü: podcast bölümü. */
+    public static final String MEDIA_EPISODE = "episode";
+    private static final String KEY_LAST_MEDIA_TYPE = "last_media_type";
+    private static final String KEY_LAST_SHOW_ID = "last_show_id";
+    private static final String KEY_LAST_EPISODE_ID = "last_episode_id";
+
+    /** Bilinen tür aynen; bilinmeyen/null ⇒ {@link #MEDIA_LIVE}. Bölüm türü kimliksizse de canlıya düşülür. */
+    static String normalizeMediaType(@Nullable String type, @Nullable String episodeId) {
+        if (MEDIA_EPISODE.equals(type) && episodeId != null && !episodeId.isEmpty()) return MEDIA_EPISODE;
+        return MEDIA_LIVE;
+    }
+
+    /**
+     * C6: servis oturum başında yazar (apply ⇒ ana thread bloklanmaz). {@code live} için kimlikler silinmez:
+     * son bölüm bilgisi korunur, yalnız tür değişir. Mevcut son istasyon tercihi ayrıdır ve aynen kalır.
+     */
+    public void setLastMedia(String type, @Nullable String showId, @Nullable String episodeId) {
+        SharedPreferences.Editor editor = prefs.edit();
+        if (MEDIA_EPISODE.equals(type) && episodeId != null && !episodeId.isEmpty()) {
+            editor.putString(KEY_LAST_MEDIA_TYPE, MEDIA_EPISODE)
+                    .putString(KEY_LAST_SHOW_ID, showId)
+                    .putString(KEY_LAST_EPISODE_ID, episodeId);
+        } else {
+            editor.putString(KEY_LAST_MEDIA_TYPE, MEDIA_LIVE);
+        }
+        editor.apply();
+    }
+
+    /** {@code "live"} ya da {@code "episode"}; varsayılan {@code "live"} (kimliksiz bölüm kaydı da canlı sayılır). */
+    public String getLastMediaType() {
+        return normalizeMediaType(prefs.getString(KEY_LAST_MEDIA_TYPE, null), getLastEpisodeId());
+    }
+
+    @Nullable
+    public String getLastShowId() {
+        return prefs.getString(KEY_LAST_SHOW_ID, null);
+    }
+
+    @Nullable
+    public String getLastEpisodeId() {
+        return prefs.getString(KEY_LAST_EPISODE_ID, null);
+    }
+
     /** U4: aynı gün ikinci kutlamayı engellemek için. */
     @Nullable
     public String getLastCelebratedDate() {

@@ -872,11 +872,14 @@ public class MainActivity extends AppCompatActivity {
 
     /** TalkBack: kart tek odak — "Bugün 23 dk / 1 sa, yüzde 38. Hedefe 37 dk kaldı. 4 gün seri. …" */
     private void updateTodayDescription() {
-        StringBuilder cd = new StringBuilder(totalDailyTime.getText());
-        if (!shownGoalReached) cd.append(", ").append(getString(R.string.today_ring_state, shownPercent));
-        cd.append(". ").append(goalRemainingText.getText());
-        if (streakText.length() > 0) cd.append(". ").append(streakText.getText());
-        if (goalLabelText.getVisibility() == View.VISIBLE) cd.append(". ").append(goalLabelText.getText());
+        String cd = totalDailyTime.getText().toString();
+        if (!shownGoalReached) cd = cd + ", " + getString(R.string.today_ring_state, shownPercent);
+        // C5 (V6-11): parça noktalama ile bitiyorsa ikinci nokta eklenmez ("ulaşıldı!. 1 gün seri" olmasın).
+        cd = PlaybackLabels.joinSentence(cd, goalRemainingText.getText());
+        if (streakText.length() > 0) cd = PlaybackLabels.joinSentence(cd, streakText.getText());
+        if (goalLabelText.getVisibility() == View.VISIBLE) {
+            cd = PlaybackLabels.joinSentence(cd, PlaybackLabels.spoken(this, goalLabelText.getText()));
+        }
         todayCard.setContentDescription(cd);
         ViewCompat.replaceAccessibilityAction(todayCard,
                 androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,

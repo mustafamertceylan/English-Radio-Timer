@@ -24,33 +24,21 @@
         android:orientation="vertical"
         android:visibility="invisible">
 
-        <!-- Sürükleme bölgesi (PlayerSheetBehavior.dragRegion) -->
-        <LinearLayout
+        <!-- Sürükleme bölgesi (PlayerSheetBehavior.dragRegion): tutamaç + başlık satırı.
+             Faz B3 C3 (V6-09): tutamaç ayrı satır değil, başlık satırının üstüne bindirilir (dikey ve yatay). -->
+        <FrameLayout
             android:id="@+id/playerTopBar"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
-
-            <!-- Dikeyde ayrı satır; yatayda gizlenir, yerine satır içi tutamaç (V5-73) -->
-            <com.google.android.material.bottomsheet.BottomSheetDragHandleView
-                android:id="@+id/playerDragHandle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingTop="8dp"
-                android:paddingBottom="4dp" />
+            android:layout_height="wrap_content">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
+                android:minHeight="56dp"
                 android:orientation="horizontal"
-                android:paddingHorizontal="4dp">
-
-                <com.google.android.material.bottomsheet.BottomSheetDragHandleView
-                    android:id="@+id/playerDragHandleInline"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:visibility="gone" />
+                android:paddingHorizontal="4dp"
+                android:paddingTop="8dp">
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/playerCollapse"
@@ -84,7 +72,16 @@
                     android:insetRight="0dp"
                     app:icon="@drawable/ic_more_vert" />
             </LinearLayout>
-        </LinearLayout>
+
+            <!-- Bindirilmiş tutamaç: yalnız üst ~20dp; ⌄ ve ⋮ düğmelerinin arasında kalır. -->
+            <com.google.android.material.bottomsheet.BottomSheetDragHandleView
+                android:id="@+id/playerDragHandle"
+                android:layout_width="96dp"
+                android:layout_height="20dp"
+                android:layout_gravity="top|center_horizontal"
+                android:minHeight="0dp"
+                android:paddingTop="6dp" />
+        </FrameLayout>
 
         <FrameLayout
             android:id="@+id/playerContent"

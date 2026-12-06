@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Bölüm tamamlanınca (kredi verildiğinde) PlayerActivity'de açılan alt sayfa -->
+<!-- Bölüm tamamlanınca (kredi verildiğinde) oynatıcı sayfasında açılan alt sayfa -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
@@ -28,7 +28,7 @@
         tools:text="Bugün 1 sa 26 dk / 4 sa" />
 
     <!-- B8: sonraki bölüm varsa o dolgu (birincil), "Tekrar dinle" çerçeveli; yoksa "Tekrar dinle" dolgu.
-         İki "Tekrar dinle" düğmesinden yalnız biri görünür (PlayerActivity.showDoneSheet). -->
+         İki "Tekrar dinle" düğmesinden yalnız biri görünür (PodcastPlayerController.showDoneSheet). -->
     <com.google.android.material.button.MaterialButton
         android:id="@+id/doneNext"
         style="@style/Widget.RadioTimer.Button"

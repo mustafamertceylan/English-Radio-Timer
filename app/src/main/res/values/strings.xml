@@ -334,6 +334,9 @@
     <!-- Faz A-b -->
     <string name="mini_idle_last">Son dinlenen · çalmak için dokun</string>
     <string name="cd_mini_player_idle">Son dinlenen: %1$s. Çalmak için dokun</string>
+    <!-- Faz B3 C6: boştaki mini son bölümü gösterir; gövde oynatıcıyı açar, ▶ kaldığı yerden çalar. -->
+    <string name="mini_idle_last_episode">Son dinlenen · kaldığın yerden devam et</string>
+    <string name="cd_mini_player_idle_episode">Son dinlenen bölüm: %1$s. Oynatıcıyı açmak için dokun</string>
     <string name="today_less_than_minute">1 dakikadan az</string>
     <!-- Faz A-c: oynatıcıda tek satırlık senkron ipucu -->
     <string name="transcript_sync_hint_short">Dokun: oradan dinle · Uzun bas: seç</string>
@@ -373,7 +376,6 @@
     <string name="player_title_radio">Canlı radyo</string>
     <string name="player_title_podcast">Podcast</string>
     <string name="player_title_last">Son dinlenen</string>
-    <string name="speed_button">%1$s ▾</string>
     <string name="cd_speed_change">Oynatma hızı %1$s, değiştir</string>
     <string name="menu_go_to_show">Diziye git</string>
     <string name="menu_settings">Ayarlar</string>

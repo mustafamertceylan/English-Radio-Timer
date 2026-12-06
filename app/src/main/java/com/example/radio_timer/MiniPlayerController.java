@@ -163,6 +163,32 @@ final class MiniPlayerController {
         setShown(true);
     }
 
+    /**
+     * Faz B3 C6: boşta son ortam bir bölümse (servis anlık görüntüsü ya da süreç ölümü sonrası kalıcı tercih):
+     * dizi rozeti + bölüm adı, "Son dinlenen" alt satırı. ▶ kimlikli PLAY_EPISODE (V6-20), gövde sayfayı
+     * podcast boşta görünümünde açar ({@link PlayerSheetController}).
+     * @param episodeTitle bölüm adı (bilinmiyorsa dizi adı)
+     */
+    void showIdleEpisode(@NonNull String showId, @NonNull String episodeId, @NonNull String episodeTitle) {
+        episodeMode = true;
+        this.showId = showId;
+        this.episodeId = episodeId;
+        playerState = RadioService.STATE_IDLE;
+        if (hideWhenIdle) {
+            setShown(false);
+            return;
+        }
+        PodcastShow show = PodcastCatalog.find(showId);
+        badge.setText(show != null ? show.id.toUpperCase(Locale.ROOT) : "");
+        title.setText(episodeTitle);
+        setSubtitle(activity.getString(R.string.mini_idle_last_episode), false);
+        progress.setVisibility(View.GONE);
+        renderToggle(false);
+        renderSleep(0L);
+        updateDescription();
+        setShown(true);
+    }
+
     /** Tur 5 T11: {@link PlaybackStateStore} anlık görüntüsünü şeride uygular. */
     void bind(@NonNull PlaybackSnapshot snapshot) {
         String state = snapshot.getPlayerState();
@@ -190,8 +216,8 @@ final class MiniPlayerController {
                         activity.getString(R.string.error_episode),
                         activity.getString(R.string.error_episode_hint)), true);
             } else if (isIdle()) {
-                // V6-21: oturum kapalıyken "Şimdi çalıyor" denmesin
-                setSubtitle(activity.getString(R.string.mini_idle_last), false);
+                // V6-21: oturum kapalıyken "Şimdi çalıyor" denmesin; C6: gövde oynatıcıyı açar (çalmaz)
+                setSubtitle(activity.getString(R.string.mini_idle_last_episode), false);
             } else if (retry != null) {
                 setSubtitle(retry, false);
             } else {
@@ -288,10 +314,13 @@ final class MiniPlayerController {
     private void updateDescription() {
         View body = activity.findViewById(R.id.miniPlayerBody);
         String desc = isIdle()
-                ? activity.getString(R.string.cd_mini_player_idle, title.getText())
-                : activity.getString(R.string.cd_mini_player, title.getText(), subtitle.getText());
+                ? activity.getString(episodeMode ? R.string.cd_mini_player_idle_episode : R.string.cd_mini_player_idle,
+                        title.getText())
+                : activity.getString(R.string.cd_mini_player, title.getText(),
+                        PlaybackLabels.spoken(activity, subtitle.getText()));
         if (sleepText.getVisibility() == View.VISIBLE) {
-            desc = desc + ". " + activity.getString(R.string.cd_sleep_remaining, sleepRemainingText());
+            desc = PlaybackLabels.joinSentence(desc,
+                    activity.getString(R.string.cd_sleep_remaining, sleepRemainingText()));
         }
         body.setContentDescription(desc);
         // Faz B2: gövde her modda oynatıcı sayfasını açar.

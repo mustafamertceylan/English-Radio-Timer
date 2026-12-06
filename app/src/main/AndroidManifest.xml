@@ -40,10 +40,13 @@
             android:exported="false"
             android:parentActivityName=".MainActivity" />
 
+        <!-- Faz B3 C9: trampolin (eski bildirim PendingIntent'leri için); arayüzsüz, Main'e iletir. -->
         <activity
             android:name=".PlayerActivity"
             android:exported="false"
-            android:parentActivityName=".MainActivity" />
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay" />
 
         <activity
             android:name=".CalendarActivity"

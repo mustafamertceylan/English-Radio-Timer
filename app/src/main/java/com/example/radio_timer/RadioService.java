@@ -1298,6 +1298,7 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
         int ps = exoPlayer.getPlaybackState();
         if (prepare || !hasMedia || ps == Player.STATE_IDLE || ps == Player.STATE_ENDED) {
             nowPlaying = ""; // yeni kaynak: eski başlık taşınmaz
+            prefs.setLastMedia(PreferenceHelper.MEDIA_LIVE, null, null); // C6: canlı oturum başı (apply)
             isSwitchingSource = true;
             exoPlayer.setPlayWhenReady(false);
             exoPlayer.stop();
@@ -2547,6 +2548,7 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
         currentEpisodeUri = null;
         currentShowId = showId;
         requestedEpisodeId = episodeId;
+        prefs.setLastMedia(PreferenceHelper.MEDIA_EPISODE, showId, episodeId); // C6 (apply: bloklamaz)
         pendingSeekMs = seekToMs; // K8c: başka bölüm ⇒ eski bekleyen seek silinir
         episodePosMs = Math.max(0L, seekToMs); // K9: başlayacağı konum (kaldığın yer çözülünce gelir)
         newSession();
@@ -2624,14 +2626,26 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
             start = pendingSeekMs;
             pendingSeekMs = -1L;
         }
-        if (savedSession > 0 && resume > 0) {
-            // Kapanıp açılan uygulamada aynı oturum sürer (§2).
-            sessionStart = savedSession;
-            coverage = EpisodeProgressMath.Coverage.fromArray(savedCoverage);
-            tracker = new EpisodeProgressMath.Tracker(coverage);
-            sessionEvaluated = false;
-        } else {
-            newSession();
+        EpisodeProgressMath.Coverage savedCov = EpisodeProgressMath.Coverage.fromArray(savedCoverage);
+        switch (EpisodeProgressMath.resumeAction(savedSession, savedPos, savedCov.coveredMs(), knownDur)) {
+            case CONTINUE_SESSION:
+                // Kapanıp açılan uygulamada aynı oturum sürer (§2).
+            case KEEP_COVERAGE_FROM_START:
+                // C8: son 30 sn'de kapanan bölüm başa alınır ama kapsam ve oturum başı korunur.
+                restoreSession(savedSession, savedCov);
+                break;
+            case EVALUATE_THEN_NEW_SESSION:
+                // C8: koşul kapanmadan önce sağlanmış ama değerlendirilmemiş: kredi hakkı (aynı bölüm@oturum
+                // kimliği, günde 2 sınırı) önce kullanılır, sonra baştan yeni oturum.
+                restoreSession(savedSession, savedCov);
+                episodePosMs = savedPos;
+                evaluateCompletion(false, knownDur, savedDur);
+                if (sessionEvaluated) newSession();
+                break;
+            case NEW_SESSION:
+            default:
+                newSession();
+                break;
         }
         prepareEpisodeAt(start);
     }
@@ -2827,6 +2841,14 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
         lastAccountedElapsed = SystemClock.elapsedRealtime();
     }
 
+    /** Kayıtlı, henüz değerlendirilmemiş oturumu geri yükler (§2, C8). */
+    private void restoreSession(long savedSessionStart, EpisodeProgressMath.Coverage savedCoverage) {
+        sessionStart = savedSessionStart;
+        coverage = savedCoverage;
+        tracker = new EpisodeProgressMath.Tracker(coverage);
+        sessionEvaluated = false;
+    }
+
     private void newSession() {
         sessionStart = System.currentTimeMillis();
         sessionEvaluated = false;
@@ -2872,12 +2894,16 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
      * Room'a yazılır (§2); aynı completionId ikinci kez sayılmaz, günde 2 sınırı uygulanır.
      */
     private void evaluateCompletion(boolean ended) {
+        evaluateCompletion(ended, durationMs(), playerDurationMs());
+    }
+
+    /** {@code dur}: değerlendirme süresi; {@code playerDur}: kredi için player süresi (bilinmiyorsa 0 ⇒ feed). */
+    private void evaluateCompletion(boolean ended, final long dur, long playerDur) {
         if (sessionEvaluated || currentEpisode == null) return;
-        long dur = durationMs();
         if (!EpisodeProgressMath.isComplete(coverage.coveredMs(), dur, episodePosMs, ended)) return;
         sessionEvaluated = true;
         checkDayChange();
-        final long credit = EpisodeProgressMath.creditFor(playerDurationMs(), currentEpisode.durationMs);
+        final long credit = EpisodeProgressMath.creditFor(playerDur, currentEpisode.durationMs);
         final String day = currentDayKey;
         final long goal = prefs.getGoalFor(day);
         final String guid = currentEpisode.id;

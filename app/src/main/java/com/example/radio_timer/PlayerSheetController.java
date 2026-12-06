@@ -139,6 +139,8 @@ final class PlayerSheetController {
 
     // Mod ve bölüm köprüsü
     private boolean podcastMode = false;
+    /** C6: podcast görünümü boştaki son bölümü gösteriyor (oturum yok; başlık "Son dinlenen"). */
+    private boolean podcastIdle = false;
     @Nullable private String pendingEpisodeId;
     private long pendingUntil = 0L;
 
@@ -523,7 +525,7 @@ final class PlayerSheetController {
                 Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f;
     }
 
-    /** Rozet boyutu, yatayda iki sütun (S4) ve V5-73 yatay üst şerit (tutamaç satırın içinde). */
+    /** Rozet boyutu ve yatayda iki sütun (S4). Tutamaç C3'ten beri her yönde başlık satırına bindirilmiş. */
     private void applyConfiguration() {
         Configuration c = activity.getResources().getConfiguration();
         boolean land = c.orientation == Configuration.ORIENTATION_LANDSCAPE;
@@ -534,8 +536,6 @@ final class PlayerSheetController {
         lp.height = px;
         badge.setLayoutParams(lp);
         if (land) {
-            full.findViewById(R.id.playerDragHandle).setVisibility(View.GONE);
-            full.findViewById(R.id.playerDragHandleInline).setVisibility(View.VISIBLE);
             LinearLayout columns = full.findViewById(R.id.playerColumns);
             columns.setOrientation(LinearLayout.HORIZONTAL);
             columns.setGravity(Gravity.TOP);
@@ -571,7 +571,7 @@ final class PlayerSheetController {
     private void renderTitle() {
         int title;
         if (podcastMode) {
-            title = R.string.player_title_podcast;
+            title = podcastIdle && !pendingActive() ? R.string.player_title_last : R.string.player_title_podcast;
         } else if (RadioService.STATE_IDLE.equals(playerState) || RadioService.STATE_COMPLETED.equals(playerState)) {
             title = R.string.player_title_last;
         } else {
@@ -605,7 +605,9 @@ final class PlayerSheetController {
         cancelDismissal();
         podcast.setEpisode(showId, episodeId, autoplay);
         setPending(episodeId, PENDING_EPISODE_MS + (autoplay ? PENDING_AUTOPLAY_EXTRA_MS : 0L));
+        podcastIdle = false;
         setMode(true);
+        podcast.resumeFollowing(); // C2: OPEN ile açılışta takip açık + çalan paragrafa kaydırma
         expandWhenLive = false;
         expand();
     }
@@ -627,6 +629,7 @@ final class PlayerSheetController {
             // bayat görüntüde oturum yoksa da doğru bölümü başlatır).
             if (!cur.isPlaying() && paused) PlaybackCommands.playEpisode(activity, showId, episodeId);
             podcast.setEpisode(showId, episodeId, false);
+            podcastIdle = false;
             setMode(true);
             expand();
             return;
@@ -636,6 +639,7 @@ final class PlayerSheetController {
         PlaybackCommands.playEpisode(activity, showId, episodeId);
         podcast.setEpisode(showId, episodeId, false);
         setPending(episodeId, PENDING_EPISODE_MS);
+        podcastIdle = false;
         setMode(true);
         expand();
         if (radioPlaying) {
@@ -658,7 +662,13 @@ final class PlayerSheetController {
             String show = mini.getShowId();
             String ep = mini.getEpisodeId();
             if (episode && show != null && ep != null) {
-                playEpisode(show, ep);
+                // C6: son ortam bölüm ⇒ sayfa podcast boşta görünümünde açılır (çalmaz; ▶ kaldığı yerden çalar).
+                cancelDismissal();
+                expandWhenLive = false;
+                podcast.setEpisode(show, ep, false);
+                podcastIdle = true;
+                setMode(true);
+                expand();
             } else if (host != null) {
                 host.onPlayLastStation();
             }
@@ -818,7 +828,7 @@ final class PlayerSheetController {
         if (!userDismissed) return;
         userDismissed = false;
         stopPending = true; // servis yayını gelene kadar boşta say
-        showIdleInternal(lastStation());
+        showIdleLast(PlaybackStateStore.get(activity).current()); // C6: son ortam (istasyon ya da bölüm)
         if (!hideWhenIdle) {
             behavior.setState(BottomSheetBehavior.STATE_COLLAPSED);
         }
@@ -858,8 +868,8 @@ final class PlayerSheetController {
         stopPending = snapshot.isStopPending() && SystemClock.uptimeMillis() >= ignoreStopPendingUntil;
         String state = snapshot.getPlayerState();
         if (stopPending && !userDismissed) {
-            // Kapatma Snackbar'ı bitti, servis süreyi dolduruyor: boşta göster.
-            showIdleInternal(lastStation());
+            // Kapatma Snackbar'ı bitti, servis süreyi dolduruyor: boşta göster (C6: son ortam).
+            showIdleLast(snapshot);
             return;
         }
         mini.bind(snapshot);
@@ -881,15 +891,17 @@ final class PlayerSheetController {
             podcast.bind(snapshot);
         } else if (episodeActive && snapshot.getShowId() != null && snapshot.getEpisodeId() != null) {
             podcast.setEpisode(snapshot.getShowId(), snapshot.getEpisodeId(), false);
+            podcastIdle = false;
             setMode(true);
             podcast.bind(snapshot);
-        } else if (podcastMode && isExpanded() && podcast.getEpisodeId() != null
-                && RadioService.STATE_IDLE.equals(state)) {
-            // V6-04: açık podcast sayfasında oturum kapandı (uyku bitti vb.): bölüm boşta görünümünde kalır
-            // (▶ kaldığı yerden başlatır); sayfa küçülünce sonraki yayında radyo boşta düzenine geçilir.
-            podcast.bind(snapshot);
+        } else if (RadioService.STATE_IDLE.equals(state) && lastEpisode(snapshot) != null) {
+            // V6-04 + C6: oturum yok ve son ortam bölüm (uyku bitti, 10 dk kapanış, kapatma, süreç ölümü):
+            // sayfa açık da kapalı da olsa bölüm boşta görünümü (▶ kimlikli PLAY_EPISODE, V6-10/V6-20).
+            String[] last = lastEpisode(snapshot);
+            showIdleEpisode(last[0], last[1], snapshot, false);
         } else {
             if (podcastMode) podcast.setEpisode(null, null, false);
+            podcastIdle = false;
             String url = snapshot.getStationUrl();
             Station station = StationRepository.findByUrl(url);
             String name = snapshot.getStationName();
@@ -906,13 +918,82 @@ final class PlayerSheetController {
         updateHideable();
     }
 
-    /** Servis durumu yokken (ana ekran): son istasyon + ▶ (S9). Bekleyen bölüm köprüsü varsa podcast kalır. */
+    /**
+     * Servis durumu yokken (ana ekran; süreç ölümü sonrası açılış dahil): son ortam + ▶ (S9, C6). Son ortam
+     * kalıcı tercihten: bölümse bölüm boşta görünümü, değilse verilen son istasyon. Bekleyen bölüm köprüsü
+     * varsa podcast kalır.
+     */
     void showIdle(@NonNull Station lastStation) {
         if (pendingActive()) {
             mini.showIdle(lastStation);
             return;
         }
-        showIdleInternal(lastStation);
+        String[] last = lastEpisode(null);
+        if (last != null) {
+            showIdleEpisode(last[0], last[1], null, true);
+        } else {
+            showIdleInternal(lastStation);
+        }
+    }
+
+    /** C6: boşta son ortam — anlık görüntüdeki bölüm, yoksa kalıcı tercih; ikisi de değilse son istasyon. */
+    private void showIdleLast(@Nullable PlaybackSnapshot snapshot) {
+        String[] last = lastEpisode(snapshot);
+        if (last != null) {
+            showIdleEpisode(last[0], last[1], snapshot, true);
+        } else {
+            showIdleInternal(lastStation());
+        }
+    }
+
+    /**
+     * C6: son dinlenen bölüm {show, episode}. Önce servis anlık görüntüsü (bölüm modundaysa), sonra kalıcı tercih
+     * ({@link PreferenceHelper#getLastMediaType()}; servis her oturum başında yazar, süreç ölümünden sağ çıkar).
+     * Son ortam canlı radyoysa null.
+     */
+    @Nullable
+    private String[] lastEpisode(@Nullable PlaybackSnapshot snapshot) {
+        if (snapshot != null && snapshot.hasServiceState() && snapshot.isEpisode()
+                && snapshot.getShowId() != null && snapshot.getEpisodeId() != null) {
+            return new String[]{snapshot.getShowId(), snapshot.getEpisodeId()};
+        }
+        if (!PreferenceHelper.MEDIA_EPISODE.equals(prefs.getLastMediaType())) return null;
+        String show = prefs.getLastShowId();
+        String ep = prefs.getLastEpisodeId();
+        if (show == null || ep == null || PodcastCatalog.find(show) == null) return null;
+        return new String[]{show, ep};
+    }
+
+    /**
+     * C6: bölüm boşta görünümü (mini + podcast tam görünümü), oturum yok.
+     * @param forceIdle true: anlık görüntü henüz oturumu (duraklatılmış / STOP bekliyor) gösterse de boşta çiz
+     *                  (kapatma Snackbar'ı bitti); false: idle yayını, mini zaten {@code bind} edildi.
+     */
+    private void showIdleEpisode(@NonNull String showId, @NonNull String episodeId,
+                                 @Nullable PlaybackSnapshot snapshot, boolean forceIdle) {
+        boolean fromSnapshot = snapshot != null && snapshot.hasServiceState() && snapshot.isEpisode()
+                && episodeId.equals(snapshot.getEpisodeId());
+        if (forceIdle || !fromSnapshot) {
+            mini.showIdleEpisode(showId, episodeId, episodeTitle(showId, episodeId,
+                    fromSnapshot ? snapshot.getEpisodeTitle() : null));
+        }
+        expandWhenLive = false;
+        clearPending();
+        if (!userDismissed) behavior.setLocked(!expandable);
+        podcast.setEpisode(showId, episodeId, false);
+        podcastIdle = true;
+        setMode(true);
+        if (!forceIdle && snapshot != null && snapshot.hasServiceState()) podcast.bind(snapshot);
+        updateHideable();
+    }
+
+    @NonNull
+    private String episodeTitle(@NonNull String showId, @NonNull String episodeId, @Nullable String known) {
+        if (known != null && !known.trim().isEmpty()) return known;
+        Episode e = PodcastRepository.get(activity).findCached(episodeId);
+        if (e != null && e.title != null && !e.title.isEmpty()) return e.title;
+        PodcastShow show = PodcastCatalog.find(showId);
+        return show != null ? show.title : "";
     }
 
     private void showIdleInternal(@NonNull Station lastStation) {
@@ -921,6 +1002,7 @@ final class PlayerSheetController {
         clearPending();
         if (!userDismissed) behavior.setLocked(!expandable);
         podcast.setEpisode(null, null, false);
+        podcastIdle = false;
         renderRadio(lastStation, lastStation.getName(), RadioService.STATE_IDLE, false, null);
         setMode(false);
         updateHideable();
@@ -933,6 +1015,7 @@ final class PlayerSheetController {
         if (podcastMode && !pendingActive()) return; // podcast oturumu: canlı yayın gelince geçilir
         clearPending();
         podcast.setEpisode(null, null, false);
+        podcastIdle = false;
         renderRadio(station, station.getName(), RadioService.STATE_CONNECTING, true, null);
         setMode(false);
     }
@@ -1050,7 +1133,7 @@ final class PlayerSheetController {
 
     @NonNull
     private String spokenMeta(@NonNull String meta) {
-        return meta.replace("~", activity.getString(R.string.a11y_about) + " ").replace("–", " – ");
+        return PlaybackLabels.spoken(activity, meta); // C7
     }
 
     // ===== Hedef bloğu =====

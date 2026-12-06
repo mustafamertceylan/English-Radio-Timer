@@ -15,6 +15,45 @@ final class PlaybackLabels {
     private PlaybackLabels() {
     }
 
+    /**
+     * Faz B3 C7 (V4-3/V4-4): ekran okuyucu metni. "~B2" → "yaklaşık B2", " · " → ", ", "–" boşluklu; görsel
+     * metindeki işaretler TalkBack'te "tilde"/"nokta" diye okunmasın. Content description üretiminde kullanılır.
+     */
+    @NonNull
+    static String spoken(@NonNull Context c, @Nullable CharSequence text) {
+        if (text == null) return "";
+        return spoken(text.toString(), c.getString(R.string.a11y_about));
+    }
+
+    /** Saf çekirdek (Context'siz): {@code about} = "yaklaşık". */
+    @NonNull
+    static String spoken(@NonNull String text, @NonNull String about) {
+        String s = text.replace("~", about + " ");
+        s = s.replace(" · ", ", ").replace("·", ", ");
+        s = s.replace("–", " – ");
+        s = s.replaceAll(" {2,}", " ").replace(" ,", ",");
+        return s.trim();
+    }
+
+    /**
+     * Faz B3 C5 (V6-11): iki cümleyi birleştirir; ilk parça zaten noktalama (. ! ? …) ile bitiyorsa "." eklenmez
+     * ("Hedefe ulaşıldı!. 1 gün seri" olmasın).
+     */
+    @NonNull
+    static String joinSentence(@NonNull CharSequence first, @NonNull CharSequence second) {
+        String a = first.toString().trim();
+        String b = second.toString().trim();
+        if (a.isEmpty()) return b;
+        if (b.isEmpty()) return a;
+        return endsWithPunctuation(a) ? a + " " + b : a + ". " + b;
+    }
+
+    static boolean endsWithPunctuation(@NonNull String text) {
+        if (text.isEmpty()) return false;
+        char last = text.charAt(text.length() - 1);
+        return last == '.' || last == '!' || last == '?' || last == '…' || last == ':' || last == ';';
+    }
+
     /** Liste ve satırlar için yuvarlanmış süre ("6 dk"; en az 1 dk). */
     @NonNull
     static String formatEpisodeLength(long ms) {

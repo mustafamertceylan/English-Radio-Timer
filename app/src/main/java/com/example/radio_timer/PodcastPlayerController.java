@@ -52,8 +52,7 @@ import java.util.Objects;
 
 /**
  * Faz B2 S13–S16: podcast oynatıcısı (senkron metin + kontroller), {@code view_player_podcast.xml} üzerinde.
- * Hem oynatıcı sayfası ({@link PlayerSheetController}) hem yedek {@link PlayerActivity} aynı denetleyiciyi
- * barındırır. Bütün bağlamalar {@code root.findViewById} ile (kimlikler "pod" önekli, A5-92).
+ * Oynatıcı sayfası ({@link PlayerSheetController}) barındırır (Faz B3 C9: PlayerActivity artık trampolin). Bütün bağlamalar {@code root.findViewById} ile (kimlikler "pod" önekli, A5-92).
  * <ul>
  *   <li>Durumu kendisi gözlemez: host kendi {@link PlaybackStateStore} gözlemcisinden {@link #bind} çağırır.</li>
  *   <li>Gösterilen bölüm değişkendir: {@link #setEpisode} tam sıfırlar, {@code episodeToken} bayat geri
@@ -67,7 +66,7 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
 
     /** Ekran sahibinin sağladıkları. */
     interface Host {
-        /** Bölüm akışta da bulunamadı (sayfa: küçült + Snackbar; Activity: Toast + kapan). */
+        /** Bölüm akışta da bulunamadı (sayfa: küçült + Snackbar). */
         void onEpisodeMissing();
 
         /** Oynatıcı şu an kullanıcıya görünür mü (tamamlanma sayfası yalnız görünürken açılır). */
@@ -138,7 +137,6 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
     private final MaterialButton btnPlay;
     private final MaterialButton btnForward;
     private final MaterialButton btnSleep;
-    @Nullable private MaterialButton transcriptToggle;
     private final TranscriptSelectionCallback selectionCallback;
     @Nullable private final AccessibilityManager accessibilityManager;
 
@@ -339,11 +337,17 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
         return selectionActive;
     }
 
-    /** PlayerActivity araç çubuğundaki metin göster/gizle düğmesi (sayfada yok; ⋮ menüsünde). */
-    void setTranscriptToggleButton(@Nullable MaterialButton button) {
-        transcriptToggle = button;
-        if (button != null) button.setOnClickListener(v -> toggleTranscript());
-        renderTranscriptArea();
+    /**
+     * Faz B3 C2 (V6-08): bildirimden / OPEN ile açılışta takip açık gelir ve çalan paragrafa programatik
+     * kaydırılır (kullanıcının önceki kaydırması bu açılışı bağlamaz).
+     */
+    void resumeFollowing() {
+        if (!following) setFollowing(true);
+        if (highlightedIndex >= 0) {
+            scrollToParagraph(highlightedIndex);
+        } else {
+            updateHighlight(true);
+        }
     }
 
     void toggleTranscript() {
@@ -795,7 +799,7 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
         if (currentSpeed == SPEEDS[index] && btnSpeed.getText().length() > 0) return;
         currentSpeed = SPEEDS[index];
         String label = activity.getString(SPEED_LABELS[index]);
-        btnSpeed.setText(activity.getString(R.string.speed_button, label));
+        btnSpeed.setText(label);
         btnSpeed.setContentDescription(activity.getString(R.string.cd_speed_change, label));
     }
 
@@ -1056,7 +1060,23 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
         View textColumn = root.findViewById(R.id.podTextColumn);
         textColumn.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 3f));
         controlsPanel.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 2f));
-        if (controlsPanel instanceof LinearLayout) ((LinearLayout) controlsPanel).setGravity(Gravity.CENTER_VERTICAL);
+        // C4 (V6-25): kontrol sütunu üstten başlar (radyo görünümüyle tutarlı).
+        if (controlsPanel instanceof LinearLayout) ((LinearLayout) controlsPanel).setGravity(Gravity.TOP);
+        // C1 (V6-22): dar sağ sütunda hız ve uyku düğmelerine yer: orta grup sıkılaşır.
+        setSize(btnPlay, 64, 6);
+        setSize(btnReplay, 48, 0);
+        setSize(btnForward, 48, 0);
+    }
+
+    private void setSize(@NonNull View v, int sizeDp, int marginHorizontalDp) {
+        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) v.getLayoutParams();
+        lp.width = dp(sizeDp);
+        lp.height = dp(sizeDp);
+        lp.leftMargin = dp(marginHorizontalDp);
+        lp.rightMargin = dp(marginHorizontalDp);
+        lp.setMarginStart(dp(marginHorizontalDp));
+        lp.setMarginEnd(dp(marginHorizontalDp));
+        v.setLayoutParams(lp);
     }
 
     private int dp(int value) {
@@ -1076,11 +1096,6 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
 
     private void renderTranscriptArea() {
         boolean visible = preferenceHelper.isTranscriptVisible();
-        if (transcriptToggle != null) {
-            transcriptToggle.setContentDescription(activity.getString(visible
-                    ? R.string.cd_transcript_hide : R.string.cd_transcript_show));
-            transcriptToggle.setAlpha(visible ? 1f : 0.6f);
-        }
         if (!visible) {
             showTranscriptState(false, activity.getString(R.string.transcript_hidden), R.string.transcript_show,
                     v -> setTranscriptVisible(true));
@@ -1181,6 +1196,18 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
         });
         transcriptScroll.setOnScrollChangeListener((NestedScrollView.OnScrollChangeListener)
                 (v, scrollX, scrollY, oldScrollX, oldScrollY) -> onTranscriptScrolled(scrollY));
+        // C2 (V6-08/24): boyut değişimi (sayfa açılışı, döndürme, yazı boyutu, ipucu şeridi) takibi bırakmaz;
+        // takip açıksa vurgulu paragraf yeni yüksekliğe göre yeniden konumlanır.
+        transcriptScroll.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (b - t == ob - ot && r - l == or - ol) return;
+            guardLayoutScroll();
+            if (canAutoScroll() && highlightedIndex >= 0) scrollToParagraph(highlightedIndex);
+        });
+        transcriptText.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (b - t == ob - ot) return;
+            guardLayoutScroll();
+            if (canAutoScroll() && highlightedIndex >= 0) scrollToParagraph(highlightedIndex);
+        });
         btnFollow.setOnClickListener(v -> {
             setFollowing(true);
             if (highlightedIndex >= 0) scrollToParagraph(highlightedIndex);
@@ -1193,6 +1220,9 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
             return;
         }
         if (restoreGuard) return;
+        // C2 (V6-08): yerleşim sırasında NestedScrollView'un kendi kaydırması (sınırlama, kayıtlı konumun geri
+        // yüklenmesi) kullanıcı kaydırması değildir.
+        if (transcriptScroll.isInLayout()) return;
         if (SystemClock.uptimeMillis() < ignoreScrollUntil) return;
         if (isSynced() && following) setFollowing(false);
     }
@@ -1229,7 +1259,20 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
         float textY = y - transcriptText.getTotalPaddingTop();
         if (textY < 0 || textY > layout.getHeight()) return;
         int offset = transcriptText.getOffsetForPosition(x, y);
-        playFromParagraph(formatted.paragraphIndexAt(offset), false);
+        int index = formatted.paragraphIndexAt(offset);
+        playFromParagraph(index, false);
+        // C2 (V6-24): dokunulan paragrafın başı üst kenarın altında kaldıysa bir satır payla görünür yap.
+        if (paragraphTopHidden(index)) scrollToParagraph(index);
+    }
+
+    /** Paragrafın ilk satırı görünür alanın üstünden (bir satır pay dahil) taşıyor mu. */
+    private boolean paragraphTopHidden(int index) {
+        Layout layout = transcriptText.getLayout();
+        if (layout == null || formatted == null || index < 0 || index >= formatted.paragraphCount()) return false;
+        int offset = Math.min(formatted.paragraphStart(index), transcriptText.getText().length());
+        int line = layout.getLineForOffset(offset);
+        int y = transcriptText.getTop() + transcriptText.getTotalPaddingTop() + layout.getLineTop(line);
+        return y < transcriptScroll.getScrollY() + transcriptText.getLineHeight();
     }
 
     private void playFromParagraph(int index, boolean scroll) {
@@ -1358,7 +1401,9 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
             int offset = Math.min(formatted.paragraphStart(index), transcriptText.getText().length());
             int line = layout.getLineForOffset(offset);
             int y = transcriptText.getTop() + transcriptText.getTotalPaddingTop() + layout.getLineTop(line);
-            int target = Math.max(0, y - transcriptScroll.getHeight() / 6);
+            // C2 (V6-24): üstte en az bir satır pay (ilk satır kesilmesin; vurgu çubuğu paragraf aralığına taşar).
+            int margin = Math.max(transcriptText.getLineHeight(), transcriptScroll.getHeight() / 6);
+            int target = Math.max(0, y - margin);
             View child = transcriptScroll.getChildAt(0);
             int maxScroll = child == null ? 0 : Math.max(0, child.getHeight()
                     - (transcriptScroll.getHeight() - transcriptScroll.getPaddingTop() - transcriptScroll.getPaddingBottom()));

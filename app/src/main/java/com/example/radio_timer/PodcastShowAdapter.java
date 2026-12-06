@@ -176,7 +176,7 @@ public class PodcastShowAdapter extends RecyclerView.Adapter<RecyclerView.ViewHo
             }
             TextView t = ((HeaderViewHolder) holder).text;
             t.setText(label);
-            t.setContentDescription(cd);
+            t.setContentDescription(PlaybackLabels.spoken(hc, cd)); // C7: "·" ve "–" okunmasın
             ViewCompat.setAccessibilityHeading(t, true); // G10
             return;
         }
@@ -197,7 +197,7 @@ public class PodcastShowAdapter extends RecyclerView.Adapter<RecyclerView.ViewHo
 
         StringBuilder cd = new StringBuilder(show.title)
                 .append(", ").append(c.getString(show.descRes))
-                .append(", ").append(metaLine(c, show));
+                .append(", ").append(PlaybackLabels.spoken(c, metaLine(c, show)));
         if (isNew) cd.append(", ").append(c.getString(R.string.show_badge_new));
         h.header.setContentDescription(cd);
         h.header.setOnClickListener(v -> listener.onOpenShow(show));
