@@ -64,6 +64,14 @@ public final class EpisodeProgressMath {
     }
 
     /**
+     * Faz B2 V6-03: "günlük sınır" engeli yalnız bu oturum henüz kredilendirilmemişken ve sayaç sınırdayken.
+     * Oturumun kendi kredisi sayacı sınıra getirdiyse (günün 2. kredisi) engel yoktur.
+     */
+    public static boolean creditBlockedByLimit(int creditsToday, boolean sessionCredited) {
+        return !sessionCredited && !creditAllowed(creditsToday);
+    }
+
+    /**
      * Kapsam yüzdesi, %5'lik adımlarla aşağı yuvarlanmış (0–100; docs/tur4d-kararlar.md K11).
      * Süre bilinmiyorsa (≤ 0) ya da kapsam ≤ 0 ise 0; kapsam süreyi aşarsa 100.
      */

@@ -3005,6 +3005,9 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
 
     private String creditBlocked() {
         if (!episodeMode || currentEpisode == null) return CREDIT_BLOCKED_NONE;
-        return EpisodeProgressMath.creditAllowed(creditsToday()) ? CREDIT_BLOCKED_NONE : CREDIT_BLOCKED_LIMIT;
+        // V6-03: bu oturum kredilendirildiyse (lastCreditId = bölüm@oturum) sayaç 2 olsa da engel yayınlanmaz.
+        boolean sessionCredited = (currentEpisode.id + "@" + sessionStart).equals(lastCreditId);
+        return EpisodeProgressMath.creditBlockedByLimit(creditsToday(), sessionCredited)
+                ? CREDIT_BLOCKED_LIMIT : CREDIT_BLOCKED_NONE;
     }
 }

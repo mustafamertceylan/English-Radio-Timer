@@ -217,4 +217,14 @@ public class EpisodeProgressMathTest {
         // Negatif konum 0'a kırpılır
         assertTrue(EpisodeProgressMath.canStillComplete(0L, 600_000L, -10_000L));
     }
+
+    @Test
+    public void creditBlockedByLimit_ignoresOwnCredit() {
+        // V6-03: günün 2. kredisini bu oturum aldıysa engel yok.
+        assertFalse(EpisodeProgressMath.creditBlockedByLimit(2, true));
+        assertTrue(EpisodeProgressMath.creditBlockedByLimit(2, false));
+        assertTrue(EpisodeProgressMath.creditBlockedByLimit(3, false));
+        assertFalse(EpisodeProgressMath.creditBlockedByLimit(1, false));
+        assertFalse(EpisodeProgressMath.creditBlockedByLimit(0, false));
+    }
 }

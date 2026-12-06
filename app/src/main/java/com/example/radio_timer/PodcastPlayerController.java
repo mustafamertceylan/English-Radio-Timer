@@ -649,10 +649,16 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
         }
         updateHighlightTarget();
 
-        // A5-97: oturum kredisi tüketmeden — tamamlanmamışken görülen son kredi kimliğiyle karşılaştırılır.
+        // A5-97 / V6-02: oturum kredisi tüketmeden. Başlangıç kimliği yalnız oturum başında (bölüm etkin olunca
+        // ya da tamamlanmış bölüm yeniden başlayınca) yakalanır; oturum içinde gelen kredi (son 30 sn'de, bitmeden
+        // de gelebilir) tamamlanma başlığında gösterilir.
         String creditId = snapshot.getLastCreditId();
-        if (isCurrent && !RadioService.STATE_COMPLETED.equals(playerState)) {
+        boolean sessionStart = isCurrent && (previousState == null
+                || (RadioService.STATE_COMPLETED.equals(previousState)
+                && !RadioService.STATE_COMPLETED.equals(playerState)));
+        if (sessionStart) {
             creditIdAtStart = creditId;
+            sessionCreditMs = 0L;
         } else if (isCurrent && creditId != null && !creditId.equals(creditIdAtStart)
                 && creditId.startsWith(episodeId) && snapshot.getLastCreditMs() > 0) {
             sessionCreditMs = snapshot.getLastCreditMs();
@@ -676,17 +682,17 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
         updateHighlight(false);
     }
 
-    /** Autoplay: bu bölüm zaten etkinse dokunma (duraklatılmışsa devam); değilse başlat. */
+    /**
+     * Autoplay: bu bölüm çalıyorsa dokunma; değilse her zaman kimlikli PLAY_EPISODE (V6-01). TOGGLE gönderilmez:
+     * bayat bir "duraklatıldı" görüntüsünde oturumsuz servis TOGGLE'ı son istasyonla çalıyordu. Servis aynı
+     * bölümde PLAY_EPISODE'u "duraklatılmışsa devam, çalıyorsa dokunma" olarak işler; oturum yoksa kaldığı
+     * yerden başlatır.
+     */
     private void resolveAutoplay() {
         handler.removeCallbacks(autoplayTimeout);
         if (!autoplayPending || episodeId == null) return;
         autoplayPending = false;
-        if (isCurrent) {
-            boolean paused = RadioService.STATE_PAUSED.equals(playerState)
-                    || RadioService.STATE_INTERRUPTED.equals(playerState);
-            if (!isPlaying && paused) PlaybackCommands.toggle(activity);
-            return;
-        }
+        if (isCurrent && isPlaying) return;
         startEpisodeAt(-1L);
     }
 

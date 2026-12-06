@@ -623,7 +623,9 @@ final class PlayerSheetController {
         expandWhenLive = false;
         if (sameActive) {
             boolean paused = RadioService.STATE_PAUSED.equals(state) || RadioService.STATE_INTERRUPTED.equals(state);
-            if (!cur.isPlaying() && paused) PlaybackCommands.toggle(activity);
+            // V6-01: TOGGLE değil kimlikli PLAY_EPISODE (servis aynı bölümde duraklatılmışsa devam ettirir;
+            // bayat görüntüde oturum yoksa da doğru bölümü başlatır).
+            if (!cur.isPlaying() && paused) PlaybackCommands.playEpisode(activity, showId, episodeId);
             podcast.setEpisode(showId, episodeId, false);
             setMode(true);
             expand();
@@ -880,6 +882,11 @@ final class PlayerSheetController {
         } else if (episodeActive && snapshot.getShowId() != null && snapshot.getEpisodeId() != null) {
             podcast.setEpisode(snapshot.getShowId(), snapshot.getEpisodeId(), false);
             setMode(true);
+            podcast.bind(snapshot);
+        } else if (podcastMode && isExpanded() && podcast.getEpisodeId() != null
+                && RadioService.STATE_IDLE.equals(state)) {
+            // V6-04: açık podcast sayfasında oturum kapandı (uyku bitti vb.): bölüm boşta görünümünde kalır
+            // (▶ kaldığı yerden başlatır); sayfa küçülünce sonraki yayında radyo boşta düzenine geçilir.
             podcast.bind(snapshot);
         } else {
             if (podcastMode) podcast.setEpisode(null, null, false);
