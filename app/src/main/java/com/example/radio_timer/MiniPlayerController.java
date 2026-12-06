@@ -76,12 +76,22 @@ final class MiniPlayerController {
         progress = activity.findViewById(R.id.miniPlayerProgress);
 
         // S6: ▶/❚❚ yalnız oynat/duraklat (sayfayı açmaz)
-        toggle.setOnClickListener(v -> PlaybackCommands.toggle(activity));
+        toggle.setOnClickListener(v -> onToggleClick());
         activity.findViewById(R.id.miniPlayerBody).setOnClickListener(v -> onBodyClick());
         root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             if (b - t != ob - ot) notifyLayout();
         });
         shown = !hideWhenIdle;
+    }
+
+    /** V6-20: oturumsuz bölüm görünümünde ▶ kimlikli PLAY_EPISODE gönderir (TOGGLE son istasyonu çalardı). */
+    private void onToggleClick() {
+        if (episodeMode && RadioService.STATE_IDLE.equals(playerState)
+                && showId != null && episodeId != null) {
+            PlaybackCommands.playEpisode(activity, showId, episodeId);
+        } else {
+            PlaybackCommands.toggle(activity);
+        }
     }
 
     void setRadioBodyAction(@Nullable RadioBodyAction action) {
@@ -179,6 +189,9 @@ final class MiniPlayerController {
                 setSubtitle(activity.getString(R.string.error_with_hint,
                         activity.getString(R.string.error_episode),
                         activity.getString(R.string.error_episode_hint)), true);
+            } else if (isIdle()) {
+                // V6-21: oturum kapalıyken "Şimdi çalıyor" denmesin
+                setSubtitle(activity.getString(R.string.mini_idle_last), false);
             } else if (retry != null) {
                 setSubtitle(retry, false);
             } else {
@@ -274,7 +287,7 @@ final class MiniPlayerController {
     /** TalkBack: gövde tek odak — "Şimdi çalıyor: X, durum. Podcast'te oynatıcıyı açar." */
     private void updateDescription() {
         View body = activity.findViewById(R.id.miniPlayerBody);
-        String desc = !episodeMode && isIdle()
+        String desc = isIdle()
                 ? activity.getString(R.string.cd_mini_player_idle, title.getText())
                 : activity.getString(R.string.cd_mini_player, title.getText(), subtitle.getText());
         if (sleepText.getVisibility() == View.VISIBLE) {
