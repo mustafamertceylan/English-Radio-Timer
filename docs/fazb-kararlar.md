@@ -97,3 +97,5 @@ Emülatör (`docs/fazb-ekler/fazb3-dogrulama.md`) ve Redmi (`docs/fazb-ekler/faz
 | D3 | **V7-27:** Bugün kartı, kapatmanın 5 sn'lik STOP süresinde (`stop_pending`) kredi satırını ("Bitince +X eklenecek") göstermez. | PM |
 
 Doğrulama: emülatör (API 34, debug) — normal bitişte koruma devreye girmedi (1280 sn'den 1,25× ile bitiş, 25,6 sn), kredisiz tamamlanmada paragrafa dokununca "%10 dinlendi" korundu, kapatma süresinde Bugün kartı "Hedefe 30 dk kaldı". 276 test, lint 0 hata. Telefon kilitliydi; cihaz testi bir sonraki bağlantıda.
+
+**Telefon doğrulaması (2026-12-08, release 1.5.1):** V7-23 GEÇTİ (Christmas bölümü kredisiz tamamlandı → paragrafa dokunma → "%10 dinlendi" korundu). V7-21 telefonda da üretilemedi: Christmas (21:50) çalarken kaydırıcıyla 1278 sn'ye ve Gossip (24:14) açıldıktan 4 sn sonra 1424 sn'ye atlama normal çaldı; Christmas sonuna kadar dinlendi, 32 sn sonra normal tamamlandı. Koruma bu sırada yanlış tetiklenmedi ("Erken ENDED" günlüğü 0). Hata büyük olasılıkla o andaki reklam eklenmiş dosyaya bağlıydı; koruma yerinde kalır. Bölüm satırı açıklamasında "·" yok (V7-03).
