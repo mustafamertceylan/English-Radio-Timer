@@ -131,6 +131,33 @@ public final class EpisodeProgressMath {
         return ResumeAction.KEEP_COVERAGE_FROM_START;
     }
 
+    /** V7-21: erken bitiş için en az kalan içerik ve tolerans. */
+    public static final long PREMATURE_MIN_REMAINING_MS = 10_000L;
+    public static final long PREMATURE_TOLERANCE_MS = 5_000L;
+
+    /**
+     * V7-21: atlamadan (ya da bir konumdan başlatmadan) sonra gelen ENDED, kalan içerik o sürede çalınamayacak kadar
+     * erken mi. Geçen süre arabelleği de içerdiği için muhafazakâr (çalınan süreyi fazla sayar).
+     * @param seekTargetMs son atlama/başlatma hedefi; &lt;0 ⇒ bilinmiyor (erken sayılmaz)
+     * @param msSinceSeek o andan beri geçen gerçek süre
+     */
+    public static boolean isPrematureEnd(long seekTargetMs, long msSinceSeek, long durationMs, float speed) {
+        if (seekTargetMs < 0 || msSinceSeek < 0 || durationMs <= 0) return false;
+        long remaining = durationMs - seekTargetMs;
+        if (remaining <= PREMATURE_MIN_REMAINING_MS) return false;
+        float sp = speed > 0f ? speed : 1f;
+        return msSinceSeek * sp + PREMATURE_TOLERANCE_MS < remaining;
+    }
+
+    /**
+     * V7-23: tamamlanmış/ilerlemiş bölüm yeniden çalınırken (Tekrar dinle, ▶ RESTART, atla + çal) yeni oturum
+     * yalnız oturum zaten değerlendirildiyse (kredi verildi ya da sınıra takıldı) açılır; değerlendirilmemiş
+     * oturumun kapsamı korunur (aynı bölüm@oturumBaşı kimliği ⇒ çift kredi yok).
+     */
+    public static boolean replayStartsNewSession(boolean sessionEvaluated) {
+        return sessionEvaluated;
+    }
+
     /** Benzersiz içerik kapsamı: sıralı, çakışmasız [başlangıç, bitiş) aralıkları. */
     public static final class Coverage {
         // Çift indeksler başlangıç, tek indeksler bitiş; sıralı ve birleşik.

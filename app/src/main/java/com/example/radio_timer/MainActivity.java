@@ -787,7 +787,8 @@ public class MainActivity extends AppCompatActivity {
         lastEpisodePositionMs = snapshot.getPositionMs();
 
         // V6-05: oturum kapandıysa (idle) kredi satırı gösterilmez; showProgress'in "kalan" metni kalır.
-        if (RadioService.STATE_IDLE.equals(state)) return;
+        // V7-27: kullanıcı kapattı, servis STOP süresini dolduruyor (5 sn): oturum kapanmış sayılır.
+        if (RadioService.STATE_IDLE.equals(state) || snapshot.isStopPending()) return;
         // Kalan süre satırı yerine kredi bilgisi: "Bitince +6 dk eklenecek" ya da günlük sınır
         String credit = null;
         long pending = snapshot.getPendingCreditMs();

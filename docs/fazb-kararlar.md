@@ -88,3 +88,12 @@ Emülatör (`docs/fazb-ekler/fazb3-dogrulama.md`) ve Redmi (`docs/fazb-ekler/faz
 - **V7-22:** `SheetStateRules.isSessionClosable` (etkin + completed): tamamlanmış bölümde ⋮ → Oynatmayı kapat ve kaydırarak kapatma.
 - **V7-03/24:** `PlaybackLabels.spoken` "✓"yi atar ve "?." gibi çift noktalamayı teke indirir; mini, radyo hedef kartı, dizi kartı, bölüm satırı ve otomatik metin notunda kullanılır. Tutamaç açıklaması Türkçe ("Oynatıcıyı sürükle").
 - **Backlog:** V7-21 (kaydırıcıyla son dakikaya atlamak bölümü hemen tamamlıyor) ve V7-23 (tamamlanmış bölümde paragrafa dokununca kapsam sıfırlanıyor) birlikte ele alınmalı; Bugün kartı STOP bekleme süresinde (5 sn) "Bitince +X eklenecek" gösteriyor (bilgi); TalkBack odak testi; uçak modunda indirilmiş bölüm; HyperOS kartında ⟲10/⟳10 (kullanıcı yanındayken).
+
+## 9. B3-c "Sona atlama ve kapsam" (2026-12-08, sürüm 1.5.1; ürün sahibi seçti)
+| # | Karar | Kaynak |
+|---|---|---|
+| D1 | **V7-23:** Tamamlanmış ama değerlendirilmemiş (kredisiz) oturumda ▶ (RESTART), "Tekrar dinle" ve atla + çal (paragrafa dokunma) **aynı oturumu ve kapsamı sürdürür**; yeni oturum yalnız oturum değerlendirildiyse (kredi verildi ya da sınıra takıldı) açılır. Saf kural `EpisodeProgressMath.replayStartsNewSession(sessionEvaluated)`. Aynı `bölüm@oturumBaşı` kimliği ⇒ çift kredi yok. Tur 4d K7'nin "completed'da her zaman yeni oturum" kuralının yerine geçer. | Ajan 4 |
+| D2 | **V7-21:** Atlamadan/bir konumdan başlatmadan sonra, kalan içerik o sürede çalınamayacak kadar erken gelen ENDED tamamlanma sayılmaz (kapsam sona kadar doldurulmaz): ilk seferde bölüm hedeften yeniden hazırlanır, ikinci kez olursa hedefte duraklatılır. Saf kural `EpisodeProgressMath.isPrematureEnd` (kalan > 10 sn, tolerans 5 sn, hız dahil). Kök neden kesinleşmedi: Easy English (megaphone) dosyası temiz CBR 128 kbps (50 174 kare, 1310,7 sn, Xing yok); emülatörde aynı bölümde 1250 sn'ye atlama ve kaydırıcıyla %95'e dokunma normal çaldı. Telefonda yeniden denenecek (`Erken ENDED` günlüğü). | Ajan 5 |
+| D3 | **V7-27:** Bugün kartı, kapatmanın 5 sn'lik STOP süresinde (`stop_pending`) kredi satırını ("Bitince +X eklenecek") göstermez. | PM |
+
+Doğrulama: emülatör (API 34, debug) — normal bitişte koruma devreye girmedi (1280 sn'den 1,25× ile bitiş, 25,6 sn), kredisiz tamamlanmada paragrafa dokununca "%10 dinlendi" korundu, kapatma süresinde Bugün kartı "Hedefe 30 dk kaldı". 276 test, lint 0 hata. Telefon kilitliydi; cihaz testi bir sonraki bağlantıda.

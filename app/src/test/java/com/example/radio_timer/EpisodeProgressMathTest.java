@@ -286,4 +286,29 @@ public class EpisodeProgressMathTest {
                     && EpisodeProgressMath.resumePosition(c[0], DUR) == 0);
         }
     }
+
+    @Test
+    public void replayStartsNewSession_onlyAfterEvaluation() {
+        // V7-23: kredisiz tamamlanmada (değerlendirilmemiş) kapsam korunur; değerlendirilmişse yeni oturum.
+        assertFalse(EpisodeProgressMath.replayStartsNewSession(false));
+        assertTrue(EpisodeProgressMath.replayStartsNewSession(true));
+    }
+
+    @Test
+    public void isPrematureEnd_endedRightAfterSeekNearEnd() {
+        // V7-21: 21:50'lik bölümde 1250 sn'ye atla, 15 ms sonra ENDED ⇒ erken.
+        assertTrue(EpisodeProgressMath.isPrematureEnd(1_250_000L, 15L, 1_310_700L, 1f));
+        // Kalanı gerçekten çalındı (60 sn) ⇒ normal bitiş.
+        assertFalse(EpisodeProgressMath.isPrematureEnd(1_250_000L, 61_000L, 1_310_700L, 1f));
+        // 1,25× hızda 50 sn yeter.
+        assertFalse(EpisodeProgressMath.isPrematureEnd(1_250_000L, 50_000L, 1_310_700L, 1.25f));
+    }
+
+    @Test
+    public void isPrematureEnd_ignoresTailAndUnknown() {
+        // Son 10 sn'ye atlama: kuyruk, erken sayılmaz.
+        assertFalse(EpisodeProgressMath.isPrematureEnd(1_305_000L, 10L, 1_310_700L, 1f));
+        assertFalse(EpisodeProgressMath.isPrematureEnd(-1L, 10L, 1_310_700L, 1f));
+        assertFalse(EpisodeProgressMath.isPrematureEnd(1_000L, 10L, 0L, 1f));
+    }
 }
