@@ -736,7 +736,7 @@ final class PlayerSheetController {
 
     /** Kapatılacak (kaydırılabilir) etkin bir oturum var mı. */
     private boolean isSessionDismissable() {
-        return !userDismissed && !stopPending && SheetStateRules.isSessionActive(mini.getPlayerState());
+        return !userDismissed && !stopPending && SheetStateRules.isSessionClosable(mini.getPlayerState()); // V7-22
     }
 
     /** Main'de hideable yalnız daraltılmış + etkin oturumda; bölüm listesinde her zaman (boşta gizleme). */
@@ -983,7 +983,11 @@ final class PlayerSheetController {
         podcast.setEpisode(showId, episodeId, false);
         podcastIdle = true;
         setMode(true);
-        if (!forceIdle && snapshot != null && snapshot.hasServiceState()) podcast.bind(snapshot);
+        if (forceIdle) {
+            podcast.markIdle(); // V7-01: aynı bölümde setEpisode no-op; bayat çalıyor/duraklat görüntüsü kalmasın
+        } else if (snapshot != null && snapshot.hasServiceState()) {
+            podcast.bind(snapshot);
+        }
         updateHideable();
     }
 
@@ -1178,7 +1182,7 @@ final class PlayerSheetController {
         cd.append(' ').append(remainingSpoken).append('.');
         if (streak != null) cd.append(' ').append(streak).append('.');
         if (!counterRunning) cd.append(' ').append(activity.getString(R.string.player_counter_note)).append('.');
-        String desc = cd.toString();
+        String desc = PlaybackLabels.spoken(activity, cd); // V7-24: "✓", "·" okunmasın
         if (!desc.equals(goalDescription)) {
             goalDescription = desc;
             goalCard.setContentDescription(desc);

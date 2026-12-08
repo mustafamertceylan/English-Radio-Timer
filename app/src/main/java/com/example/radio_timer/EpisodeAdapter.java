@@ -167,7 +167,7 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.EpisodeV
         // Çevrimdışıyken indirilmemiş bölümler soluk (gizlenmez)
         boolean available = !offline || status == PodcastDownloads.Status.DONE;
         h.body.setAlpha(available ? 1f : 0.5f);
-        h.body.setContentDescription(cd.toString());
+        h.body.setContentDescription(PlaybackLabels.spoken(c, cd)); // V7-03: "·", "✓" okunmasın
         h.body.setOnClickListener(v -> listener.onOpen(e));
 
         bindDownload(h, c, e, status, percent);

@@ -29,9 +29,12 @@ final class PlaybackLabels {
     @NonNull
     static String spoken(@NonNull String text, @NonNull String about) {
         String s = text.replace("~", about + " ");
+        s = s.replace("✓", ""); // V7-03/24: onay işareti okunmasın
         s = s.replace(" · ", ", ").replace("·", ", ");
         s = s.replace("–", " – ");
-        s = s.replaceAll(" {2,}", " ").replace(" ,", ",");
+        s = s.replaceAll(" {2,}", " ").replace(" ,", ",").replace(" .", ".");
+        s = s.replaceAll("([?!…:;])\\.", "$1"); // V7-24: "?." çift noktalama
+        s = s.replaceAll(",\\s*([.,])", "$1").replaceAll(",\\s*$", "");
         return s.trim();
     }
 

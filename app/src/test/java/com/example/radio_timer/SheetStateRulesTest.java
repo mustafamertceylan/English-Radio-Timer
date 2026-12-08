@@ -26,6 +26,14 @@ public class SheetStateRulesTest {
     }
 
     @Test
+    public void isSessionClosable_includesCompleted() {
+        assertTrue(SheetStateRules.isSessionClosable(RadioService.STATE_COMPLETED));
+        assertTrue(SheetStateRules.isSessionClosable(RadioService.STATE_PAUSED));
+        assertFalse(SheetStateRules.isSessionClosable(RadioService.STATE_IDLE));
+        assertFalse(SheetStateRules.isSessionClosable(null));
+    }
+
+    @Test
     public void canSwipeDismiss_onlyCollapsedActiveUnlocked() {
         assertTrue(SheetStateRules.canSwipeDismiss(true, true, false));
         assertFalse(SheetStateRules.canSwipeDismiss(false, true, false)); // açık sayfa

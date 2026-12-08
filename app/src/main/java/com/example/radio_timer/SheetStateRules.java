@@ -18,6 +18,14 @@ public final class SheetStateRules {
     }
 
     /**
+     * V7-22: kullanıcının kapatabileceği bir oturum var mı (⋮ → Oynatmayı kapat, kaydırarak kapatma): etkin oturum
+     * ya da tamamlanmış bölüm (servis 10 dk ön planda kalır). idle ve null ⇒ false.
+     */
+    public static boolean isSessionClosable(@Nullable String playerState) {
+        return isSessionActive(playerState) || RadioService.STATE_COMPLETED.equals(playerState);
+    }
+
+    /**
      * Sayfa kaydırılarak gizlenebilir mi: yalnız daraltılmış (mini) sayfada, etkin oturumda ve sayfa kilitli
      * değilken. Boştaki mini ("Son dinlenen") kaydırılamaz.
      */

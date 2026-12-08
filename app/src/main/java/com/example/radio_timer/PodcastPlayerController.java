@@ -724,6 +724,26 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
         return isCurrent && playerState != null && !RadioService.STATE_IDLE.equals(playerState);
     }
 
+    /**
+     * V7-01: sayfa bölümü boşta gösterirken (kapatma Snackbar'ı bitti, servis STOP süresini dolduruyor) eski
+     * "çalıyor/duraklatıldı" durumu kalmasın; ▶ kimlikli PLAY_EPISODE göndersin (oturumsuz TOGGLE son istasyonu
+     * çalıyordu). Konum korunur.
+     */
+    void markIdle() {
+        handler.removeCallbacks(autoplayTimeout);
+        autoplayPending = false;
+        isCurrent = false;
+        isPlaying = false;
+        playerState = null;
+        otherMediaPlaying = false;
+        retryText = null;
+        sleepRemainingMs = 0L;
+        if (positionMs > 0) savedPositionMs = positionMs;
+        renderSleep();
+        renderControls();
+        updateHighlight(false);
+    }
+
     // ===== Kontroller =====
 
     private void onPlayClicked() {
@@ -942,6 +962,12 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
             if (pendingCreditMs == 0) return null;
         } else if (creditsToday >= MAX_CREDITS_PER_DAY) {
             return activity.getString(R.string.credit_limit);
+        } else {
+            // V7-04: oturumsuz, yarım kalmış bölümde "eklenecek" yerine kaldığın yer (mini ile tutarlı).
+            long resume = EpisodeProgressMath.resumePosition(savedPositionMs, dur);
+            if (resume > 0) {
+                return activity.getString(R.string.episode_resume, TimeFormatter.formatMinSec(resume));
+            }
         }
         if (dur > 0) return activity.getString(R.string.credit_pending, TimeFormatter.formatShort(dur));
         return activity.getString(R.string.credit_pending_unknown);
@@ -1023,6 +1049,7 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
             int maxLines = autoNoteExpanded ? Integer.MAX_VALUE : 1;
             if (autoNote.getMaxLines() != maxLines) changed = true;
             autoNote.setText(autoNoteExpanded ? R.string.transcript_auto_note : R.string.transcript_auto_short);
+            autoNote.setContentDescription(PlaybackLabels.spoken(activity, autoNote.getText())); // V7-03
             autoNote.setMaxLines(maxLines);
             ViewCompat.replaceAccessibilityAction(autoNote,
                     AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
@@ -1063,9 +1090,18 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
         // C4 (V6-25): kontrol sütunu üstten başlar (radyo görünümüyle tutarlı).
         if (controlsPanel instanceof LinearLayout) ((LinearLayout) controlsPanel).setGravity(Gravity.TOP);
         // C1 (V6-22): dar sağ sütunda hız ve uyku düğmelerine yer: orta grup sıkılaşır.
-        setSize(btnPlay, 64, 6);
+        setSize(btnPlay, 56, 4);
         setSize(btnReplay, 48, 0);
         setSize(btnForward, 48, 0);
+        // V7-20: yatayda ▾ simgesi "×"i kesiyordu ve ☾ 48dp'nin altına sıkışıyordu: hız düğmesi simgesiz,
+        // ☾ ile ⟳10 arasında boşluk.
+        btnSpeed.setIcon(null);
+        btnSpeed.setMinWidth(dp(64));
+        btnSpeed.setMinimumWidth(dp(64));
+        btnSpeed.setPaddingRelative(dp(12), btnSpeed.getPaddingTop(), dp(12), btnSpeed.getPaddingBottom());
+        ViewGroup.MarginLayoutParams sleepLp = (ViewGroup.MarginLayoutParams) btnSleep.getLayoutParams();
+        sleepLp.setMarginStart(dp(8));
+        btnSleep.setLayoutParams(sleepLp);
     }
 
     private void setSize(@NonNull View v, int sizeDp, int marginHorizontalDp) {
@@ -1224,6 +1260,9 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
         // yüklenmesi) kullanıcı kaydırması değildir.
         if (transcriptScroll.isInLayout()) return;
         if (SystemClock.uptimeMillis() < ignoreScrollUntil) return;
+        // V7-02: sayfa tam açık değilken (küçük, sürükleniyor, yerleşiyor) kullanıcı metni kaydıramaz;
+        // metin yüklenip yerleşirken gelen kaydırmalar takibi bırakmaz.
+        if (!host.isPlayerVisible()) return;
         if (isSynced() && following) setFollowing(false);
     }
 

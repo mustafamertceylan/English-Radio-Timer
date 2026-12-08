@@ -336,6 +336,8 @@
     <string name="cd_mini_player_idle">Son dinlenen: %1$s. Çalmak için dokun</string>
     <!-- Faz B3 C6: boştaki mini son bölümü gösterir; gövde oynatıcıyı açar, ▶ kaldığı yerden çalar. -->
     <string name="mini_idle_last_episode">Son dinlenen · kaldığın yerden devam et</string>
+    <!-- V7-03: Material'ın "Drag handle" metni yerine (cihaz dili İngilizceyken de Türkçe) -->
+    <string name="cd_drag_handle">Oynatıcıyı sürükle</string>
     <string name="cd_mini_player_idle_episode">Son dinlenen bölüm: %1$s. Oynatıcıyı açmak için dokun</string>
     <string name="today_less_than_minute">1 dakikadan az</string>
     <!-- Faz A-c: oynatıcıda tek satırlık senkron ipucu -->

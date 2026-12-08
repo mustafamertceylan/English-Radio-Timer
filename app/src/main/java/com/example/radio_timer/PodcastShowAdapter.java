@@ -199,7 +199,7 @@ public class PodcastShowAdapter extends RecyclerView.Adapter<RecyclerView.ViewHo
                 .append(", ").append(c.getString(show.descRes))
                 .append(", ").append(PlaybackLabels.spoken(c, metaLine(c, show)));
         if (isNew) cd.append(", ").append(c.getString(R.string.show_badge_new));
-        h.header.setContentDescription(cd);
+        h.header.setContentDescription(PlaybackLabels.spoken(c, cd)); // V7-03
         h.header.setOnClickListener(v -> listener.onOpenShow(show));
 
         Episode resume = info != null ? info.resume : null;

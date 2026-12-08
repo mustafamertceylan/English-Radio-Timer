@@ -322,7 +322,7 @@ final class MiniPlayerController {
             desc = PlaybackLabels.joinSentence(desc,
                     activity.getString(R.string.cd_sleep_remaining, sleepRemainingText()));
         }
-        body.setContentDescription(desc);
+        body.setContentDescription(PlaybackLabels.spoken(activity, desc)); // V7-24
         // Faz B2: gövde her modda oynatıcı sayfasını açar.
         androidx.core.view.ViewCompat.replaceAccessibilityAction(body,
                 androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
