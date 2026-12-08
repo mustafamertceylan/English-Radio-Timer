@@ -78,3 +78,13 @@ Emülatör (`docs/fazb-ekler/fazb2-dogrulama.md`) ve Redmi (`docs/fazb-ekler/faz
 
 **Sözleşme:** `PreferenceHelper.setLastMedia(String type, @Nullable String showId, @Nullable String episodeId)`, `getLastMediaType()` (`"live"`/`"episode"`, varsayılan `"live"`), `getLastShowId()`, `getLastEpisodeId()`; mevcut son istasyon tercihi aynen kalır. Servis: radyo oturumu başlarken `live`, bölüm oturumu başlarken `episode` + kimlikler yazar.
 **Dosya sahipliği:** Backend: `RadioService`, `PreferenceHelper`, `EpisodeProgressMath`, testler. UI: geri kalanı (`PodcastPlayerController`, `PlayerSheetController`, `MiniPlayerController`, `MainActivity`, `EpisodeListActivity`, `PlayerActivity`, `StationAdapter`, `PodcastShowAdapter`, `PlaybackLabels`, `res/`).
+
+## 8. B3 doğrulaması ve kapanış (2026-12-08, sürüm 1.5.0)
+Emülatör (`docs/fazb-ekler/fazb3-dogrulama.md`) ve Redmi (`docs/fazb-ekler/fazb3-cihaz-dogrulama.md`) turlarında C1–C9 büyük ölçüde geçti; V7-01 (Yüksek), V7-02 (Orta), V7-03/04/20/22/24 (Düşük) kaldı. Düzeltme turu (B3-b) arayüz ajanı kullanım sınırına takıldığı için PM tarafından yapıldı; telefonda yeniden doğrulandı (`docs/fazb-ekler/fazb3b-cihaz-dogrulama.md`).
+- **V7-01:** `PodcastPlayerController.markIdle()`; sayfa bölümü boşta gösterirken (`showIdleEpisode(forceIdle)`) bayat çalıyor/duraklat görüntüsü temizlenir, ▶ kimlikli `PLAY_EPISODE` gönderir.
+- **V7-02:** sayfa tam açık değilken gelen metin kaydırmaları takibi bırakmaz (`host.isPlayerVisible()`).
+- **V7-04:** oturumsuz, yarım kalmış bölümde "Bitince +X eklenecek" yerine "Kaldığın yer: m:ss".
+- **V7-20 (+V7-26):** yatayda hız düğmesi ▾ simgesiz (64dp), ☾ 48dp ve ⟳10 ile ~10dp boşluk; durum ve ilerleme satırı alt alta ("Duraklatıld/ı" bölünmesi telefonda bulundu ve düzeltildi).
+- **V7-22:** `SheetStateRules.isSessionClosable` (etkin + completed): tamamlanmış bölümde ⋮ → Oynatmayı kapat ve kaydırarak kapatma.
+- **V7-03/24:** `PlaybackLabels.spoken` "✓"yi atar ve "?." gibi çift noktalamayı teke indirir; mini, radyo hedef kartı, dizi kartı, bölüm satırı ve otomatik metin notunda kullanılır. Tutamaç açıklaması Türkçe ("Oynatıcıyı sürükle").
+- **Backlog:** V7-21 (kaydırıcıyla son dakikaya atlamak bölümü hemen tamamlıyor) ve V7-23 (tamamlanmış bölümde paragrafa dokununca kapsam sıfırlanıyor) birlikte ele alınmalı; Bugün kartı STOP bekleme süresinde (5 sn) "Bitince +X eklenecek" gösteriyor (bilgi); TalkBack odak testi; uçak modunda indirilmiş bölüm; HyperOS kartında ⟲10/⟳10 (kullanıcı yanındayken).

@@ -1102,6 +1102,17 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
         ViewGroup.MarginLayoutParams sleepLp = (ViewGroup.MarginLayoutParams) btnSleep.getLayoutParams();
         sleepLp.setMarginStart(dp(8));
         btnSleep.setLayoutParams(sleepLp);
+        // V7-26: dar sütunda durum ile ilerleme yan yana kelimeyi harf ortasından bölüyordu ("Duraklatıld/ı"): alt alta.
+        LinearLayout statusRow = root.findViewById(R.id.podStatusRow);
+        statusRow.setOrientation(LinearLayout.VERTICAL);
+        statusRow.setGravity(Gravity.CENTER_HORIZONTAL);
+        playerStatus.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams progressLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        episodeProgressText.setLayoutParams(progressLp);
+        episodeProgressText.setMaxWidth(Integer.MAX_VALUE);
+        episodeProgressText.setGravity(Gravity.CENTER_HORIZONTAL);
     }
 
     private void setSize(@NonNull View v, int sizeDp, int marginHorizontalDp) {
