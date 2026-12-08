@@ -110,6 +110,8 @@ public class MainActivity extends AppCompatActivity {
     private boolean lastIsPlaying = false;
     private long lastEpisodePositionMs = 0L;
     @Nullable private String currentShowId;
+    /** Bölüm modunda Bugün kartının "kalan" satırının yerine geçen kredi satırı (null ⇒ kalan süre). */
+    @Nullable private String episodeCreditLine;
     @Nullable private String currentEpisodeId;
 
     /** Bu onResume döngüsünde servisten durum broadcast'i alındı mı (DB sonucunun üzerine yazmasını engeller). */
@@ -183,6 +185,8 @@ public class MainActivity extends AppCompatActivity {
 
         episodeMode = snapshot.isEpisode();
         lastIsPlaying = isPlaying;
+        // Bölüm modunda "kalan" satırı yerine kredi satırı: önce hesaplanır, satır saniyede bir kez yazılır.
+        episodeCreditLine = episodeMode ? episodeCreditText(snapshot, playerState) : null;
         showProgress(millisPlayed, dailyGoal, goalReached, dayKey);
         sheet.bind(snapshot);
         if (episodeMode) {
@@ -562,6 +566,7 @@ public class MainActivity extends AppCompatActivity {
 
     /** Broadcast gelmeden önce: mini oynatıcıda son istasyon, prefs'teki hedef ve DB'deki bugünkü ilerleme (H10, U6). */
     private void showInitialState() {
+        episodeCreditLine = null;
         // K9: servisle aynı kural — listede olmayan kayıtlı URL ⇒ varsayılan istasyon.
         Station last = StationRepository.findByUrl(preferenceHelper.getLastStationUrl());
         if (last == null) last = StationRepository.getDefault();
@@ -785,10 +790,14 @@ public class MainActivity extends AppCompatActivity {
         currentShowId = snapshot.getShowId();
         currentEpisodeId = snapshot.getEpisodeId();
         lastEpisodePositionMs = snapshot.getPositionMs();
+    }
 
+    /** Bugün kartında "kalan" yerine gösterilecek kredi satırı; yoksa null. */
+    @Nullable
+    private String episodeCreditText(@NonNull PlaybackSnapshot snapshot, @Nullable String state) {
         // V6-05: oturum kapandıysa (idle) kredi satırı gösterilmez; showProgress'in "kalan" metni kalır.
         // V7-27: kullanıcı kapattı, servis STOP süresini dolduruyor (5 sn): oturum kapanmış sayılır.
-        if (RadioService.STATE_IDLE.equals(state) || snapshot.isStopPending()) return;
+        if (RadioService.STATE_IDLE.equals(state) || snapshot.isStopPending()) return null;
         // Kalan süre satırı yerine kredi bilgisi: "Bitince +6 dk eklenecek" ya da günlük sınır
         String credit = null;
         long pending = snapshot.getPendingCreditMs();
@@ -799,11 +808,7 @@ public class MainActivity extends AppCompatActivity {
         } else if (pending > 0) {
             credit = getString(R.string.credit_pending, TimeFormatter.formatShort(pending));
         }
-        if (credit != null) {
-            goalRemainingText.setText(credit);
-            goalRemainingText.setVisibility(View.VISIBLE);
-            updateTodayDescription();
-        }
+        return credit;
     }
 
     /** Bugünkü ilerlemeyi DB'den yükler; bu arada servisten broadcast geldiyse sonuç yok sayılır. */
@@ -842,29 +847,34 @@ public class MainActivity extends AppCompatActivity {
         // B12: kartta dakika hassasiyeti (saniye yalnız oynatıcıda); 1 dk altı "1 dk'dan az"
         String playedText = played > 0 && played < 60_000L
                 ? getString(R.string.today_less_than_minute) : TimeFormatter.formatGoal(played);
-        totalDailyTime.setText(getString(R.string.player_today, playedText, TimeFormatter.formatGoal(goal)));
+        ViewUpdates.setText(totalDailyTime, getString(R.string.player_today, playedText, TimeFormatter.formatGoal(goal)));
         boolean reached = goalReached || played >= goal;
         int percent = StatsHelper.progressPercent(played, goal);
         int ringValue = reached ? 100 : percent;
         if (goalRing.getProgress() != ringValue) goalRing.setProgressCompat(ringValue, true);
-        goalRingText.setText(reached ? getString(R.string.today_ring_done) : getString(R.string.today_ring_percent, percent));
+        ViewUpdates.setText(goalRingText,
+                reached ? getString(R.string.today_ring_done) : getString(R.string.today_ring_percent, percent));
         ViewCompat.setStateDescription(goalRing, reached ? getString(R.string.goal_reached_label)
                 : getString(R.string.today_ring_state, percent));
         shownPercent = percent;
         shownGoalReached = reached;
 
         // C4: hedefe kalan süre (dakikaya yukarı yuvarlanır; son saniyelerde "0 dk" demez).
-        if (reached) {
-            goalRemainingText.setText(R.string.goal_reached_label);
+        String remaining;
+        if (episodeCreditLine != null) {
+            remaining = episodeCreditLine;
+        } else if (reached) {
+            remaining = getString(R.string.goal_reached_label);
         } else {
-            goalRemainingText.setText(getString(R.string.goal_remaining,
-                    TimeFormatter.formatGoal(TimeFormatter.roundUpToMinute(goal - played))));
+            remaining = getString(R.string.goal_remaining,
+                    TimeFormatter.formatGoal(TimeFormatter.roundUpToMinute(goal - played)));
         }
+        ViewUpdates.setText(goalRemainingText, remaining);
         goalRemainingText.setVisibility(View.VISIBLE);
 
         // Hafta sonu hedefi etkin günde etiket görünür ("Hedef: 2 sa (hafta sonu)"); diğer günlerde Y zaten yazıyor.
         boolean weekend = preferenceHelper.isWeekendGoalEnabled() && DateKeys.isWeekend(dayKey);
-        goalLabelText.setText(getString(R.string.goal_label_weekend, TimeFormatter.formatGoal(goal)));
+        ViewUpdates.setText(goalLabelText, getString(R.string.goal_label_weekend, TimeFormatter.formatGoal(goal)));
         goalLabelText.setVisibility(weekend ? View.VISIBLE : View.GONE);
         updateTodayDescription();
         // Faz B1 S4: sayfadaki hedef bloğu aynı değerlerden (saniyeli)
@@ -881,10 +891,8 @@ public class MainActivity extends AppCompatActivity {
         if (goalLabelText.getVisibility() == View.VISIBLE) {
             cd = PlaybackLabels.joinSentence(cd, PlaybackLabels.spoken(this, goalLabelText.getText()));
         }
-        todayCard.setContentDescription(cd);
-        ViewCompat.replaceAccessibilityAction(todayCard,
-                androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
-                getString(R.string.a11y_open_calendar), null);
+        ViewUpdates.setContentDescription(todayCard, cd);
+        ViewUpdates.setClickLabel(todayCard, getString(R.string.a11y_open_calendar));
     }
 
     private void loadStreak() {

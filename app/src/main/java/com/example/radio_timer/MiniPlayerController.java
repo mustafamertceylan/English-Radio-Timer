@@ -209,8 +209,8 @@ final class MiniPlayerController {
         String retry = PlaybackLabels.retryLabel(activity, snapshot);
         if (episodeMode) {
             PodcastShow show = showId != null ? PodcastCatalog.find(showId) : null;
-            badge.setText(show != null ? show.id.toUpperCase(Locale.ROOT) : "");
-            title.setText(snapshot.getEpisodeTitle());
+            ViewUpdates.setText(badge, show != null ? show.id.toUpperCase(Locale.ROOT) : "");
+            ViewUpdates.setText(title, snapshot.getEpisodeTitle());
             if (error) {
                 setSubtitle(activity.getString(R.string.error_with_hint,
                         activity.getString(R.string.error_episode),
@@ -239,8 +239,8 @@ final class MiniPlayerController {
             Station station = StationRepository.findByUrl(url);
             String name = snapshot.getStationName();
             if (name == null && station != null) name = station.getName();
-            if (name != null) title.setText(name);
-            badge.setText(station != null ? station.getBadge() : "");
+            if (name != null) ViewUpdates.setText(title, name);
+            ViewUpdates.setText(badge, station != null ? station.getBadge() : "");
             progress.setVisibility(View.GONE);
             if (error) {
                 String code = snapshot.getErrorCode();
@@ -276,14 +276,15 @@ final class MiniPlayerController {
     }
 
     private void setSubtitle(@NonNull CharSequence text, boolean error) {
-        subtitle.setText(text);
-        subtitle.setTextColor(ContextCompat.getColor(subtitle.getContext(),
-                error ? R.color.error : R.color.text_secondary));
+        ViewUpdates.setText(subtitle, text);
+        int color = ContextCompat.getColor(subtitle.getContext(), error ? R.color.error : R.color.text_secondary);
+        if (subtitle.getCurrentTextColor() != color) subtitle.setTextColor(color);
     }
 
     private void renderToggle(boolean playing) {
-        toggle.setIconResource(playing ? R.drawable.ic_pause : R.drawable.ic_play);
-        toggle.setContentDescription(activity.getString(playing ? R.string.cd_pause : R.string.cd_play));
+        ViewUpdates.setIcon(toggle, playing ? R.drawable.ic_pause : R.drawable.ic_play);
+        ViewUpdates.setContentDescription(toggle,
+                activity.getString(playing ? R.string.cd_pause : R.string.cd_play));
     }
 
     /** Oturum yok: idle ya da canlı modda bitmiş (completed yalnız bölümde anlamlı). */
@@ -322,11 +323,9 @@ final class MiniPlayerController {
             desc = PlaybackLabels.joinSentence(desc,
                     activity.getString(R.string.cd_sleep_remaining, sleepRemainingText()));
         }
-        body.setContentDescription(PlaybackLabels.spoken(activity, desc)); // V7-24
+        ViewUpdates.setContentDescription(body, PlaybackLabels.spoken(activity, desc)); // V7-24
         // Faz B2: gövde her modda oynatıcı sayfasını açar.
-        androidx.core.view.ViewCompat.replaceAccessibilityAction(body,
-                androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
-                activity.getString(R.string.a11y_open_player), null);
+        ViewUpdates.setClickLabel(body, activity.getString(R.string.a11y_open_player));
     }
 
     /** S1/S2: kök GONE yapılmaz (Behavior bozulur); sayfa durumu bu bayrağa göre değişir. */

@@ -53,6 +53,8 @@ public final class PlaybackStateStore {
     private final Context appContext;
     private final DateFilter dateFilter = new DateFilter();
     private final StateLiveData liveData = new StateLiveData();
+    private static final long REFRESH_DEDUP_MS = 500L;
+    private long lastRefreshAt = 0L;
 
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override
@@ -88,6 +90,11 @@ public final class PlaybackStateStore {
 
     /** ACTION_REQUEST_STATE (yalnız startService, try/catch; servis boşsa kendini kapatır). */
     public void requestRefresh(@NonNull Context context) {
+        // Aynı açılışta store'un etkinleşmesi ve Activity'nin onResume'u ayrı ayrı istiyordu: kısa aralıkta tek
+        // istek yeter (servis yanıtı herkese yayınlanır).
+        long now = android.os.SystemClock.uptimeMillis();
+        if (lastRefreshAt != 0L && now - lastRefreshAt < REFRESH_DEDUP_MS) return;
+        lastRefreshAt = now;
         Intent i = new Intent(context, RadioService.class).setAction(RadioService.ACTION_REQUEST_STATE);
         try {
             context.startService(i);

@@ -295,20 +295,17 @@ public class EpisodeProgressMathTest {
     }
 
     @Test
-    public void isPrematureEnd_endedRightAfterSeekNearEnd() {
-        // V7-21: 21:50'lik bölümde 1250 sn'ye atla, 15 ms sonra ENDED ⇒ erken.
-        assertTrue(EpisodeProgressMath.isPrematureEnd(1_250_000L, 15L, 1_310_700L, 1f));
-        // Kalanı gerçekten çalındı (60 sn) ⇒ normal bitiş.
-        assertFalse(EpisodeProgressMath.isPrematureEnd(1_250_000L, 61_000L, 1_310_700L, 1f));
-        // 1,25× hızda 50 sn yeter.
-        assertFalse(EpisodeProgressMath.isPrematureEnd(1_250_000L, 50_000L, 1_310_700L, 1.25f));
+    public void clampSeekTarget_keepsAwayFromEnd() {
+        // V7-21: kaydırıcı ucunun sağına dokunuş = tam süre ⇒ süre − 5 sn.
+        assertEquals(1_305_700L, EpisodeProgressMath.clampSeekTarget(1_310_700L, 1_310_700L));
+        assertEquals(1_305_700L, EpisodeProgressMath.clampSeekTarget(1_320_000L, 1_310_700L));
+        assertEquals(1_250_000L, EpisodeProgressMath.clampSeekTarget(1_250_000L, 1_310_700L));
     }
 
     @Test
-    public void isPrematureEnd_ignoresTailAndUnknown() {
-        // Son 10 sn'ye atlama: kuyruk, erken sayılmaz.
-        assertFalse(EpisodeProgressMath.isPrematureEnd(1_305_000L, 10L, 1_310_700L, 1f));
-        assertFalse(EpisodeProgressMath.isPrematureEnd(-1L, 10L, 1_310_700L, 1f));
-        assertFalse(EpisodeProgressMath.isPrematureEnd(1_000L, 10L, 0L, 1f));
+    public void clampSeekTarget_edgeCases() {
+        assertEquals(0L, EpisodeProgressMath.clampSeekTarget(-500L, 1_310_700L));
+        assertEquals(90_000L, EpisodeProgressMath.clampSeekTarget(90_000L, 0L)); // süre bilinmiyor
+        assertEquals(0L, EpisodeProgressMath.clampSeekTarget(3_000L, 4_000L)); // süre < pay
     }
 }

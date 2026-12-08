@@ -131,22 +131,19 @@ public final class EpisodeProgressMath {
         return ResumeAction.KEEP_COVERAGE_FROM_START;
     }
 
-    /** V7-21: erken bitiş için en az kalan içerik ve tolerans. */
-    public static final long PREMATURE_MIN_REMAINING_MS = 10_000L;
-    public static final long PREMATURE_TOLERANCE_MS = 5_000L;
+    /** V7-21: atlama hedefi bölüm sonuna bundan fazla yaklaşmaz. */
+    public static final long SEEK_END_MARGIN_MS = 5_000L;
 
     /**
-     * V7-21: atlamadan (ya da bir konumdan başlatmadan) sonra gelen ENDED, kalan içerik o sürede çalınamayacak kadar
-     * erken mi. Geçen süre arabelleği de içerdiği için muhafazakâr (çalınan süreyi fazla sayar).
-     * @param seekTargetMs son atlama/başlatma hedefi; &lt;0 ⇒ bilinmiyor (erken sayılmaz)
-     * @param msSinceSeek o andan beri geçen gerçek süre
+     * V7-21: atlama hedefini [0, süre − {@link #SEEK_END_MARGIN_MS}] aralığına sıkıştırır. Material Slider izin
+     * sağ ucunun sağına yapılan dokunuşu {@code valueTo}'ya (tam süreye) eşitliyordu; ExoPlayer son kareye atlayıp
+     * hemen ENDED'e düşüyor, bölüm "atlandı" diye tamamlanıyordu. Süre bilinmiyorsa (≤0) yalnız alt sınır.
      */
-    public static boolean isPrematureEnd(long seekTargetMs, long msSinceSeek, long durationMs, float speed) {
-        if (seekTargetMs < 0 || msSinceSeek < 0 || durationMs <= 0) return false;
-        long remaining = durationMs - seekTargetMs;
-        if (remaining <= PREMATURE_MIN_REMAINING_MS) return false;
-        float sp = speed > 0f ? speed : 1f;
-        return msSinceSeek * sp + PREMATURE_TOLERANCE_MS < remaining;
+    public static long clampSeekTarget(long targetMs, long durationMs) {
+        long t = Math.max(0L, targetMs);
+        if (durationMs <= 0) return t;
+        long max = Math.max(0L, durationMs - SEEK_END_MARGIN_MS);
+        return Math.min(t, max);
     }
 
     /**

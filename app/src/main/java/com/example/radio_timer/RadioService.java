@@ -417,11 +417,9 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
     private long episodePosMs = 0L;
     private long sessionStart = 0L;
     private boolean sessionEvaluated = false;
-    /** V7-21: son atlama/başlatma hedefi ve zamanı (erken ENDED koruması); -1 ⇒ yok. */
-    private long lastSeekTargetMs = -1L;
-    private long lastSeekElapsed = 0L;
-    private boolean prematureRetried = false;
-    private boolean prematureFixPending = false;
+    private boolean notificationUpdatePosted = false;
+    private boolean notificationForcePending = false;
+    private final Runnable notificationUpdateRunnable = this::runNotificationUpdate;
     private EpisodeProgressMath.Coverage coverage = new EpisodeProgressMath.Coverage();
     private EpisodeProgressMath.Tracker tracker = new EpisodeProgressMath.Tracker(coverage);
     @Nullable private String creditDay;
@@ -1555,10 +1553,6 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
     }
 
     private void setState(String next) {
-        if (episodeMode && STATE_COMPLETED.equals(next) && !STATE_COMPLETED.equals(playerState)
-                && handlePrematureEnd()) {
-            return;
-        }
         if (isSleepTimerExpired() && !destroyed) {
             // D2: listener içinden player'ı serbest bırakmamak için bir sonraki döngüde durdur.
             handler.post(() -> {
@@ -2435,7 +2429,26 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
      * Yalnız metin veya durum değiştiğinde notify eder (force ile koşulsuz); yalnız ön plandayken.
      * Session metadata/düğmeleri de buradan eşitlenir.
      */
+    /**
+     * Aynı döngü turundaki bildirim güncellemelerini tek {@code notify}'a birleştirir (hata-arastirma-anr.md R:
+     * bir anda 2 ms içinde 3 bildirim). Zorlama isteği birikir; çalıştırma bir sonraki mesajda.
+     */
     private void updateNotification(boolean force) {
+        if (destroyed) return;
+        notificationForcePending |= force;
+        if (notificationUpdatePosted) return;
+        notificationUpdatePosted = true;
+        handler.post(notificationUpdateRunnable);
+    }
+
+    private void runNotificationUpdate() {
+        notificationUpdatePosted = false;
+        boolean force = notificationForcePending;
+        notificationForcePending = false;
+        updateNotificationNow(force);
+    }
+
+    private void updateNotificationNow(boolean force) {
         if (destroyed) return;
         syncSession();
         if (!hasLiveSession() || notificationManager == null) return;
@@ -2682,7 +2695,6 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
         exoPlayer.stop();
         isPlayerReady = false;
         episodePosMs = Math.max(0L, positionMs);
-        markSeek(episodePosMs);
         exoPlayer.setMediaItem(MediaItem.fromUri(currentEpisodeUri), episodePosMs);
         hasMedia = true;
         exoPlayer.setPlaybackParameters(new PlaybackParameters(speed));
@@ -2802,8 +2814,10 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
     private void seekEpisode(long target, boolean play) {
         if (exoPlayer == null || currentEpisode == null) return;
         long dur = durationMs();
-        if (dur > 0) target = Math.min(target, dur);
-        target = Math.max(0L, target);
+        long requested = target;
+        target = EpisodeProgressMath.clampSeekTarget(target, dur); // V7-21: son karenin dibine atlanmaz
+        Log.d(TAG, "Bölüm SEEK: istenen " + requested + " ms, uygulanan " + target + " ms, süre " + dur
+                + " ms, play=" + play + ", durum " + playerState);
         // P1: sayılmış oturumdan sonra "tekrar dinle" (SEEK_TO_MS=0 vb.) yeni oturum başlatır.
         // V7-23 (K7'nin yerine): tamamlanmış ama değerlendirilmemiş (kredisiz) oturumda atlama/dokunma aynı oturumu
         // ve kapsamı sürdürür; sona yanlışlıkla atlayan kullanıcı dinlediği kısmı kaybetmez.
@@ -2813,8 +2827,6 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
             return;
         }
         exoPlayer.seekTo(target);
-        prematureRetried = false; // kullanıcının yeni atlaması: koruma yeniden kurulur
-        markSeek(target);
         episodePosMs = target;
         tracker.resync(target);
         saveEpisodeProgress();
@@ -2888,40 +2900,6 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
         if (!closing && SystemClock.elapsedRealtime() - lastEpisodeSaveElapsed >= EPISODE_SAVE_INTERVAL_MS) {
             saveEpisodeProgress();
         }
-    }
-
-    private void markSeek(long targetMs) {
-        lastSeekTargetMs = targetMs;
-        lastSeekElapsed = SystemClock.elapsedRealtime();
-    }
-
-    /**
-     * V7-21: atlamadan hemen sonra, kalan içerik çalınmadan gelen ENDED tamamlanma sayılmaz (kapsam da sona kadar
-     * doldurulmaz). İlk seferde bölüm hedeften yeniden hazırlanır; ikinci kez olursa hedefte duraklatılır.
-     * @return true ⇒ COMPLETED'e geçilmez
-     */
-    private boolean handlePrematureEnd() {
-        if (prematureFixPending) return true;
-        long since = SystemClock.elapsedRealtime() - lastSeekElapsed;
-        if (!EpisodeProgressMath.isPrematureEnd(lastSeekTargetMs, since, durationMs(), speed)) return false;
-        final long target = lastSeekTargetMs;
-        final boolean retry = !prematureRetried;
-        prematureRetried = true;
-        prematureFixPending = true;
-        Log.w(TAG, "Erken ENDED (hedef " + target + " ms, " + since + " ms sonra); "
-                + (retry ? "yeniden hazırlanıyor" : "hedefte duraklatılıyor"));
-        handler.post(() -> {
-            prematureFixPending = false;
-            if (destroyed || exoPlayer == null || currentEpisode == null) return;
-            prepareEpisodeAt(target);
-            if (!retry) {
-                exoPlayer.setPlayWhenReady(false);
-                deriveState();
-                broadcastState();
-                updateNotification(true);
-            }
-        });
-        return true;
     }
 
     /** Exo STATE_ENDED (STATE_COMPLETED). */

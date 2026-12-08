@@ -164,7 +164,9 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
     private boolean seekPendingSnackShown = false;
     private int autoScrollTarget = -1;
     private long ignoreScrollUntil = 0L;
-    private final Runnable clearAutoScroll = () -> autoScrollTarget = -1;
+    private final Runnable clearAutoScroll = this::onAutoScrollGuardEnd;
+    /** V7-05: yarıda kesilen otomatik kaydırma için tek seferlik yerleşme denetimi yapıldı mı. */
+    private boolean settleRetried = false;
     private boolean restoreGuard = false;
     private final Runnable clearRestoreGuard = () -> restoreGuard = false;
     private int a11yCurrentId = 0;
@@ -207,6 +209,10 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
     private boolean userSeeking = false;
     private boolean updatingSlider = false;
     private boolean autoplayPending = false;
+    /** V7-05: dokun-atla hedefinin kurulduğu an; hedef konum yetişmezse bu süreden sonra bırakılır. */
+    private long highlightTargetSetAt = 0L;
+    private static final long HIGHLIGHT_TARGET_TOLERANCE_MS = 1_500L;
+    private static final long HIGHLIGHT_TARGET_TIMEOUT_MS = 4_000L;
     private boolean receivedState = false;
     private final Runnable autoplayTimeout = this::resolveAutoplay;
 
@@ -764,6 +770,9 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
 
     private void seekTo(long ms) {
         if (!isCurrent) return;
+        // V7-21: kaydırıcı izin ucunun sağındaki dokunuş tam süreye sıkışıyordu ⇒ son 5 sn'ye sınırla.
+        long dur = durationMs > 0 ? durationMs : (episode != null ? episode.durationMs : 0L);
+        ms = EpisodeProgressMath.clampSeekTarget(ms, dur);
         PlaybackCommands.startServiceSafe(activity, new Intent(activity, RadioService.class)
                 .setAction(RadioService.ACTION_SEEK)
                 .putExtra(RadioService.EXTRA_SEEK_TO_MS, ms));
@@ -878,13 +887,13 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
             float to = dur > 0 ? dur / 1000f : 1f;
             float value = Math.max(0f, Math.min(pos / 1000f, to));
             if (seekSlider.getValue() > to) seekSlider.setValue(0f);
-            seekSlider.setValueTo(to);
+            if (seekSlider.getValueTo() != to) seekSlider.setValueTo(to);
             seekSlider.setValue(value);
             updatingSlider = false;
             positionText.setText(TimeFormatter.formatMinSec(pos));
         }
         seekSlider.setEnabled(canSeek);
-        durationText.setText(dur > 0 ? TimeFormatter.formatMinSec(dur) : "–:––");
+        ViewUpdates.setText(durationText, dur > 0 ? TimeFormatter.formatMinSec(dur) : "–:––");
         seekSlider.setContentDescription(activity.getString(R.string.cd_seek));
         ViewCompat.setStateDescription(seekSlider, activity.getString(R.string.seek_state,
                 TimeFormatter.formatMinSec(pos), dur > 0 ? TimeFormatter.formatMinSec(dur) : "?"));
@@ -894,8 +903,9 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
         btnReplay.setAlpha(canSeek ? 1f : DISABLED_ALPHA);
         btnForward.setAlpha(canSeek ? 1f : DISABLED_ALPHA);
         btnPlay.setEnabled(episode != null);
-        btnPlay.setIconResource(isPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
-        btnPlay.setContentDescription(activity.getString(isPlaying ? R.string.cd_pause : R.string.cd_play));
+        ViewUpdates.setIcon(btnPlay, isPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
+        ViewUpdates.setContentDescription(btnPlay,
+                activity.getString(isPlaying ? R.string.cd_pause : R.string.cd_play));
 
         String progress = progressLine(dur);
         renderStatus(dur, progress != null);
@@ -1279,7 +1289,25 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
 
     private void endAutoScroll() {
         autoScrollTarget = -1;
+        settleRetried = false;
         handler.removeCallbacks(clearAutoScroll);
+    }
+
+    /**
+     * V7-05: otomatik kaydırmanın koruma süresi bitti. Hedefe varılamadıysa (ör. metin seçilebilir olduğu için
+     * ilk dokunuşta imleci görünür yapan sistem kaydırması animasyonu kesti) takip açıkken bir kez daha kaydırır.
+     */
+    private void onAutoScrollGuardEnd() {
+        int target = autoScrollTarget;
+        autoScrollTarget = -1;
+        boolean missed = target >= 0
+                && Math.abs(transcriptScroll.getScrollY() - target) > transcriptText.getLineHeight() / 2;
+        if (missed && !settleRetried && following && highlightedIndex >= 0 && canAutoScroll()) {
+            settleRetried = true;
+            scrollToParagraph(highlightedIndex);
+        } else {
+            settleRetried = false;
+        }
     }
 
     private void guardLayoutScroll() {
@@ -1334,9 +1362,11 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
         setFollowing(true);
         autoplayPending = false;
         handler.removeCallbacks(autoplayTimeout);
+        // V7-05: hedef her dokunuşta kurulur; dokunuştan sonra gelen bayat yayın (eski konum) vurguyu ve
+        // kaydırmayı eski paragrafa geri çekmesin. Konum hedefe yetişince temizlenir.
+        setHighlightTarget(startMs);
         if (isSessionAlive()) {
             if (RadioService.STATE_CONNECTING.equals(playerState)) {
-                setHighlightTarget(startMs);
                 if (!seekPendingSnackShown) {
                     seekPendingSnackShown = true;
                     snack(activity.getString(R.string.seek_pending), Snackbar.LENGTH_LONG);
@@ -1344,7 +1374,6 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
             }
             seekAndPlay(startMs);
         } else {
-            setHighlightTarget(startMs);
             startEpisodeAt(startMs);
         }
         if (scroll) scrollToParagraph(index);
@@ -1352,6 +1381,7 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
 
     private void setHighlightTarget(long ms) {
         highlightTargetMs = ms;
+        highlightTargetSetAt = SystemClock.uptimeMillis();
         targetSeenCurrent = isCurrent;
     }
 
@@ -1362,7 +1392,10 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
         if (isCurrent) {
             targetSeenCurrent = true;
             boolean idle = playerState == null || RadioService.STATE_IDLE.equals(playerState);
-            if (!connecting && !idle) highlightTargetMs = -1L;
+            // V7-05: oynatma sürerken hedef ancak konum ona yetişince ya da süre dolunca bırakılır.
+            boolean reached = Math.abs(positionMs - highlightTargetMs) <= HIGHLIGHT_TARGET_TOLERANCE_MS;
+            boolean expired = SystemClock.uptimeMillis() - highlightTargetSetAt > HIGHLIGHT_TARGET_TIMEOUT_MS;
+            if (!connecting && !idle && (reached || expired)) highlightTargetMs = -1L;
         } else if (targetSeenCurrent) {
             highlightTargetMs = -1L;
         }

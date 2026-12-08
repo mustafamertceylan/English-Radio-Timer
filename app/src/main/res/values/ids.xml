@@ -2,4 +2,7 @@
 <resources>
     <!-- Tur 4: transkript seçim menüsü (Tur 6'da görünür olur) -->
     <item name="action_add_word" type="id" />
+    <!-- Saniyelik yayında değişmeyen görünüm özelliklerini yeniden atamamak için etiket anahtarları (ViewUpdates) -->
+    <item name="tag_icon_res" type="id" />
+    <item name="tag_click_label" type="id" />
 </resources>

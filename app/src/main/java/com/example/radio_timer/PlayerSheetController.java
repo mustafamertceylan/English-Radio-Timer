@@ -1094,8 +1094,8 @@ final class PlayerSheetController {
             nowPlaying.setVisibility(View.GONE);
         }
 
-        playButton.setIconResource(playing ? R.drawable.ic_pause : R.drawable.ic_play);
-        playButton.setContentDescription(activity.getString(error ? R.string.player_retry
+        ViewUpdates.setIcon(playButton, playing ? R.drawable.ic_pause : R.drawable.ic_play);
+        ViewUpdates.setContentDescription(playButton, activity.getString(error ? R.string.player_retry
                 : playing ? R.string.cd_pause
                 : RadioService.STATE_PAUSED.equals(state) ? R.string.cd_resume : R.string.cd_play));
         boolean waitingNetwork = snapshot != null && snapshot.isWaitingNetwork();
