@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "MMC" logotipi (A12): açılış ekranı branding görseli (Android 12+, 200x80dp oranı) ve gerekirse
+     Hakkında kartı. Metin değil path: tek çizgili geometrik harfler + ince alt çizgi.
+     Renk nötr (@color/brand_mmc: açık/koyu ayrı), tema özniteliği kullanmaz (splash penceresi). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="80dp"
+    android:viewportWidth="200"
+    android:viewportHeight="80">
+
+    <!-- M -->
+    <path
+        android:pathData="M39,54 L39,26 L56,44 L73,26 L73,54"
+        android:strokeColor="@color/brand_mmc"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- M -->
+    <path
+        android:pathData="M86,54 L86,26 L103,44 L120,26 L120,54"
+        android:strokeColor="@color/brand_mmc"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- C (r=14, sağı açık) -->
+    <path
+        android:pathData="M157.9,30.1 A14,14 0 1,0 157.9,49.9"
+        android:strokeColor="@color/brand_mmc"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round" />
+
+    <!-- ince alt çizgi -->
+    <path
+        android:pathData="M39,64 L161,64"
+        android:strokeAlpha="0.45"
+        android:strokeColor="@color/brand_mmc"
+        android:strokeWidth="1"
+        android:strokeLineCap="round" />
+</vector>

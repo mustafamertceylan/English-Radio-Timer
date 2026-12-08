@@ -6,6 +6,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Tur 5 T8: yeniden bağlanırken ağın gelişini dinlemek için (normal izin, kullanıcıya sorulmaz). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
 
     <application
@@ -15,18 +18,35 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/English_Listening" android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
+        android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.Radio_Timer">
 
+        <!-- Açılış ekranı teması (core-splashscreen); MainActivity installSplashScreen ile
+             postSplashScreenTheme'e geçer. Bildirim/hatırlatma PendingIntent'leri de bu temayla açılır. -->
         <activity
-
             android:name=".MainActivity"
-            android:label="@string/English_Listening" android:exported="true">
+            android:label="@string/English_Listening"
+            android:exported="true"
+            android:theme="@style/Theme.Radio_Timer.Starting">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
         <activity android:name=".SettingsActivity" />
+
+        <activity
+            android:name=".EpisodeListActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity" />
+
+        <!-- Faz B3 C9: trampolin (eski bildirim PendingIntent'leri için); arayüzsüz, Main'e iletir. -->
+        <activity
+            android:name=".PlayerActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay" />
 
         <activity
             android:name=".CalendarActivity"
@@ -37,6 +57,32 @@
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <!-- Günlük hatırlatma alarmının hedefi (yalnız kendi PendingIntent'imiz). -->
+        <receiver
+            android:name=".ReminderReceiver"
+            android:exported="false" />
+
+        <!-- DownloadManager tamamlanma yayını (sistem indirme sağlayıcısı başka uid'den gönderir). -->
+        <receiver
+            android:name=".PodcastDownloads$CompletionReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Sistem olaylarında hatırlatma alarmını yeniden kurar; servis başlatmaz. -->
+        <receiver
+            android:name=".SystemEventsReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

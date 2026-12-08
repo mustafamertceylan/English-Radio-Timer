@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Katalog metinleri (Backend sahibi; docs/tur4c-kararlar.md §5): podcast dizilerinin açıklama/seviye/uzunluk
+    metinleri ve istasyon türleri. UI metinleri strings.xml'de kalır; iki dosyada aynı anahtar olmaz.
+-->
+<resources>
+    <!-- ===== İstasyon türleri (Station.getGenreRes) ===== -->
+    <string name="genre_news">Haber</string>
+    <string name="genre_talk">Konuşma</string>
+    <string name="genre_talk_clear">Yavaş, net konuşma</string>
+    <string name="genre_news_talk">Haber/sohbet</string>
+    <string name="genre_news_doc">Haber/belgesel</string>
+    <string name="genre_news_business">Haber/ekonomi</string>
+    <string name="genre_doc_talk">Belgesel/sohbet</string>
+    <string name="genre_music">Müzik ağırlıklı</string>
+
+    <!-- ===== Podcast dizileri (PodcastShow.descRes / levelRes / lengthRes) ===== -->
+    <string name="show_6me_desc">BBC · Yavaş ve net sohbet, her bölümde 6 yeni kelime</string>
+    <string name="show_6me_level">~B1</string>
+    <string name="show_6me_length">~6 dk</string>
+
+    <string name="show_tews_desc">BBC · Kısa bölümlerde günlük deyimler</string>
+    <string name="show_tews_level">~B1–B2</string>
+    <string name="show_tews_length">~2,5 dk</string>
+
+    <string name="show_work_desc">BBC · İş yerinde İngilizce: toplantı, e-posta, iş görüşmesi</string>
+    <string name="show_work_level">~B1–B2</string>
+    <string name="show_work_length">~5 dk</string>
+
+    <string name="show_send_desc">Günün haberleri basit ve net İngiliz İngilizcesiyle</string>
+    <string name="show_send_level">~A2–B1</string>
+    <string name="show_send_length">~7 dk</string>
+
+    <string name="show_easy_desc">Yavaş ve net anlatım; kültür, hikâye ve kelime bilgisi</string>
+    <string name="show_easy_level">~B1</string>
+    <string name="show_easy_length">~20 dk</string>
+
+    <string name="show_quiet_desc">Sakin ve yavaş okunan dünya edebiyatı hikâyeleri</string>
+    <string name="show_quiet_level">~A2–B1</string>
+    <string name="show_quiet_length">~35 dk</string>
+
+    <string name="show_dtbe_desc">İş dünyası haberleri ve iş İngilizcesi üzerine sohbet</string>
+    <string name="show_dtbe_level">~B1–B2</string>
+    <string name="show_dtbe_length">~25 dk</string>
+
+    <string name="show_sw_desc">Anlaşılır bilim hikâyeleri</string>
+    <string name="show_sw_level">~B2–C1</string>
+    <string name="show_sw_length">~13 dk</string>
+
+    <string name="show_pm_desc">Ekonomiyi hikâyelerle anlatan program</string>
+    <string name="show_pm_level">~B2–C1</string>
+    <string name="show_pm_length">~25 dk</string>
+
+    <string name="show_uf_desc">Günün en önemli 3 haberi</string>
+    <string name="show_uf_level">~C1</string>
+    <string name="show_uf_length">~15 dk</string>
+</resources>

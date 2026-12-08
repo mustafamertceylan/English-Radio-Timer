@@ -1,7 +1,9 @@
 package com.example.radio_timer;
 
 import java.util.Calendar;
+import java.util.GregorianCalendar;
 import java.util.Locale;
+import java.util.TimeZone;
 
 /** Tarih anahtarları (Locale.US, cihaz saat dilimi). */
 public final class DateKeys {
@@ -37,6 +39,35 @@ public final class DateKeys {
         c.set(p[0], p[1] - 1, p[2]);
         c.add(Calendar.DAY_OF_MONTH, -1);
         return of(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
+    }
+
+    private static final TimeZone UTC = TimeZone.getTimeZone("UTC");
+
+    /** dateKey için UTC'de gece yarısına ayarlı takvim (DST etkisiz aritmetik). */
+    private static GregorianCalendar utcCalendar(String dateKey) {
+        int[] p = parse(dateKey);
+        GregorianCalendar c = new GregorianCalendar(UTC, Locale.US);
+        c.clear();
+        c.set(p[0], p[1] - 1, p[2]);
+        return c;
+    }
+
+    /** "2026-12-31" +1 ⇒ "2027-01-01"; delta negatif olabilir. */
+    public static String addDays(String dateKey, int delta) {
+        GregorianCalendar c = utcCalendar(dateKey);
+        c.add(Calendar.DAY_OF_MONTH, delta);
+        return of(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
+    }
+
+    /** ISO haftanın günü: 1 = Pazartesi .. 7 = Pazar. */
+    public static int dayOfWeekIso(String dateKey) {
+        int dow = utcCalendar(dateKey).get(Calendar.DAY_OF_WEEK); // 1 = Pazar .. 7 = Cumartesi
+        return dow == Calendar.SUNDAY ? 7 : dow - 1;
+    }
+
+    /** Cumartesi veya Pazar. */
+    public static boolean isWeekend(String dateKey) {
+        return dayOfWeekIso(dateKey) >= 6;
     }
 
     /** {year, month1to12, day}. */

@@ -1,0 +1,340 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Faz B1 S4: sürüklenebilir oynatıcının radyo tam görünümü (PlayerSheetController bağlar).
+     Faz B2 S13: üst şerit (tutamaç + ⌄ + başlık + ⋮) view_player_sheet.xml'de ortak; burada yalnız gövde.
+     Yatayda iki sütun (playerColumns yönü koddan değişir). V5-74: içerik üstten başlar (gravity top). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/playerFullRadio"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/playerScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:id="@+id/playerColumns"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="top|center_horizontal"
+            android:orientation="vertical"
+            android:paddingHorizontal="24dp"
+            android:paddingBottom="16dp">
+
+            <!-- Sol sütun (yatayda): kimlik -->
+            <LinearLayout
+                android:id="@+id/playerIdentityColumn"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_horizontal"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/playerBadge"
+                    android:layout_width="112dp"
+                    android:layout_height="112dp"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/bg_player_badge"
+                    android:gravity="center"
+                    android:importantForAccessibility="no"
+                    android:maxLines="1"
+                    android:textAppearance="?attr/textAppearanceDisplaySmall"
+                    android:textColor="?attr/colorOnSecondaryContainer"
+                    tools:text="UK" />
+
+                <!-- Ad + meta: TalkBack'te tek düğüm (açıklama koddan) -->
+                <LinearLayout
+                    android:id="@+id/playerIdentity"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:focusable="true"
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/playerStationName"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:gravity="center"
+                        android:maxLines="2"
+                        android:textAppearance="?attr/textAppearanceHeadlineSmall"
+                        android:textColor="?attr/colorOnSurface"
+                        tools:text="BBC World Service" />
+
+                    <TextView
+                        android:id="@+id/playerStationMeta"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:gravity="center"
+                        android:textAppearance="?attr/textAppearanceBodyMedium"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        tools:text="Britanya · Haber · ~B2–C1" />
+                </LinearLayout>
+
+                <!-- "● CANLI · Çalıyor" — live region (yalnız sayfa açıkken; kapalıyken mini'ninki) -->
+                <TextView
+                    android:id="@+id/playerStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center"
+                    android:maxLines="2"
+                    android:ellipsize="end"
+                    android:textAppearance="?attr/textAppearanceBodyLarge"
+                    android:textColor="?attr/colorOnSurface"
+                    tools:text="● CANLI · Çalıyor" />
+
+                <TextView
+                    android:id="@+id/playerNowPlaying"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:maxLines="2"
+                    android:textAppearance="?attr/textAppearanceBodyMedium"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:visibility="gone"
+                    tools:text="♪ Newshour — Ukraine talks resume in Geneva"
+                    tools:visibility="visible" />
+
+                <!-- Hata şeridi: ipucu + [Yeniden dene] -->
+                <LinearLayout
+                    android:id="@+id/playerErrorStrip"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_player_error"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingVertical="8dp"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="8dp"
+                    android:visibility="gone"
+                    tools:visibility="visible">
+
+                    <TextView
+                        android:id="@+id/playerErrorText"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:textAppearance="?attr/textAppearanceBodyMedium"
+                        android:textColor="?attr/colorOnErrorContainer"
+                        tools:text="Bağlantı hatası. İnternetinizi kontrol edin." />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/playerRetry"
+                        style="@style/Widget.RadioTimer.Button.Text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:minHeight="48dp"
+                        android:text="@string/player_retry"
+                        android:textColor="?attr/colorOnErrorContainer" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Sağ sütun (yatayda): hedef + kontroller -->
+            <LinearLayout
+                android:id="@+id/playerControlsColumn"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_horizontal"
+                android:orientation="vertical">
+
+                <!-- Hedef bloğu: dokunulamaz; TalkBack açıklaması dakika hassasiyetinde (koddan) -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/playerGoalCard"
+                    style="@style/Widget.RadioTimer.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:focusable="true">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:padding="16dp">
+
+                        <FrameLayout
+                            android:layout_width="64dp"
+                            android:layout_height="64dp"
+                            android:importantForAccessibility="noHideDescendants">
+
+                            <com.google.android.material.progressindicator.CircularProgressIndicator
+                                android:id="@+id/playerGoalRing"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="center"
+                                android:max="100"
+                                app:indicatorColor="?attr/colorPrimary"
+                                app:indicatorSize="60dp"
+                                app:trackColor="?attr/colorSurfaceContainerHighest"
+                                app:trackCornerRadius="3dp"
+                                app:trackThickness="6dp"
+                                tools:progress="88" />
+
+                            <TextView
+                                android:id="@+id/playerGoalRingText"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="center"
+                                android:textAppearance="?attr/textAppearanceLabelLarge"
+                                android:textColor="?attr/colorOnSurface"
+                                tools:text="%88" />
+                        </FrameLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="16dp"
+                            android:layout_weight="1"
+                            android:importantForAccessibility="noHideDescendants"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/playerToday"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:textAppearance="?attr/textAppearanceTitleSmall"
+                                android:textColor="?attr/colorOnSurface"
+                                tools:text="Bugün 53 dk 12 sn / 1 sa" />
+
+                            <TextView
+                                android:id="@+id/playerGoalRemaining"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:textAppearance="?attr/textAppearanceBodyMedium"
+                                android:textColor="?attr/colorOnSurfaceVariant"
+                                tools:text="Hedefe 7 dk kaldı" />
+
+                            <TextView
+                                android:id="@+id/playerStreak"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:textAppearance="?attr/textAppearanceBodyMedium"
+                                android:textColor="?attr/colorOnSurfaceVariant"
+                                android:visibility="gone"
+                                tools:text="4 gün seri"
+                                tools:visibility="visible" />
+
+                            <TextView
+                                android:id="@+id/playerCounterNote"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="@string/player_counter_note"
+                                android:textAppearance="?attr/textAppearanceBodySmall"
+                                android:textColor="?attr/colorOnSurfaceVariant"
+                                android:visibility="gone"
+                                tools:visibility="visible" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- ⏮ ( ❚❚ ) ⏭ -->
+                <LinearLayout
+                    android:id="@+id/playerTransport"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/playerPrev"
+                        style="@style/Widget.RadioTimer.IconButton.Tonal"
+                        android:layout_width="56dp"
+                        android:layout_height="56dp"
+                        android:contentDescription="@string/cd_prev_station_plain"
+                        app:icon="@drawable/ic_skip_previous" />
+
+                    <FrameLayout
+                        android:layout_width="96dp"
+                        android:layout_height="96dp"
+                        android:layout_marginHorizontal="24dp">
+
+                        <com.google.android.material.progressindicator.CircularProgressIndicator
+                            android:id="@+id/playerPlayProgress"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center"
+                            android:importantForAccessibility="no"
+                            android:indeterminate="true"
+                            android:visibility="invisible"
+                            app:indicatorColor="?attr/colorPrimary"
+                            app:indicatorSize="92dp"
+                            app:trackThickness="3dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/playerPlay"
+                            style="@style/Widget.RadioTimer.PlayButton.Large"
+                            android:layout_width="80dp"
+                            android:layout_height="80dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@string/cd_play"
+                            app:icon="@drawable/ic_play"
+                            app:iconTint="?attr/colorOnPrimary" />
+                    </FrameLayout>
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/playerNext"
+                        style="@style/Widget.RadioTimer.IconButton.Tonal"
+                        android:layout_width="56dp"
+                        android:layout_height="56dp"
+                        android:contentDescription="@string/cd_next_station_plain"
+                        app:icon="@drawable/ic_skip_next" />
+                </LinearLayout>
+
+                <!-- [☾ Uyku] [✕ Kapat] -->
+                <LinearLayout
+                    android:id="@+id/playerButtons"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/playerSleep"
+                        style="@style/Widget.RadioTimer.Button.Tonal"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:minHeight="48dp"
+                        android:text="@string/player_sleep"
+                        app:icon="@drawable/ic_sleep"
+                        app:iconTint="?attr/colorOnSecondaryContainer" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/playerClose"
+                        style="@style/Widget.RadioTimer.Button.Outlined"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:minHeight="48dp"
+                        android:contentDescription="@string/cd_player_close"
+                        android:text="@string/player_close"
+                        app:icon="@drawable/ic_close" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+</LinearLayout>

@@ -1,0 +1,229 @@
+<title>Tema Paletleri</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday: a design review sheet for a learning app
+   IDEA the real app, rendered as phones in each palette, like a printed review board
+   PICTURE four live phone mock-ups (dark main+player, light main+player) for the chosen palette
+   COLOUR neutral page ground so the palettes speak; the chosen palette tints the band
+   TYPE Inter Tight 300 display + Inter text
+   LAYOUT title + palette picker on top, phones in a 4-col row on laptop, 2 at 720px, 1-2 on phone; 60-30-10 bars and contrast table below */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121212);--ink:light-dark(#141414,#ececec);--mut:light-dark(#5a5a5a,#a8a8a8);--line:light-dark(#e3e3e3,#2c2c2c);--panel:light-dark(#f4f4f4,#1c1c1c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:300 clamp(34px,5vw,52px)/1.05 "Inter Tight",Inter,sans-serif;letter-spacing:-.02em;margin:0 0 10px}
+h2{font:600 24px/1.2 "Inter Tight",Inter,sans-serif;letter-spacing:-.01em;margin:0 0 6px}
+.lead{color:var(--mut);max-width:62ch;margin:0}
+.top{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.picker{display:flex;flex-wrap:wrap;gap:8px}
+.pk{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 14px 6px 8px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--ink);font:500 15px Inter,sans-serif;cursor:pointer}
+.pk:hover{border-color:var(--mut)}
+.pk:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.pk[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.sw{display:flex;width:30px;height:30px;border-radius:50%;overflow:hidden;flex:none;border:1px solid var(--line)}
+.sw i{flex:1}
+.stage{transition:background .3s}
+.phones{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(12px,2vw,24px);margin-top:28px}
+.col h3{font:600 14px Inter,sans-serif;margin:0 0 8px;color:var(--mut)}
+.ph{container-type:inline-size;aspect-ratio:9/19;border-radius:9cqi;overflow:hidden;background:var(--s);color:var(--os);border:1px solid var(--line);display:flex;flex-direction:column;font-family:Inter,sans-serif;position:relative}
+.sb{display:flex;justify-content:space-between;padding:3cqi 6cqi 1cqi;font-size:3.6cqi;color:var(--osv)}
+.tb{display:flex;align-items:center;gap:3cqi;padding:3cqi 5cqi;font:600 6cqi Inter,sans-serif}
+.tb span{flex:1}
+.ic{width:7cqi;height:7cqi;fill:var(--osv)}
+.today{margin:1cqi 4cqi 3cqi;padding:4cqi;border-radius:5cqi;background:var(--c);display:flex;gap:4cqi;align-items:center}
+.ring{width:16cqi;height:16cqi;flex:none}
+.today b{display:block;font-size:4.6cqi;font-weight:600}
+.today small{display:block;font-size:3.5cqi;color:var(--osv);line-height:1.4}
+.tabs{display:flex;margin:0 4cqi;border-bottom:1px solid var(--ol)}
+.tabs div{flex:1;text-align:center;font-size:4cqi;padding:2.4cqi 0;color:var(--osv)}
+.tabs .on{color:var(--p);font-weight:600;box-shadow:inset 0 -.8cqi var(--p)}
+.chips{display:flex;gap:2cqi;padding:3cqi 4cqi;overflow:hidden}
+.chip{font-size:3.5cqi;padding:1.6cqi 3cqi;border-radius:2cqi;border:1px solid var(--ol);white-space:nowrap;color:var(--osv)}
+.chip.on{background:var(--sc);color:var(--osc);border-color:transparent}
+.row{display:flex;align-items:center;gap:3cqi;margin:0 4cqi 2cqi;padding:3cqi;border-radius:4cqi;background:var(--c)}
+.bd{font:700 3.2cqi Inter,sans-serif;padding:1.2cqi 1.6cqi;border-radius:1.6cqi;background:var(--ch);color:var(--osv)}
+.row b{display:block;font-size:4.1cqi;font-weight:600}
+.row small{display:block;font-size:3.3cqi;color:var(--osv)}
+.row .g{flex:1}
+.eq{display:flex;gap:.7cqi;align-items:flex-end;height:4.5cqi}
+.eq i{width:1cqi;background:var(--p);border-radius:.5cqi}
+.mini{margin-top:auto;background:var(--ch);padding:3cqi 4cqi 5cqi;display:flex;align-items:center;gap:3cqi;position:relative}
+.mini .g{flex:1}
+.mini b{display:block;font-size:4cqi}
+.mini small{font-size:3.3cqi;color:var(--osv)}
+.live{color:var(--p);font-weight:700}
+.pbtn{width:11cqi;height:11cqi;border-radius:50%;background:var(--p);display:grid;place-items:center;flex:none}
+.pbtn svg{width:5cqi;height:5cqi;fill:var(--op)}
+.pl{position:absolute;left:0;top:0;height:.7cqi;width:38%;background:var(--p)}
+.handle{width:10cqi;height:1.2cqi;border-radius:1cqi;background:var(--osv);opacity:.5;margin:2cqi auto 1cqi}
+.ptitle{padding:1cqi 5cqi 2cqi;font:600 5cqi/1.2 Inter,sans-serif}
+.ptitle small{display:block;font:400 3.4cqi Inter,sans-serif;color:var(--osv);margin-top:1cqi}
+.tr{flex:1;overflow:hidden;padding:2cqi 5cqi;font-size:3.9cqi;line-height:1.55;border-top:1px solid var(--ol);border-bottom:1px solid var(--ol)}
+.tr p{margin:0 0 2.4cqi;padding-left:2.4cqi}
+.tr .sp{color:var(--p);font-weight:600}
+.tr .hl{background:var(--sc);color:var(--osc);border-left:.9cqi solid var(--p);padding:1.4cqi 2cqi;border-radius:0 2cqi 2cqi 0}
+.tr .hl .sp{color:inherit}
+.ctl{padding:3cqi 5cqi 5cqi;background:var(--c)}
+.sl{display:flex;align-items:center;gap:2cqi;font-size:3.2cqi;color:var(--osv)}
+.trk{flex:1;height:1cqi;border-radius:1cqi;background:var(--ch);position:relative}
+.trk i{position:absolute;left:0;top:0;bottom:0;width:30%;background:var(--p);border-radius:1cqi}
+.trk b{position:absolute;left:30%;top:50%;width:4cqi;height:4cqi;margin:-2cqi;border-radius:50%;background:var(--p)}
+.prog{text-align:center;font-size:3.3cqi;color:var(--osv);margin:1.6cqi 0}
+.btns{display:flex;justify-content:center;align-items:center;gap:7cqi;margin:2cqi 0 3cqi}
+.ton{width:11cqi;height:11cqi;border-radius:50%;background:var(--sc);display:grid;place-items:center}
+.ton svg{width:6cqi;height:6cqi;fill:var(--osc)}
+.big{width:17cqi;height:17cqi;border-radius:50%;background:var(--p);display:grid;place-items:center}
+.big svg{width:7cqi;height:7cqi;fill:var(--op)}
+.seg{display:flex;border:1px solid var(--ol);border-radius:999px;overflow:hidden}
+.seg div{flex:1;text-align:center;font-size:3.4cqi;padding:1.8cqi 0;color:var(--osv);border-left:1px solid var(--ol)}
+.seg div:first-child{border-left:0}
+.seg .on{background:var(--sc);color:var(--osc);font-weight:600}
+.lower{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px)}
+.bars{display:grid;gap:14px;margin-top:14px}
+.bar{display:grid;grid-template-columns:9.5em minmax(0,1fr);gap:12px;align-items:center;background:none;border:0;padding:4px;margin:0;color:var(--ink);font:inherit;text-align:left;cursor:pointer;border-radius:10px}
+.bar:hover{background:var(--panel)}
+.bar:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.bar span{font-size:15px;font-weight:500}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.bar .st{display:flex;height:30px;border-radius:8px;overflow:hidden;border:1px solid var(--line)}
+.bar .st i{display:grid;place-items:center;font:600 12px Inter,sans-serif;font-style:normal}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--mut)}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.ok{color:light-dark(#0b6b3a,#5fd396);font-weight:600}
+.bad{color:light-dark(#b3261e,#ff8a80);font-weight:600}
+.dot{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid var(--line);vertical-align:-1px;margin-right:4px}
+.note{font-size:14px;color:var(--mut);margin-top:14px;max-width:62ch}
+@media(max-width:980px){.phones{grid-template-columns:repeat(2,minmax(0,1fr))}.lower{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.top{grid-template-columns:minmax(0,1fr)}.bar{grid-template-columns:minmax(0,1fr)}table{font-size:13px}th,td{padding:6px 4px}}
+@media(prefers-reduced-motion:reduce){.stage{transition:none}}
+</style>
+
+<div class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Tema paletleri</h1>
+      <p class="lead">Radyo Zamanlayıcı'nın yeni arayüzü için on bir palet. Birini seç; ana ekran ve oynatıcı koyu ve açık modda gösterilir. Ekranlar Faz A ve Faz B taslağıdır, örnek içerikle.</p>
+    </div>
+    <div class="picker" id="picker" role="group" aria-label="Palet seçimi"></div>
+  </div>
+  <div class="phones" id="phones"></div>
+</div></div>
+
+<div class="band" style="border-top:1px solid var(--line)"><div class="wrap lower">
+  <section>
+    <h2>60-30-10 dağılımı</h2>
+    <p class="lead">%60 zemin, %30 kartlar ve satırlar, %10 vurgu. Her satırda solda koyu, sağda açık mod. Bir satıra dokunmak o paleti üstte açar.</p>
+    <div class="bars" id="bars"></div>
+  </section>
+  <section>
+    <h2 id="ctitle">Kontrast</h2>
+    <p class="lead">WCAG 2 oranı. Normal metin için en az 4,5:1, büyük metin ve simgeler için 3:1.</p>
+    <div class="scroll"><table id="ctable"></table></div>
+    <p class="note">Bugünkü tasarımda yeşil kart üstündeki beyaz metin 2,5:1, yani sınırın altında. Zümrüt, Lacivert + Mercan ve Mürdüm + Amber ekibin araştırma raporundan; diğer sekizi bu sayfa için üretildi. On bir paletin iki modunda da tablodaki bütün çiftler 4,5:1'i geçiyor. Bordo paletinde hata ve "hedef tutmadı" renkleri uygulamada ayrı bir tona çekilecek, vurguyla karışmasın diye.</p>
+  </section>
+</div></div>
+
+<script>
+{
+const P=[
+ {id:'zumrut',name:'Zümrüt',tag:'varsayılan',
+  d:{s:'#0F1513',c:'#1A2421',ch:'#24302C',p:'#4FD8B8',op:'#00382D',os:'#DEE4E1',osv:'#A8B5B0',sc:'#2E4A42',osc:'#C9E9DE',ol:'#3A4743'},
+  l:{s:'#F6FAF8',c:'#E3EDE9',ch:'#D7E3DE',p:'#006B57',op:'#FFFFFF',os:'#171D1B',osv:'#3F4945',sc:'#C9E9DE',osc:'#002019',ol:'#BFC9C4'}},
+ {id:'mercan',name:'Lacivert + Mercan',
+  d:{s:'#0E1320',c:'#1A2133',ch:'#242C40',p:'#FF8A65',op:'#3A0B00',os:'#E6E8EF',osv:'#A9B0C2',sc:'#4A2A20',osc:'#FFDBCF',ol:'#384056'},
+  l:{s:'#F7F8FC',c:'#E8EBF4',ch:'#DDE1EC',p:'#B33A16',op:'#FFFFFF',os:'#161B29',osv:'#4A5166',sc:'#FFDBCF',osc:'#3A0B00',ol:'#C3C8D6'}},
+ {id:'amber',name:'Mürdüm + Amber',
+  d:{s:'#141218',c:'#211F26',ch:'#2B2930',p:'#FFB74D',op:'#452B00',os:'#E6E1E9',osv:'#CAC4D0',sc:'#5A4100',osc:'#FFDDB3',ol:'#49454F'},
+  l:{s:'#FEF7FF',c:'#F0EAF5',ch:'#E6E0EB',p:'#8A5100',op:'#FFFFFF',os:'#1D1B20',osv:'#49454F',sc:'#FFDDB3',osc:'#2B1700',ol:'#CAC4D0'}},
+ {id:'okyanus',name:'Okyanus',
+  d:{s:'#0E1418',c:'#1A2329',ch:'#243038',p:'#7CC4FF',op:'#00344F',os:'#DDE3EA',osv:'#A9B4BE',sc:'#1F3A52',osc:'#CFE5FF',ol:'#36434D'},
+  l:{s:'#F6F9FC',c:'#E5ECF2',ch:'#D9E2EA',p:'#00639B',op:'#FFFFFF',os:'#161C22',osv:'#414A52',sc:'#CFE5FF',osc:'#001D33',ol:'#C0C8D0'}},
+ {id:'lavanta',name:'Lavanta',
+  d:{s:'#131218',c:'#1F1D26',ch:'#2A2732',p:'#CDB6FF',op:'#36206B',os:'#E7E1EE',osv:'#B7AFC4',sc:'#47386B',osc:'#EADDFF',ol:'#48435A'},
+  l:{s:'#FBF8FF',c:'#EEE9F7',ch:'#E3DDEF',p:'#6750A4',op:'#FFFFFF',os:'#1D1A22',osv:'#49454F',sc:'#EADDFF',osc:'#21005D',ol:'#CAC4D0'}},
+ {id:'gul',name:'Gül',
+  d:{s:'#171214',c:'#241C1F',ch:'#30262A',p:'#FFB0C8',op:'#5E1133',os:'#EEE0E3',osv:'#C4B2B7',sc:'#6B2C43',osc:'#FFD9E2',ol:'#524347'},
+  l:{s:'#FFF8F8',c:'#F8E9EC',ch:'#EFDDE1',p:'#9C3D5E',op:'#FFFFFF',os:'#22191C',osv:'#524347',sc:'#FFD9E2',osc:'#3E001D',ol:'#D6C2C6'}},
+ {id:'orman',name:'Orman',
+  d:{s:'#121410',c:'#1D2119',ch:'#282D22',p:'#B5D86A',op:'#253600',os:'#E2E4D9',osv:'#B4B9A8',sc:'#3B4D18',osc:'#D1F088',ol:'#434A3A'},
+  l:{s:'#F9FAF1',c:'#ECEFE1',ch:'#E1E5D4',p:'#4A6400',op:'#FFFFFF',os:'#1A1D14',osv:'#45483C',sc:'#D1F088',osc:'#131F00',ol:'#C5C8B8'}},
+ {id:'kum',name:'Kum',
+  d:{s:'#16130F',c:'#231F19',ch:'#2E2922',p:'#E6C08A',op:'#402D00',os:'#ECE1D6',osv:'#C2B6A8',sc:'#5A4526',osc:'#FFDDB0',ol:'#4F463B'},
+  l:{s:'#FFF9F2',c:'#F4ECE1',ch:'#EAE0D3',p:'#7A5A2E',op:'#FFFFFF',os:'#201B14',osv:'#4F4539',sc:'#FFDDB0',osc:'#2A1800',ol:'#D3C5B5'}},
+ {id:'bordo',name:'Bordo',
+  d:{s:'#170F10',c:'#261A1B',ch:'#322425',p:'#FFB3B0',op:'#680012',os:'#F0DEDD',osv:'#C9B3B1',sc:'#73272A',osc:'#FFDAD7',ol:'#534342'},
+  l:{s:'#FFF8F7',c:'#F9E7E6',ch:'#F0DBDA',p:'#8C1D2B',op:'#FFFFFF',os:'#231919',osv:'#534342',sc:'#FFDAD7',osc:'#410007',ol:'#D8C2C0'}},
+ {id:'turuncu',name:'Turuncu',
+  d:{s:'#161210',c:'#241D19',ch:'#302722',p:'#FF9F57',op:'#4D2600',os:'#EEE0D9',osv:'#C5B4AA',sc:'#6A3B10',osc:'#FFDCC2',ol:'#52443B'},
+  l:{s:'#FFF8F5',c:'#F8EAE2',ch:'#EFDED4',p:'#9A4A00',op:'#FFFFFF',os:'#221A15',osv:'#52443B',sc:'#FFDCC2',osc:'#311300',ol:'#D7C3B8'}},
+ {id:'grafit',name:'Grafit',
+  d:{s:'#121212',c:'#1E1E1E',ch:'#2A2A2A',p:'#E8E8E8',op:'#1A1A1A',os:'#E6E6E6',osv:'#B0B0B0',sc:'#3A3A3A',osc:'#F0F0F0',ol:'#444444'},
+  l:{s:'#FAFAFA',c:'#EDEDED',ch:'#E2E2E2',p:'#2E2E2E',op:'#FFFFFF',os:'#1A1A1A',osv:'#4A4A4A',sc:'#D6D6D6',osc:'#1A1A1A',ol:'#C8C8C8'}}
+];
+const lum=h=>{const v=[1,3,5].map(i=>parseInt(h.substr(i,2),16)/255).map(c=>c<=.03928?c/12.92:((c+.055)/1.055)**2.4);return .2126*v[0]+.7152*v[1]+.0722*v[2]};
+const ratio=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+const fmt=r=>r.toFixed(1).replace('.',',')+':1';
+const ico={
+ cal:'<svg class="ic" viewBox="0 0 24 24"><path d="M7 2h2v2h6V2h2v2h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2V2zm12 8H5v10h14V10zM7 12h4v4H7z"/></svg>',
+ gear:'<svg class="ic" viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7 7 0 0 0-1.7-1L15 3h-4l-.4 2.9a7 7 0 0 0-1.7 1l-2.5-1-2 3.5L6.5 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7 7 0 0 0 1.7 1L11 21h4l.4-2.9a7 7 0 0 0 1.7-1l2.5 1 2-3.5L19.4 13zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z"/></svg>',
+ pause:'<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>',
+ back:'<svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/></svg>',
+ fwd:'<svg viewBox="0 0 24 24"><path d="M12 5V1l5 5-5 5V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z"/></svg>'
+};
+const vars=m=>Object.entries(m).map(([k,v])=>'--'+k+':'+v).join(';');
+const ring=m=>{const r=15.5,c=2*Math.PI*r;return `<svg class="ring" viewBox="0 0 40 40"><circle cx="20" cy="20" r="${r}" fill="none" stroke="${m.ch}" stroke-width="4.5"/><circle cx="20" cy="20" r="${r}" fill="none" stroke="${m.p}" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="${c*.38} ${c}" transform="rotate(-90 20 20)"/><text x="20" y="23.5" text-anchor="middle" font-size="9" font-weight="600" fill="${m.os}" font-family="Inter,sans-serif">%38</text></svg>`};
+const st=[['UK','BBC World Service','Haber · ~B2–C1',1],['UK','BBC Radio 4','Konuşma · ~B2–C1'],['IE','RTÉ Radio 1','Haber/sohbet · ~B2–C1'],['AU','ABC NewsRadio','Haber · ~B2–C1']];
+const main=m=>`<div class="ph" style="${vars(m)}">
+ <div class="sb"><span>9:41</span><span>5G ▮▮▮</span></div>
+ <div class="tb"><span>Radyo Zamanlayıcı</span>${ico.cal}${ico.gear}</div>
+ <div class="today">${ring(m)}<div><b>Bugün 23 dk / 1 sa</b><small>Hedefe 37 dk kaldı</small><small>4 gün seri</small></div></div>
+ <div class="tabs"><div class="on">Radyo</div><div>Podcast</div></div>
+ <div class="chips"><div class="chip on">✓ Tümü</div><div class="chip">Britanya</div><div class="chip">Kuzey Amerika</div><div class="chip">İrlanda</div></div>
+ ${st.map(s=>`<div class="row"><span class="bd">${s[0]}</span><div class="g"><b${s[3]?' style="color:var(--p)"':''}>${s[1]}</b><small>${s[2]}</small></div>${s[3]?'<div class="eq"><i style="height:60%"></i><i style="height:100%"></i><i style="height:40%"></i></div>':''}</div>`).join('')}
+ <div class="mini"><span class="bd">UK</span><div class="g"><b>BBC World Service</b><small><span class="live">● CANLI</span> · Newshour</small></div><div class="pbtn">${ico.pause}</div></div>
+</div>`;
+const player=m=>`<div class="ph" style="${vars(m)}">
+ <div class="sb"><span>9:41</span><span>5G ▮▮▮</span></div>
+ <div class="handle"></div>
+ <div class="ptitle">Are microplastics harming us?<small>6 Minute English · ~B1</small></div>
+ <div class="tr">
+  <p><span class="sp">Phil:</span> Hi Becca.</p>
+  <p class="hl"><span class="sp">Becca:</span> Hi Phil.</p>
+  <p><span class="sp">Phil:</span> Becca, I've got a question for you. What's the last plastic thing you had in your hands?</p>
+  <p><span class="sp">Becca:</span> Well, I just did my makeup, so probably a makeup brush.</p>
+ </div>
+ <div class="ctl">
+  <div class="sl"><span>0:46</span><div class="trk"><i></i><b></b></div><span>6:43</span></div>
+  <div class="prog">%60 dinlendi · bitince +7 dk</div>
+  <div class="btns"><div class="ton">${ico.back}</div><div class="big">${ico.pause}</div><div class="ton">${ico.fwd}</div></div>
+  <div class="seg"><div class="on">0,75×</div><div>0,9×</div><div>1×</div><div>1,25×</div></div>
+ </div>
+</div>`;
+const pairs=[['Metin / zemin','os','s'],['İkincil metin / zemin','osv','s'],['İkincil metin / kart','osv','c'],['Vurgu metni / zemin','p','s'],['Vurgu / kart','p','c'],['Oynat simgesi / vurgu','op','p'],['Seçili chip metni','osc','sc']];
+let cur=0;
+try{const v=localStorage.getItem('rt-palet');const i=P.findIndex(p=>p.id===v);if(i>=0)cur=i}catch(e){}
+const picker=document.getElementById('picker');
+picker.innerHTML=P.map((p,i)=>`<button class="pk" type="button" data-i="${i}" aria-pressed="false"><span class="sw"><i style="background:${p.d.s}"></i><i style="background:${p.d.p}"></i><i style="background:${p.l.p}"></i></span>${p.name}</button>`).join('');
+const strip=(m,lb)=>`<div class="st" title="${lb}"><i style="flex:60;background:${m.s};color:${m.osv}">60</i><i style="flex:30;background:${m.c};color:${m.osv}">30</i><i style="flex:10;background:${m.p};color:${m.op}">10</i></div>`;
+document.getElementById('bars').innerHTML=P.map((p,i)=>`<button class="bar" type="button" data-i="${i}"><span>${p.name}</span><div class="pair">${strip(p.d,'koyu')}${strip(p.l,'açık')}</div></button>`).join('');
+document.getElementById('bars').addEventListener('click',e=>{const b=e.target.closest('.bar');if(!b)return;cur=+b.dataset.i;try{localStorage.setItem('rt-palet',P[cur].id)}catch(x){}render();window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})});
+const render=()=>{
+ const p=P[cur];
+ picker.querySelectorAll('.pk').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.i===cur)));
+ document.getElementById('phones').innerHTML=
+  `<div class="col"><h3>Koyu · ana ekran</h3>${main(p.d)}</div><div class="col"><h3>Koyu · oynatıcı</h3>${player(p.d)}</div><div class="col"><h3>Açık · ana ekran</h3>${main(p.l)}</div><div class="col"><h3>Açık · oynatıcı</h3>${player(p.l)}</div>`;
+ document.getElementById('ctitle').textContent='Kontrast: '+p.name;
+ const cell=(m,a,b)=>{const r=ratio(m[a],m[b]);return `<td class="n"><span class="dot" style="background:${m[a]}"></span><span class="dot" style="background:${m[b]}"></span>${fmt(r)} <span class="${r>=4.5?'ok':'bad'}">${r>=4.5?'✓':'✗'}</span></td>`};
+ document.getElementById('ctable').innerHTML='<thead><tr><th>Çift</th><th>Koyu</th><th>Açık</th></tr></thead><tbody>'+pairs.map(([n,a,b])=>`<tr><td>${n}</td>${cell(p.d,a,b)}${cell(p.l,a,b)}</tr>`).join('')+'</tbody>';
+};
+picker.addEventListener('click',e=>{const b=e.target.closest('.pk');if(!b)return;cur=+b.dataset.i;try{localStorage.setItem('rt-palet',P[cur].id)}catch(x){}render()});
+render();
+}
+</script>

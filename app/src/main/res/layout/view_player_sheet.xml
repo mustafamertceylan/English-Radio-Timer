@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Faz B1 S1: sürüklenebilir oynatıcı sayfası (ana ekran + bölüm listesi; PlayerSheetController bağlar).
+     CoordinatorLayout'un doğrudan çocuğu, match_parent. Daraltılmışken yalnız üstteki mini oynatıcı
+     (peek = mini yüksekliği + nav bar) görünür; açıkken playerFull. Görünürlük yalnız sayfa durumu ile
+     yönetilir (kök asla GONE olmaz). Alt/yan sistem payları köke, üst pay playerFull'e koddan verilir.
+     Faz B2 S13: playerFull = ortak üst şerit (tek sürükleme bölgesi: tutamaç + ⌄ + başlık + ⋮) + içerik kabı
+     (radyo | podcast; etkin olmayan GONE, A5-101). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/playerSheet"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/colorSurfaceContainerHigh"
+    android:clickable="true"
+    android:elevation="3dp"
+    android:focusable="false"
+    app:layout_behavior="com.example.radio_timer.PlayerSheetBehavior">
+
+    <LinearLayout
+        android:id="@+id/playerFull"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="noHideDescendants"
+        android:orientation="vertical"
+        android:visibility="invisible">
+
+        <!-- Sürükleme bölgesi (PlayerSheetBehavior.dragRegion): tutamaç + başlık satırı.
+             Faz B3 C3 (V6-09): tutamaç ayrı satır değil, başlık satırının üstüne bindirilir (dikey ve yatay). -->
+        <FrameLayout
+            android:id="@+id/playerTopBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="56dp"
+                android:orientation="horizontal"
+                android:paddingHorizontal="4dp"
+                android:paddingTop="8dp">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/playerCollapse"
+                    style="@style/Widget.RadioTimer.IconButton"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:contentDescription="@string/cd_player_collapse"
+                    android:insetLeft="0dp"
+                    android:insetRight="0dp"
+                    app:icon="@drawable/ic_expand_more" />
+
+                <TextView
+                    android:id="@+id/playerSheetTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:text="@string/player_title_radio"
+                    android:textAppearance="?attr/textAppearanceLabelLarge"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/playerMore"
+                    style="@style/Widget.RadioTimer.IconButton"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:contentDescription="@string/cd_more"
+                    android:insetLeft="0dp"
+                    android:insetRight="0dp"
+                    app:icon="@drawable/ic_more_vert" />
+            </LinearLayout>
+
+            <!-- Bindirilmiş tutamaç: yalnız üst ~20dp; ⌄ ve ⋮ düğmelerinin arasında kalır. -->
+            <com.google.android.material.bottomsheet.BottomSheetDragHandleView
+                android:id="@+id/playerDragHandle"
+                android:layout_width="96dp"
+                android:layout_height="20dp"
+                android:layout_gravity="top|center_horizontal"
+                android:contentDescription="@string/cd_drag_handle"
+                android:minHeight="0dp"
+                android:paddingTop="6dp" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/playerContent"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <include layout="@layout/view_player_full_radio" />
+
+            <include
+                layout="@layout/view_player_podcast"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <include
+        layout="@layout/view_mini_player"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top" />
+</FrameLayout>

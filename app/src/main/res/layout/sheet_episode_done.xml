@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bölüm tamamlanınca (kredi verildiğinde) oynatıcı sayfasında açılan alt sayfa -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingHorizontal="24dp"
+    android:paddingTop="24dp"
+    android:paddingBottom="16dp">
+
+    <TextView
+        android:id="@+id/doneTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="?attr/colorOnSurface"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        tools:text="Bölüm tamamlandı! +6 dk günlük toplamına eklendi ✓" />
+
+    <TextView
+        android:id="@+id/doneToday"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:textSize="14sp"
+        tools:text="Bugün 1 sa 26 dk / 4 sa" />
+
+    <!-- B8: sonraki bölüm varsa o dolgu (birincil), "Tekrar dinle" çerçeveli; yoksa "Tekrar dinle" dolgu.
+         İki "Tekrar dinle" düğmesinden yalnız biri görünür (PodcastPlayerController.showDoneSheet). -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/doneNext"
+        style="@style/Widget.RadioTimer.Button"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="@string/next_episode"
+        android:visibility="gone" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/doneRelisten"
+        style="@style/Widget.RadioTimer.Button"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        tools:text="@string/relisten_with_text" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/doneRelistenAlt"
+        style="@style/Widget.RadioTimer.Button.Outlined"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:visibility="gone"
+        tools:text="@string/relisten_with_text" />
+</LinearLayout>

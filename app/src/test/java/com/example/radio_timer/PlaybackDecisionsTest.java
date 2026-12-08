@@ -158,4 +158,81 @@ public class PlaybackDecisionsTest {
         assertFalse(PlaybackDecisions.counterShouldRun(RadioService.STATE_ERROR));
         assertFalse(PlaybackDecisions.counterShouldRun(null));
     }
+
+    // ---- bölüm modu (Tur 4)
+
+    @Test
+    public void resolve_episode_endedIsCompleted_evenWhenPaused() {
+        assertEquals(RadioService.STATE_COMPLETED, PlaybackDecisions.resolveState(
+                true, false, false, true, NONE, Player.STATE_ENDED, true, true));
+        assertEquals(RadioService.STATE_COMPLETED, PlaybackDecisions.resolveState(
+                true, false, false, false, NONE, Player.STATE_ENDED, true, true));
+    }
+
+    @Test
+    public void resolve_live_endedStillError_andOverloadMatches() {
+        assertEquals(RadioService.STATE_ERROR, PlaybackDecisions.resolveState(
+                true, false, false, true, NONE, Player.STATE_ENDED, true, false));
+        assertEquals(PlaybackDecisions.resolveState(true, false, false, true, NONE, Player.STATE_READY, true),
+                PlaybackDecisions.resolveState(true, false, false, true, NONE, Player.STATE_READY, true, false));
+    }
+
+    @Test
+    public void resolve_episode_errorAndSwitchingBeatCompleted() {
+        assertEquals(RadioService.STATE_ERROR, PlaybackDecisions.resolveState(
+                true, true, false, true, NONE, Player.STATE_ENDED, true, true));
+        assertEquals(RadioService.STATE_CONNECTING, PlaybackDecisions.resolveState(
+                true, false, true, true, NONE, Player.STATE_ENDED, true, true));
+        assertEquals(RadioService.STATE_PLAYING, PlaybackDecisions.resolveState(
+                true, false, false, true, NONE, Player.STATE_READY, true, true));
+    }
+
+    @Test
+    public void counterShouldRun_neverInEpisodeMode() {
+        assertFalse(PlaybackDecisions.counterShouldRun(RadioService.STATE_PLAYING, true));
+        assertTrue(PlaybackDecisions.counterShouldRun(RadioService.STATE_PLAYING, false));
+        assertFalse(PlaybackDecisions.counterShouldRun(RadioService.STATE_PAUSED, false));
+    }
+
+    @Test
+    public void decideEpisodeToggle_allBranches() {
+        assertEquals(ToggleAction.REPREPARE, PlaybackDecisions.decideEpisodeToggle(RadioService.STATE_ERROR, false));
+        assertEquals(ToggleAction.REPREPARE, PlaybackDecisions.decideEpisodeToggle(RadioService.STATE_IDLE, false));
+        assertEquals(ToggleAction.RESTART, PlaybackDecisions.decideEpisodeToggle(RadioService.STATE_COMPLETED, true));
+        assertEquals(ToggleAction.PAUSE, PlaybackDecisions.decideEpisodeToggle(RadioService.STATE_PLAYING, true));
+        assertEquals(ToggleAction.PAUSE, PlaybackDecisions.decideEpisodeToggle(RadioService.STATE_BUFFERING, true));
+        // Canlıdaki "30 sn'den uzun duraklatma ⇒ yeniden hazırla" kuralı bölümde yok.
+        assertEquals(ToggleAction.RESUME, PlaybackDecisions.decideEpisodeToggle(RadioService.STATE_PAUSED, false));
+    }
+
+    // ---- Faz B2 S20: cancelsPendingStop
+
+    @Test
+    public void cancelsPendingStop_playbackStartingCommands() {
+        assertTrue(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_TOGGLE));
+        assertTrue(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_PLAY_STATION));
+        assertTrue(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_PLAY_EPISODE));
+        assertTrue(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_NEXT_STATION));
+        assertTrue(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_PREV_STATION));
+        assertTrue(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_SEEK, true, true));
+        assertTrue(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_TOGGLE, false, true));
+    }
+
+    @Test
+    public void cancelsPendingStop_nonPlayingCommandsKeepPending() {
+        assertFalse(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_REQUEST_STATE));
+        assertFalse(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_SLEEP_TIMER));
+        assertFalse(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_SET_SPEED));
+        assertFalse(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_STOP));
+        assertFalse(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_UNDO_STOP));
+        assertFalse(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_SLEEP_EXPIRE));
+        assertFalse(PlaybackDecisions.cancelsPendingStop(null));
+        assertFalse(PlaybackDecisions.cancelsPendingStop("bogus"));
+        // Yalnız atlama çalmaz.
+        assertFalse(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_SEEK));
+        assertFalse(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_SEEK, false, true));
+        // Bölümde NEXT/PREV = ⟳10/⟲10 (çalmaz).
+        assertFalse(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_NEXT_STATION, false, true));
+        assertFalse(PlaybackDecisions.cancelsPendingStop(RadioService.ACTION_PREV_STATION, false, true));
+    }
 }

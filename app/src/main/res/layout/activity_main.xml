@@ -1,259 +1,219 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Adım 1 Faz A: üst çubuk (Takvim + Ayarlar) · "Bugün" kartı · sekmeler · bölge chip'leri · liste ·
+     altta sürüklenebilir oynatıcı sayfası (Faz B1; kök CoordinatorLayout'un iki doğrudan çocuğu: içerik + sayfa).
+     Inset'ler MainActivity.applyInsets()'te dağıtılır (üst çubuk: status bar; mini oynatıcı / liste: nav bar). -->
+<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/mainRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:padding="16dp">
+    android:background="?attr/colorSurface">
 
-    <!-- Başlık ve Ayarlar İkonu -->
     <LinearLayout
+        android:id="@+id/mainContent"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="16dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:layout_height="match_parent"
+        android:orientation="vertical">
 
+        <com.google.android.material.appbar.AppBarLayout
+            android:id="@+id/mainAppBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/colorSurface"
+            app:elevation="0dp">
+
+            <com.google.android.material.appbar.MaterialToolbar
+                android:id="@+id/mainToolbar"
+                style="@style/Widget.RadioTimer.Toolbar"
+                android:layout_width="match_parent"
+                android:layout_height="?attr/actionBarSize"
+                app:menu="@menu/main_toolbar"
+                app:title="@string/app_title" />
+        </com.google.android.material.appbar.AppBarLayout>
+
+        <!-- Bildirimler kapalı uyarısı (T1); onResume'da değerlendirilir -->
         <TextView
-            android:layout_width="0dp"
+            android:id="@+id/notifWarningText"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/app_title"
-            android:textColor="@color/text_primary"
-            android:textSize="24sp"
-            android:textStyle="bold" />
-
-        <ImageView
-            android:id="@+id/settingsIcon"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/bg_warning"
             android:clickable="true"
-            android:contentDescription="@string/cd_settings"
             android:focusable="true"
-            android:foreground="?android:attr/selectableItemBackgroundBorderless"
-            android:padding="10dp"
-            android:src="@android:drawable/ic_menu_manage"
-            app:tint="@color/accent" />
-    </LinearLayout>
-
-    <!-- Bildirimler kapalı uyarısı (T1); onResume'da değerlendirilir -->
-    <TextView
-        android:id="@+id/notifWarningText"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="12dp"
-        android:background="@drawable/bg_warning"
-        android:clickable="true"
-        android:focusable="true"
-        android:foreground="?android:attr/selectableItemBackground"
-        android:minHeight="48dp"
-        android:gravity="center_vertical"
-        android:paddingHorizontal="14dp"
-        android:paddingVertical="10dp"
-        android:text="@string/notif_permission_warning"
-        android:textColor="@color/warning_text"
-        android:textSize="13sp"
-        android:visibility="gone" />
-
-    <!-- Üst Kart (Şu anki istasyon) -->
-    <androidx.cardview.widget.CardView
-        android:id="@+id/nowPlayingCard"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:clickable="true"
-        android:contentDescription="@string/cd_play_pause"
-        android:focusable="true"
-        android:foreground="?android:attr/selectableItemBackground"
-        app:cardBackgroundColor="@color/accent"
-        app:cardCornerRadius="20dp"
-        app:cardElevation="8dp">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="20dp">
-
-            <RelativeLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content">
-
-                <TextView
-                    android:id="@+id/stationNameTop"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_alignParentStart="true"
-                    android:layout_centerVertical="true"
-                    android:layout_toStartOf="@id/sleepRemainingText"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:textColor="@color/on_accent"
-                    android:textSize="20sp"
-                    android:textStyle="bold"
-                    tools:text="BBC World Service" />
-
-                <!-- Uyku zamanlayıcı kalan süre + ikon (B3) -->
-                <TextView
-                    android:id="@+id/sleepRemainingText"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_centerVertical="true"
-                    android:layout_toStartOf="@id/sleepIcon"
-                    android:textColor="@color/on_accent_secondary"
-                    android:textSize="12sp"
-                    android:visibility="gone"
-                    tools:text="Uyku: 14 dk"
-                    tools:visibility="visible" />
-
-                <ImageView
-                    android:id="@+id/sleepIcon"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:layout_centerVertical="true"
-                    android:layout_toStartOf="@id/playIcon"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:clickable="true"
-                    android:contentDescription="@string/cd_sleep_timer"
-                    android:focusable="true"
-                    android:padding="12dp"
-                    android:src="@drawable/ic_sleep" />
-
-                <ImageView
-                    android:id="@+id/playIcon"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
-                    android:layout_centerVertical="true"
-                    android:layout_alignParentEnd="true"
-                    android:contentDescription="@string/cd_play"
-                    android:src="@android:drawable/ic_media_play"
-                    app:tint="@color/on_accent" />
-            </RelativeLayout>
-
-            <!-- Oynatma durumu (U1) -->
-            <TextView
-                android:id="@+id/playerStatusText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:accessibilityLiveRegion="polite"
-                android:text="@string/state_idle"
-                android:textColor="@color/on_accent_secondary"
-                android:textSize="13sp" />
-
-            <TextView
-                android:id="@+id/totalDailyTime"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:textColor="@color/on_accent"
-                android:textSize="28sp"
-                tools:text="0 sn / 4 sa" />
-
-            <ProgressBar
-                android:id="@+id/goalProgressBar"
-                style="?android:attr/progressBarStyleHorizontal"
-                android:layout_width="match_parent"
-                android:layout_height="8dp"
-                android:layout_marginTop="12dp"
-                android:max="100"
-                android:progress="0"
-                android:progressDrawable="@drawable/custom_progress_bar" />
-
-            <!-- Yüzde gösterimi -->
-            <TextView
-                android:id="@+id/percentageText"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:gravity="center"
-                android:textColor="@color/on_accent"
-                android:textSize="14sp"
-                android:textStyle="bold"
-                tools:text="%0 tamamlandı" />
-
-            <TextView
-                android:id="@+id/goalLabelText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="end"
-                android:layout_marginTop="4dp"
-                android:textColor="@color/on_accent"
-                android:textSize="12sp"
-                tools:text="Hedef: 4 sa" />
-        </LinearLayout>
-    </androidx.cardview.widget.CardView>
-
-    <!-- Radyo İstasyonları Başlığı -->
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:text="@string/stations_header"
-        android:textColor="@color/text_primary"
-        android:textSize="18sp"
-        android:textStyle="bold" />
-
-    <!-- İstasyon Listesi (RecyclerView) — 6 istasyon için kaydırılabilir -->
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/stationRecyclerView"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="12dp"
-        android:layout_marginBottom="12dp"
-        android:layout_weight="1"
-        android:fadingEdgeLength="24dp"
-        android:requiresFadingEdge="vertical"
-        app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
-
-    <!-- Alt Kart (Takvim + seri) -->
-    <androidx.cardview.widget.CardView
-        android:id="@+id/dateCard"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:clickable="true"
-        android:focusable="true"
-        android:foreground="?android:attr/selectableItemBackground"
-        app:cardBackgroundColor="@color/bg_card"
-        app:cardCornerRadius="15dp">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:foreground="?android:attr/selectableItemBackground"
             android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="16dp">
+            android:minHeight="48dp"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="10dp"
+            android:text="@string/notif_permission_warning"
+            android:textColor="@color/warning_text"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
+        <!-- A10: "Bugün" kartı — hedef halkası + süre/hedef + kalan + seri. Dokununca takvim. -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/todayCard"
+            style="@style/Widget.RadioTimer.Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="16dp"
+            android:clickable="true"
+            android:focusable="true">
 
             <LinearLayout
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
+                android:gravity="center_vertical"
+                android:minHeight="88dp"
+                android:orientation="horizontal"
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="12dp">
 
-                <TextView
-                    android:id="@+id/currentDateText"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:textColor="@color/text_primary"
-                    tools:text="Çarşamba, 25 Kasım 2026" />
+                <FrameLayout
+                    android:layout_width="60dp"
+                    android:layout_height="60dp"
+                    android:importantForAccessibility="noHideDescendants">
 
-                <TextView
-                    android:id="@+id/streakText"
-                    android:layout_width="wrap_content"
+                    <com.google.android.material.progressindicator.CircularProgressIndicator
+                        android:id="@+id/goalRing"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:max="100"
+                        app:indicatorColor="?attr/colorPrimary"
+                        app:indicatorSize="60dp"
+                        app:trackColor="?attr/colorSurfaceContainerHighest"
+                        app:trackCornerRadius="3dp"
+                        app:trackThickness="6dp"
+                        tools:progress="38" />
+
+                    <TextView
+                        android:id="@+id/goalRingText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:maxLines="1"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        tools:text="%38" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="@string/streak_none"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="12sp" />
+                    android:layout_marginStart="16dp"
+                    android:layout_weight="1"
+                    android:importantForAccessibility="noHideDescendants"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/totalDailyTime"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textSize="17sp"
+                        android:textStyle="bold"
+                        tools:text="Bugün 23 dk / 1 sa" />
+
+                    <!-- "Hedefe X kaldı" / "Hedefe ulaşıldı!" / bölüm modunda kredi bilgisi -->
+                    <TextView
+                        android:id="@+id/goalRemainingText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:textSize="14sp"
+                        tools:text="Hedefe 37 dk kaldı" />
+
+                    <TextView
+                        android:id="@+id/streakText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="@string/streak_none"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:textSize="13sp"
+                        tools:text="4 gün seri" />
+
+                    <!-- Yalnız hafta sonu hedefi etkin bir günde görünür: "Hedef: 2 sa (hafta sonu)" -->
+                    <TextView
+                        android:id="@+id/goalLabelText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:textSize="12sp"
+                        android:visibility="gone"
+                        tools:text="Hedef: 2 sa (hafta sonu)"
+                        tools:visibility="visible" />
+                </LinearLayout>
             </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 
-            <TextView
+        <!-- Tur 4: orta alan sekmeleri (Radyo | Podcast; Tur 6'da Kelimelerim). Liste aynı RecyclerView'da değişir. -->
+        <com.google.android.material.tabs.TabLayout
+            android:id="@+id/mainTabs"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginTop="8dp"
+            android:background="@android:color/transparent"
+            app:tabGravity="fill"
+            app:tabIndicatorColor="?attr/colorPrimary"
+            app:tabMode="fixed"
+            app:tabSelectedTextColor="?attr/colorPrimary"
+            app:tabTextColor="?attr/colorOnSurfaceVariant">
+
+            <com.google.android.material.tabs.TabItem
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:text="@string/view_calendar"
-                android:textColor="@color/accent"
-                android:textStyle="bold" />
-        </LinearLayout>
-    </androidx.cardview.widget.CardView>
-</LinearLayout>
+                android:text="@string/tab_radio" />
+
+            <com.google.android.material.tabs.TabItem
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/tab_podcast" />
+        </com.google.android.material.tabs.TabLayout>
+
+        <!-- Tur 4c §2.3: bölge chip'leri (yalnız Radyo sekmesinde); chip'ler koddan eklenir -->
+        <HorizontalScrollView
+            android:id="@+id/regionScroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:clipToPadding="false"
+            android:paddingHorizontal="16dp"
+            android:scrollbars="none">
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/regionChipGroup"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:contentDescription="@string/cd_region_filter"
+                app:chipSpacingHorizontal="8dp"
+                app:selectionRequired="true"
+                app:singleLine="true"
+                app:singleSelection="true" />
+        </HorizontalScrollView>
+
+        <!-- İstasyon / podcast listesi; alt dolgu mini oynatıcı + nav bar kadar (koddan) -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/stationRecyclerView"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="4dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:paddingHorizontal="16dp"
+            android:paddingBottom="8dp"
+            app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
+    </LinearLayout>
+
+    <!-- Faz B1 S1: sürüklenebilir oynatıcı (mini = peek; kökün ikinci ve son doğrudan çocuğu) -->
+    <include layout="@layout/view_player_sheet" />
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

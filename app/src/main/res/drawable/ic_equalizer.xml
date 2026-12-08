@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adım 1 A9/A11: Material Symbols Rounded tarzı vektör (24dp). Renk: tint (kullanılan yerde ezilebilir). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:autoMirrored="false"
+    android:tint="?attr/colorPrimary"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M11,20c-0.55,0 -1,-0.45 -1,-1V5c0,-0.55 0.45,-1 1,-1h2c0.55,0 1,0.45 1,1v14c0,0.55 -0.45,1 -1,1h-2zM5,20c-0.55,0 -1,-0.45 -1,-1v-6c0,-0.55 0.45,-1 1,-1h2c0.55,0 1,0.45 1,1v6c0,0.55 -0.45,1 -1,1H5zM17,20c-0.55,0 -1,-0.45 -1,-1V10c0,-0.55 0.45,-1 1,-1h2c0.55,0 1,0.45 1,1v9c0,0.55 -0.45,1 -1,1h-2z" />
+</vector>

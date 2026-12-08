@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Adım 1 Faz A (Ajan 2a): tema seçimi ve Hakkında kartı -->
+
+    <!-- Tema bölümü -->
+    <string name="theme_title">Tema</string>
+    <string name="theme_mode_label">Görünüm</string>
+    <string name="theme_mode_system">Sistem</string>
+    <string name="theme_mode_light">Açık</string>
+    <string name="theme_mode_dark">Koyu</string>
+    <string name="theme_palette_label">Renk</string>
+    <string name="theme_palette_desc">Bütün renk paletleri açık ve koyu görünümde okunabilirlik için denetlendi.</string>
+    <string name="cd_palette_chip">%1$s renk paleti</string>
+
+    <!-- Palet adları (ThemeHelper.nameFor) -->
+    <string name="palette_zumrut">Zümrüt</string>
+    <string name="palette_mercan">Lacivert + Mercan</string>
+    <string name="palette_amber">Mürdüm + Amber</string>
+    <string name="palette_okyanus">Okyanus</string>
+    <string name="palette_lavanta">Lavanta</string>
+    <string name="palette_gul">Gül</string>
+    <string name="palette_orman">Orman</string>
+    <string name="palette_kum">Kum</string>
+    <string name="palette_bordo">Bordo</string>
+    <string name="palette_turuncu">Turuncu</string>
+    <string name="palette_grafit">Grafit</string>
+
+    <!-- Hakkında kartı (A12) -->
+    <string name="about_title">Hakkında</string>
+    <string name="about_app_name">Radyo Zamanlayıcı</string>
+    <string name="about_version">Sürüm %1$s</string>
+    <string name="about_maker_label">Yapımcı</string>
+    <string name="about_maker" translatable="false">MMC</string>
+    <string name="about_sources_label">İçerik kaynakları</string>
+    <string name="about_sources">Radyo yayınları istasyonlarına aittir. BBC, NPR ve podcast yayıncılarının içerikleri (ses ve metin) yalnız kişisel kullanım için cihazda önbelleğe alınır; yeniden dağıtılmaz.</string>
+    <string name="about_footer" translatable="false">Radyo Zamanlayıcı %1$s · MMC</string>
+</resources>

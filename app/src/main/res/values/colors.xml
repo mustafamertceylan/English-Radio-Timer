@@ -1,31 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Yüzeyler -->
-    <color name="bg_screen">#F5F7FA</color>
-    <color name="bg_card">#FFFFFF</color>
+    <!-- Faz A §6.1: 32 renk token'ı res/color/<token>.xml'e (tema özniteliği CSL) taşındı;
+         burada aynı adla tanımlama YAPMA. Yalnız tema dışı ham renkler kalır. -->
 
-    <!-- Metin -->
-    <color name="text_primary">#2D3436</color>
-    <color name="text_secondary">#636E72</color>
-    <color name="text_tertiary">#7F8C8D</color>
-
-    <!-- Marka -->
-    <color name="accent">#00B894</color>
-    <color name="accent_tint">#1A00B894</color>
-    <color name="on_accent">#FFFFFF</color>
-    <color name="on_accent_secondary">#E0F2F1</color>
-    <color name="progress_track">#E0E0E0</color>
-
-    <!-- Durum -->
-    <color name="goal_reached">#00B894</color>
-    <color name="goal_missed">#FF7675</color>
-    <color name="error">#D63031</color>
-
-    <!-- Giriş alanı -->
-    <color name="input_bg">#F0F0F0</color>
-    <color name="input_stroke">#B0BEC5</color>
-
-    <!-- Uyarı satırı (T1) -->
-    <color name="warning_bg">#FFF3CD</color>
-    <color name="warning_text">#7A5A00</color>
+    <!-- Açılış ekranı zemini = Zümrüt surface (açık). Tema özniteliği burada kullanılamaz. -->
+    <color name="splash_bg">#F6FAF8</color>
+    <!-- "MMC" logotipi (drawable/brand_mmc): nötr, zeminle ~9:1 -->
+    <color name="brand_mmc">#3F4945</color>
 </resources>

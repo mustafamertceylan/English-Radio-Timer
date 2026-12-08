@@ -20,8 +20,9 @@ import java.util.Map;
  * Takvim ay ızgarası (7 sütun, Pazartesi başlangıç). Hücreler {@link CalendarMath#monthCells}
  * çıktısıdır: null = boş hücre, aksi halde "yyyy-MM-dd".
  *
- * Boyama: isGoalReached ⇒ yeşil daire; geçmiş gün ve ulaşılmadı ⇒ kırmızı daire;
- * bugün ve ulaşılmadı ⇒ yalnız halka; gelecek ⇒ soluk metin.
+ * Boyama: isGoalReached ⇒ yeşil daire; kaydı olan geçmiş gün ve ulaşılmadı ⇒ kırmızı daire;
+ * bugün ve ulaşılmadı ⇒ yalnız halka; kaydı olmayan geçmiş gün ⇒ nötr (renksiz, "veri yok", D6);
+ * gelecek ⇒ soluk metin.
  */
 public class MonthGridAdapter extends RecyclerView.Adapter<MonthGridAdapter.DayViewHolder> {
 
@@ -33,7 +34,7 @@ public class MonthGridAdapter extends RecyclerView.Adapter<MonthGridAdapter.DayV
     private final String[] monthNames;
 
     private List<String> cells = new ArrayList<>();
-    /** Kaydı olan günler ⇒ isGoalReached. */
+    /** Kaydı olan günler ⇒ isGoalReached. Haritada olmayan gün kayıtsızdır ve boyanmaz. */
     private Map<String, Boolean> goalByDate = Collections.emptyMap();
     private String todayKey = "";
     @Nullable private String selectedKey;

@@ -1,0 +1,460 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Faz B2 S13: podcast oynatıcısının gövdesi (PodcastPlayerController bağlar; bütün kimlikler "pod" önekli,
+     bağlama root.findViewById ile). Oynatıcı sayfasında (view_player_sheet.xml) radyo görünümünün kardeşi.
+     Sistem payları host'tan verilir.
+     Yatayda podBody yönü koddan yataya döner: metin solda, kontroller sağda (A4-96). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/podRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <!-- Bölüm başlığı + "Bugün X / Y" (TalkBack'te tek düğüm; açıklama koddan) -->
+    <LinearLayout
+        android:id="@+id/podHeader"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:focusable="true"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingBottom="4dp">
+
+        <TextView
+            android:id="@+id/podEpisodeTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textAppearance="?attr/textAppearanceTitleMedium"
+            android:textColor="?attr/colorOnSurface"
+            tools:text="Why we procrastinate" />
+
+        <TextView
+            android:id="@+id/podToday"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="12sp"
+            tools:text="Bugün 1 sa 20 dk / 4 sa" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/podBody"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <!-- Metin sütunu -->
+        <LinearLayout
+            android:id="@+id/podTextColumn"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <!-- Tek seferlik ipucu -->
+            <LinearLayout
+                android:id="@+id/podTipBanner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_warning"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="14dp"
+                android:paddingEnd="4dp"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:paddingVertical="8dp"
+                    android:text="@string/transcript_tip"
+                    android:textColor="@color/warning_text"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/podTipHideText"
+                    style="@style/Widget.RadioTimer.Button.Text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/tip_hide_text"
+                    android:textColor="@color/warning_text" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/podTipDismiss"
+                    style="@style/Widget.RadioTimer.Button.Text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/tip_dismiss"
+                    android:textColor="@color/warning_text" />
+            </LinearLayout>
+
+            <!-- Tur 4d K1–K3: metnin üstünde sabit bilgi şeridi (kaydırmayla hareket etmez) -->
+            <LinearLayout
+                android:id="@+id/podInfoBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <LinearLayout
+                    android:id="@+id/podSyncHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="20dp"
+                    android:paddingEnd="4dp"
+                    android:visibility="gone"
+                    tools:visibility="visible">
+
+                    <TextView
+                        android:id="@+id/podSyncHintText"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="@string/transcript_sync_hint_short"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:textSize="12sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/podAutoNoteIcon"
+                        style="@style/Widget.RadioTimer.IconButton"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:contentDescription="@string/transcript_auto_short"
+                        android:insetLeft="0dp"
+                        android:insetRight="0dp"
+                        android:visibility="gone"
+                        app:icon="@drawable/ic_info"
+                        app:iconSize="18dp"
+                        tools:visibility="visible" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/podSyncHintDismiss"
+                        style="@style/Widget.RadioTimer.Button.Text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="48dp"
+                        android:minWidth="48dp"
+                        android:paddingHorizontal="8dp"
+                        android:text="@string/tip_dismiss"
+                        android:textColor="?attr/colorPrimary"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/podAutoNote"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:drawableEnd="@drawable/ic_info"
+                    android:drawablePadding="6dp"
+                    android:ellipsize="end"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:maxLines="1"
+                    android:minHeight="48dp"
+                    android:paddingHorizontal="20dp"
+                    android:text="@string/transcript_auto_short"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:textSize="12sp"
+                    android:textStyle="italic"
+                    android:visibility="gone"
+                    tools:visibility="visible" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="?attr/colorOutlineVariant"
+                    android:importantForAccessibility="no" />
+            </LinearLayout>
+
+            <!-- Metin alanı (kaydırılabilir; sayfayı sürüklemez) -->
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1">
+
+                <androidx.core.widget.NestedScrollView
+                    android:id="@+id/podScroll"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:fadingEdgeLength="24dp"
+                    android:requiresFadingEdge="vertical"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/podTranscriptText"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:contentDescription="@null"
+                            android:lineSpacingMultiplier="1.4"
+                            android:paddingHorizontal="20dp"
+                            android:paddingTop="8dp"
+                            android:paddingBottom="72dp"
+                            android:textColor="?attr/colorOnSurface"
+                            android:textColorHighlight="@color/transcript_selection"
+                            android:textIsSelectable="true"
+                            android:textSize="18sp"
+                            tools:text="Neil: Hello, this is 6 Minute English from BBC Learning English." />
+                    </LinearLayout>
+                </androidx.core.widget.NestedScrollView>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/podFollow"
+                    style="@style/Widget.RadioTimer.Button.Tonal"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom|center_horizontal"
+                    android:layout_marginBottom="8dp"
+                    android:contentDescription="@string/cd_follow_transcript"
+                    android:minHeight="48dp"
+                    android:text="@string/follow_transcript"
+                    android:textSize="13sp"
+                    android:visibility="gone"
+                    app:icon="@drawable/ic_subject"
+                    app:iconSize="18dp"
+                    tools:visibility="visible" />
+
+                <!-- Metin yükleniyor / yok / gizli -->
+                <LinearLayout
+                    android:id="@+id/podTranscriptState"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:padding="24dp">
+
+                    <com.google.android.material.progressindicator.CircularProgressIndicator
+                        android:id="@+id/podTranscriptProgress"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:importantForAccessibility="no"
+                        android:indeterminate="true"
+                        app:indicatorColor="?attr/colorPrimary" />
+
+                    <TextView
+                        android:id="@+id/podTranscriptStateText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:gravity="center"
+                        android:text="@string/transcript_loading"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:textSize="15sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/podTranscriptStateButton"
+                        style="@style/Widget.RadioTimer.Button.Outlined"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:minHeight="48dp"
+                        android:visibility="gone"
+                        tools:text="@string/open_web"
+                        tools:visibility="visible" />
+                </LinearLayout>
+            </FrameLayout>
+        </LinearLayout>
+
+        <!-- Alttaki sabit kontroller (yatayda sağ sütun) -->
+        <LinearLayout
+            android:id="@+id/podControls"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/colorSurfaceContainer"
+            android:orientation="vertical"
+            android:paddingHorizontal="12dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp">
+
+            <LinearLayout
+                android:id="@+id/podStatusRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/podStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:accessibilityLiveRegion="polite"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:maxLines="2"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:textSize="13sp"
+                    tools:text="Bitince +6 dk eklenecek" />
+
+                <TextView
+                    android:id="@+id/podProgressText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:maxWidth="200dp"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:textSize="12sp"
+                    android:visibility="gone"
+                    tools:text="%60 dinlendi"
+                    tools:visibility="visible" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/podPosition"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:importantForAccessibility="no"
+                    android:minWidth="44dp"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:textSize="12sp"
+                    tools:text="3:12" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/podSeek"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    app:labelBehavior="gone"
+                    app:thumbColor="?attr/colorPrimary"
+                    app:trackColorActive="?attr/colorPrimary"
+                    app:trackColorInactive="?attr/colorSurfaceContainerHighest" />
+
+                <TextView
+                    android:id="@+id/podDuration"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:importantForAccessibility="no"
+                    android:minWidth="44dp"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:textSize="12sp"
+                    tools:text="6:20" />
+            </LinearLayout>
+
+            <!-- S16 / A4-92: [1× ⌄]  ⟲10  ( ▶ )  ⟳10  [☾] — tek satır -->
+            <LinearLayout
+                android:id="@+id/podControlsRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <!-- C1 (V6-22): yan kaplar wrap_content + ağırlık; hız düğmesi hiçbir zaman kendi genişliğinin
+                     altına sıkışmaz (en az 72dp, ⟲10 ile 8dp boşluk). ▾ metin değil simge (iconGravity=end). -->
+                <FrameLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/podSpeed"
+                        style="@style/Widget.RadioTimer.Button.Tonal"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="start|center_vertical"
+                        android:layout_marginEnd="8dp"
+                        android:maxLines="1"
+                        android:minWidth="72dp"
+                        android:minHeight="48dp"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="6dp"
+                        android:textSize="13sp"
+                        app:icon="@drawable/ic_expand_more"
+                        app:iconGravity="end"
+                        app:iconPadding="0dp"
+                        app:iconSize="18dp"
+                        app:iconTint="?attr/colorOnSecondaryContainer"
+                        tools:text="0,75×" />
+                </FrameLayout>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/podReplay"
+                    style="@style/Widget.RadioTimer.IconButton.Tonal"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:contentDescription="@string/cd_replay_10"
+                    android:insetLeft="0dp"
+                    android:insetRight="0dp"
+                    app:icon="@drawable/ic_replay_10" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/podPlay"
+                    style="@style/Widget.RadioTimer.PlayButton.Large"
+                    android:layout_width="72dp"
+                    android:layout_height="72dp"
+                    android:layout_marginHorizontal="12dp"
+                    android:contentDescription="@string/cd_play"
+                    app:icon="@drawable/ic_play" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/podForward"
+                    style="@style/Widget.RadioTimer.IconButton.Tonal"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:contentDescription="@string/cd_forward_10"
+                    android:insetLeft="0dp"
+                    android:insetRight="0dp"
+                    app:icon="@drawable/ic_forward_10" />
+
+                <FrameLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1">
+
+                    <!-- Uyku: boşken yalnız ☾, etkinken kalan süre ("14 dk") -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/podSleep"
+                        style="@style/Widget.RadioTimer.Button.Tonal"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="end|center_vertical"
+                        android:contentDescription="@string/cd_sleep_timer"
+                        android:maxLines="1"
+                        android:minWidth="48dp"
+                        android:minHeight="48dp"
+                        android:paddingHorizontal="12dp"
+                        android:textSize="13sp"
+                        app:autoSizeMaxTextSize="13sp"
+                        app:autoSizeMinTextSize="10sp"
+                        app:autoSizeTextType="uniform"
+                        app:icon="@drawable/ic_sleep"
+                        app:iconPadding="0dp"
+                        app:iconTint="?attr/colorOnSecondaryContainer" />
+                </FrameLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

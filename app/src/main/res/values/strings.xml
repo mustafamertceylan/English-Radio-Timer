@@ -19,17 +19,23 @@
     <!-- Tur 2 §3.4 — Backend zorunlu -->
     <string name="notif_interrupted">Başka bir uygulama sesi kullanıyor</string>
     <string name="notif_sleep_sub">Uyku: %1$s</string>
+    <!-- Tur 3 §3.4 — Backend zorunlu (anahtar ve metin birebir) -->
+    <string name="channel_reminder_name">Günlük hatırlatma</string>
+    <string name="channel_reminder_desc">Günlük hedefin tamamlanmadıysa akşam hatırlatır</string>
+    <string name="reminder_title_none">Bugün henüz dinlemedin</string>
+    <string name="reminder_text_none">Günlük hedefin %1$s. Birkaç dakikayla başla.</string>
+    <string name="reminder_title_partial">Hedefine %1$s kaldı</string>
+    <string name="reminder_text_partial">Bugün %1$s dinledin. Devam et!</string>
+    <string name="reminder_streak_risk">%1$d günlük serin risk altında</string>
+    <string name="reminder_action_listen">Dinlemeye başla</string>
 
     <!-- ===== Ana ekran ===== -->
     <string name="app_title">Radyo Zamanlayıcı</string>
-    <string name="goal_label">Hedef: %1$s</string>
-    <string name="percent_done">%%%1$d tamamlandı</string>
     <string name="goal_reached_label">Hedefe ulaşıldı!</string>
-    <string name="time_played_of_goal">%1$s / %2$s</string>
-    <string name="stations_header">Radyo İstasyonları</string>
-    <string name="view_calendar">Takvimi Görüntüle →</string>
-    <string name="streak_label">Seri: %1$d gün</string>
-    <string name="streak_at_risk">Seri: %1$d gün · devam etmek için bugünü tamamla</string>
+    <string name="goal_remaining">Hedefe %1$s kaldı</string>
+    <string name="goal_label_weekend">Hedef: %1$s (hafta sonu)</string>
+    <string name="streak_label">%1$d gün seri</string>
+    <string name="streak_at_risk">%1$d gün seri · devam etmek için bugünü tamamla</string>
     <string name="streak_none">Seriyi bugün başlat</string>
 
     <!-- Oynatma durumu -->
@@ -39,17 +45,15 @@
     <string name="state_playing">Çalıyor</string>
     <string name="state_paused">Duraklatıldı</string>
     <string name="state_interrupted">Başka bir uygulama sesi kullanıyor</string>
+    <!-- Tur 5 T8: otomatik yeniden bağlanma (player_state = connecting). Canlı bölgede: saniyelik geri sayım yok. -->
+    <string name="status_retrying">Bağlantı koptu · yeniden bağlanıyor (%1$d/%2$d)</string>
+    <string name="status_waiting_network">İnternet yok · bağlantı gelince devam edecek</string>
     <string name="error_network">Bağlantı hatası. İnternetinizi kontrol edin.</string>
     <string name="error_source">Bu istasyon şu an yayın vermiyor.</string>
     <string name="error_unknown">Çalma hatası oluştu.</string>
-    <string name="error_retry_hint">Tekrar denemek için karta dokunun.</string>
+    <string name="error_retry_hint">Tekrar denemek için oynat düğmesine dokunun.</string>
     <string name="error_with_hint">%1$s %2$s</string>
     <string name="station_row_error">Hata</string>
-
-    <!-- Aksan etiketleri -->
-    <string name="accent_uk">İngiliz aksanı</string>
-    <string name="accent_us">Amerikan aksanı</string>
-    <string name="accent_ca">Kanada aksanı</string>
 
     <!-- Bildirim izni (T1) -->
     <string name="notif_permission_warning">Bildirimler kapalı, oynatma kontrolleri görünmüyor. Açmak için dokun.</string>
@@ -58,17 +62,16 @@
     <string name="sleep_dialog_title">Uyku zamanlayıcı</string>
     <string name="sleep_option_minutes">%1$d dakika</string>
     <string name="sleep_cancel">Zamanlayıcıyı kapat</string>
-    <string name="sleep_remaining">Uyku: %1$s</string>
     <string name="sleep_set_toast">Radyo %1$d dakika sonra kapanacak</string>
     <string name="sleep_cancelled_toast">Uyku zamanlayıcı kapatıldı</string>
 
     <!-- ===== Ayarlar ===== -->
-    <string name="settings_title">Hedef Ayarları</string>
+    <string name="settings_title">Ayarlar</string>
     <string name="settings_goal_header">Günlük Dinleme Hedefi</string>
     <string name="settings_goal_hint_text">Hedef süreyi saat cinsinden girin (örnek: 4 veya 2,5) ya da hızlı seçimlerden birine dokunun</string>
     <string name="settings_goal_input_hint">4</string>
     <string name="settings_save">Kaydet</string>
-    <string name="settings_note">Not: Hedef, günlük toplam dinleme sürenizi belirler. Progress bar ve takvimdeki renklendirme bu hedefe göre yapılır.</string>
+    <string name="settings_note">Hedef, günlük toplam dinleme süreni belirler; ilerleme halkası ve takvim renkleri bu hedefe göre hesaplanır.</string>
     <string name="settings_error_empty">Lütfen bir hedef girin</string>
     <string name="settings_error_format">Geçersiz sayı formatı</string>
     <string name="settings_error_min">Hedef en az 1 dakika olmalıdır</string>
@@ -79,6 +82,16 @@
     <string name="chip_1h">1 sa</string>
     <string name="chip_2h">2 sa</string>
     <string name="chip_4h">4 sa</string>
+    <string name="settings_weekend_switch">Hafta sonu için farklı hedef</string>
+    <string name="settings_weekday_goal">Hafta içi hedefi</string>
+    <string name="settings_weekend_goal">Cumartesi–Pazar hedefi</string>
+    <string name="settings_reminder_title">Hatırlatma</string>
+    <string name="settings_reminder_switch">Günlük hatırlatma</string>
+    <string name="settings_reminder_desc">Hedefin tamamlanmadıysa seçtiğin saatte hatırlatır</string>
+    <string name="settings_reminder_time">Saat: %1$s</string>
+    <string name="settings_reminder_permission">Hatırlatma için bildirim iznine ihtiyaç var</string>
+    <string name="settings_reminder_channel_off">Günlük hatırlatma bildirimleri kapalı. Açmak için dokun.</string>
+    <string name="settings_reminder_miui_hint">Bazı telefonlarda pil tasarrufu hatırlatmayı geciktirebilir</string>
 
     <!-- ===== Takvim ===== -->
     <string name="calendar_legend_reached">Tamamlandı</string>
@@ -105,6 +118,17 @@
         <item>Kasım</item>
         <item>Aralık</item>
     </string-array>
+    <!-- Haftalık özet (C1) -->
+    <string name="week_title">Son 7 gün</string>
+    <string name="week_total">Toplam: %1$s</string>
+    <string name="week_avg">Ortalama: %1$s/gün</string>
+    <string name="week_reached">Hedef: %1$d/7 gün</string>
+    <string name="week_change">Önceki 7 güne göre: %1$s</string>
+    <string name="week_change_new">Önceki 7 güne göre: yeni</string>
+    <string name="week_change_pct">%1$s%%%2$d</string>
+    <string name="week_change_pct_max">+%%%1$d+</string>
+    <string name="week_empty">Son 7 günde henüz dinleme yok. Bir istasyon seçip başla.</string>
+    <string name="week_cd_summary">Son 7 gün: toplam %1$s, %2$d gün hedef tuttu</string>
     <string-array name="calendar_weekdays_short">
         <item>Pzt</item>
         <item>Sal</item>
@@ -122,6 +146,243 @@
     <string name="cd_play">Oynat</string>
     <string name="cd_pause">Duraklat</string>
     <string name="cd_sleep_timer">Uyku zamanlayıcı</string>
+    <string name="cd_sleep_remaining">Uyku zamanlayıcı: %1$s kaldı</string>
     <string name="cd_prev_month">Önceki ay</string>
     <string name="cd_next_month">Sonraki ay</string>
+
+    <!-- ===== Tur 4 §3.4 — Backend zorunlu (anahtar ve metin birebir) ===== -->
+    <string name="notif_episode_text">%1$s · %2$s / %3$s · %4$s</string>
+    <string name="notif_episode_pending">Bitince +%1$s</string>
+    <string name="notif_action_replay10">10 sn geri</string>
+    <string name="state_completed">Bölüm tamamlandı</string>
+    <!-- Dizi açıklama/seviye/uzunluk metinleri Tur 4c'de values/strings_content.xml'e (Backend) taşındı. -->
+
+    <!-- ===== Tur 4 — Podcast arayüzü ===== -->
+    <string name="tab_radio">Radyo</string>
+    <string name="tab_podcast">Podcast</string>
+    <string name="show_badge_transcript">Metinli</string>
+    <string name="show_latest">Son bölüm: %1$s</string>
+    <string name="show_latest_loading">Bölümler yükleniyor…</string>
+    <string name="show_latest_error">Bölümleri görmek için dokun</string>
+    <string name="cd_play_latest">Son bölümü aç: %1$s</string>
+    <string name="cd_refresh">Yenile</string>
+    <string name="cd_more">Diğer seçenekler</string>
+    <string name="badge_transcript">Metin var</string>
+    <string name="filter_transcript_only">Yalnız metinli</string>
+    <string name="filter_downloaded">İndirilenler</string>
+    <string name="episode_meta">%1$s · %2$s</string>
+    <string name="episode_done">Tamamlandı ✓</string>
+    <string name="episode_resume">Kaldığın yer: %1$s</string>
+    <string name="episode_now_playing">Şu an çalıyor</string>
+    <string name="episodes_loading">Bölümler yükleniyor…</string>
+    <string name="episodes_empty_filtered">Bu filtreye uyan bölüm yok</string>
+    <string name="episode_not_found">Bölüm bulunamadı</string>
+    <string name="feed_error">Bölümler yüklenemedi</string>
+    <string name="feed_retry">Tekrar dene</string>
+    <string name="offline_banner">Çevrimdışısın · yalnız indirilen bölümler çalınabilir</string>
+    <string name="offline_empty">İnternet yok. Bölümleri çevrimdışı dinlemek için önceden indir.</string>
+
+    <string name="credit_pending">Bitince +%1$s eklenecek</string>
+    <string name="credit_pending_unknown">Bölüm bitince süresi günlük toplamına eklenecek</string>
+    <string name="credit_added">Bölüm tamamlandı! +%1$s günlük toplamına eklendi ✓</string>
+    <string name="credit_limit">Bu bölüm bugün 2 kez sayıldı; tekrar dinleme süreye eklenmez</string>
+    <string name="player_today">Bugün %1$s / %2$s</string>
+    <string name="stopped_radio">Radyo durduruldu</string>
+    <string name="podcast_paused_at">Podcast duraklatıldı · %1$s</string>
+    <string name="next_episode">Sonraki bölüm</string>
+    <string name="relisten_with_text">Metinle tekrar dinle</string>
+    <string name="relisten">Tekrar dinle</string>
+    <string name="error_episode">Bölüm açılamadı.</string>
+    <string name="error_episode_hint">İndirip çevrimdışı dinlemeyi dene.</string>
+    <string name="cd_replay_10">10 saniye geri</string>
+    <string name="cd_forward_10">10 saniye ileri</string>
+    <string name="cd_seek">Konum</string>
+    <string name="seek_state">%1$s / %2$s</string>
+    <string name="cd_transcript_hide">Metni gizle</string>
+    <string name="cd_transcript_show">Metni göster</string>
+    <string name="transcript_hidden">Metin gizli. Önce dinle, sonra metinle tekrar dinle.</string>
+    <string name="transcript_show">Metni göster</string>
+    <string name="transcript_loading">Metin yükleniyor…</string>
+    <string name="transcript_missing">Bu bölümün metni yok</string>
+    <string name="open_web">Web sayfasında aç</string>
+    <string name="transcript_tip">İpucu: Önce metni gizleyip dinle, sonra metinle tekrar dinle.</string>
+    <string name="tip_dismiss">Anladım</string>
+    <string name="menu_text_bigger">Yazıyı büyüt (A+)</string>
+    <string name="menu_text_smaller">Yazıyı küçült (A−)</string>
+    <string name="action_add_word">Kelime kartına ekle</string>
+
+    <string name="dl_start">İndir</string>
+    <string name="dl_cancel">İndirmeyi iptal et</string>
+    <string name="dl_delete">İndirileni sil</string>
+    <string name="dl_retry">Tekrar dene</string>
+    <string name="dl_queued">Sırada</string>
+    <string name="dl_wifi_wait">Wi-Fi bekleniyor</string>
+    <string name="dl_network_wait">Ağ bekleniyor</string>
+    <string name="dl_running">%%%1$d indiriliyor</string>
+    <string name="dl_done">İndirildi</string>
+    <string name="dl_failed">İndirilemedi</string>
+    <string name="dl_metered_dialog">Wi-Fi bekleniyor. Mobil veriyle şimdi indirilsin mi? (~%1$d MB)</string>
+    <string name="dl_metered_wait">Wi-Fi\'yi bekle</string>
+    <string name="dl_metered_now">Şimdi indir</string>
+    <string name="dl_delete_confirm">İndirilen bölüm silinsin mi?</string>
+    <string name="dl_delete_action">Sil</string>
+    <string name="dialog_cancel">Vazgeç</string>
+    <string name="settings_downloads_title">İndirilenler</string>
+    <string name="dl_storage">%1$d bölüm · %2$s</string>
+    <string name="dl_storage_empty">İndirilen bölüm yok</string>
+    <string name="dl_delete_all">Tümünü sil</string>
+    <string name="dl_delete_all_confirm">İndirilen tüm bölümler silinsin mi?</string>
+    <string name="dl_wifi_only">Yalnız Wi-Fi ile indir</string>
+    <string name="dl_wifi_only_desc">Kapalıyken bölümler mobil veriyle de indirilir</string>
+    <string name="speed_0_75">0,75×</string>
+    <string name="speed_0_9">0,9×</string>
+    <string name="speed_1">1×</string>
+    <string name="speed_1_25">1,25×</string>
+    <!-- Tur 4b -->
+    <string name="credit_not_enough">Bölümün çoğu atlandı; süre eklenmedi. Baştan dinlersen +%1$s eklenir</string>
+    <string name="sleep_set_toast_episode">Oynatma %1$d dakika sonra duracak</string>
+    <string name="tip_hide_text">Metni gizle</string>
+    <string name="episodes_empty">Bu dizide henüz bölüm yok</string>
+    <string name="feed_parse_error">Bölüm listesi okunamadı. Daha sonra tekrar dene.</string>
+    <string name="transcript_load_error">Metin yüklenemedi. İnternet bağlantını kontrol et.</string>
+    <string name="two_lines">%1$s\n%2$s</string>
+
+    <!-- ===== Tur 4c — İçerik çeşitlendirme (UI) ===== -->
+    <!-- Radyo sekmesi: bölgeler (§2.3) -->
+    <string name="region_all">Tümü</string>
+    <string name="region_uk">Britanya</string>
+    <string name="region_na">Kuzey Amerika</string>
+    <string name="region_ie">İrlanda</string>
+    <string name="region_oc">Okyanusya</string>
+    <string name="region_af">Afrika</string>
+    <string name="region_as">Asya</string>
+    <string name="region_afas">Afrika ve Asya</string>
+    <string name="cd_region_filter">Bölgeye göre istasyon filtresi</string>
+    <string name="station_section_recent">Son çalınan</string>
+    <string name="station_meta">%1$s · ~%2$s</string>
+    <string name="station_meta_no_genre">~%1$s</string>
+    <string name="station_music_heavy">Müzik ağırlıklı</string>
+    <!-- Mini oynatıcı: şu an çalan (§2.2) -->
+    <string name="now_playing_line">♪ %1$s</string>
+
+    <!-- Podcast sekmesi (§4) -->
+    <!-- Tur 4d K14: içerik seviyesi "~" ile, kullanıcı seviyesi "~" olmadan yazılır -->
+    <string name="level_group_beginner">Kolay (~A2–B1)</string>
+    <string name="level_group_intermediate">Orta (~B1–B2)</string>
+    <string name="level_group_advanced">İleri (~B2–C1)</string>
+    <string name="level_group_name_beginner">Kolay</string>
+    <string name="level_group_name_intermediate">Orta</string>
+    <string name="level_group_name_advanced">İleri</string>
+    <string name="level_range_beginner" translatable="false">A2–B1</string>
+    <string name="level_range_intermediate" translatable="false">B1–B2</string>
+    <string name="level_range_advanced" translatable="false">B2–C1</string>
+    <string name="level_group_yours">%1$s · senin seviyen</string>
+    <string name="cd_level_group">%1$s, yaklaşık seviye %2$s</string>
+    <string name="show_badge_synced">Senkron metin</string>
+    <string name="show_badge_new">Yeni</string>
+    <string name="show_continue">Devam et: %1$s</string>
+    <string name="cd_continue_episode">Kaldığın yerden devam et: %1$s</string>
+    <string name="show_meta_full">%1$s · %2$s · %3$s · %4$s</string>
+
+    <!-- Ayarlar: seviye (§4) -->
+    <string name="settings_level_title">Seviyem</string>
+    <string name="settings_level_desc">Seviyene uygun diziler Podcast sekmesinde önce gelir; hiçbir dizi gizlenmez.</string>
+    <string name="level_a2">A2</string>
+    <string name="level_b1">B1</string>
+    <string name="level_b2">B2</string>
+    <string name="level_c1">C1</string>
+    <string name="level_unknown">Bilmiyorum</string>
+    <string name="cd_level_chip">Seviye %1$s</string>
+
+    <!-- Oynatıcı: senkron metin (§3.3) -->
+    <string name="follow_transcript">Takip et</string>
+    <string name="cd_follow_transcript">Metni yeniden çalan yerle birlikte kaydır</string>
+    <string name="transcript_sync_hint">Paragrafa dokun: oradan dinle. Uzun bas: metni seç.</string>
+    <string name="transcript_auto_note">Bu metin otomatik oluşturulmuş; küçük hatalar olabilir. Emin olmadığın yeri dinleyerek kontrol et.</string>
+    <string name="transcript_not_ready">NPR metni genelde yayından birkaç saat sonra çıkar. Şimdilik metinsiz dinleyebilir, sonra tekrar deneyebilirsin.</string>
+
+    <!-- ===== Tur 4d — Tur 4c backlog'u (UI) ===== -->
+    <!-- K2: otomatik metin notu (tek satır; dokununca tam metin) -->
+    <string name="transcript_auto_short">Otomatik metin · küçük hatalar olabilir</string>
+    <string name="a11y_show_detail">Ayrıntıyı göster</string>
+    <string name="a11y_hide_detail">Ayrıntıyı gizle</string>
+    <!-- K8: bölüm bağlanırken paragrafa dokunma -->
+    <string name="seek_pending">Bölüm yükleniyor; hazır olunca bu paragraftan başlayacak</string>
+    <!-- K11: uzun bölümde kapsam ilerlemesi (%1$d = %5'lik adımlı yüzde, %2$s = kredi süresi) -->
+    <string name="episode_progress">%%%1$d dinlendi · bitince +%2$s</string>
+    <string name="episode_progress_only">%%%1$d dinlendi</string>
+    <string name="episode_progress_gap">%%%1$d dinlendi · sürenin eklenmesi için atladığın yerleri de dinle</string>
+    <!-- K12: TalkBack özel eylemleri (senkron metin) -->
+    <string name="a11y_play_current">Vurgulu paragrafı baştan dinle</string>
+    <string name="a11y_play_prev">Önceki paragraftan dinle</string>
+    <string name="a11y_play_next">Sonraki paragraftan dinle</string>
+    <string name="sync_hint_a11y">Eylemler menüsünden paragraftan dinleyebilirsin.</string>
+
+    <!-- ===== Adım 1 Faz A — Ekranlar (Ajan 2b) ===== -->
+    <!-- A9: üst çubuk -->
+    <string name="cd_calendar">Takvim</string>
+    <!-- A10: Bugün kartı -->
+    <string name="today_ring_percent">%%%1$d</string>
+    <string name="today_ring_done">✓</string>
+    <string name="today_ring_state">yüzde %1$d</string>
+    <string name="a11y_open_calendar">takvimi aç</string>
+    <!-- A10: mini oynatıcı -->
+    <string name="mini_status_now_playing">%1$s · %2$s</string>
+    <string name="cd_mini_player">Şimdi çalıyor: %1$s, %2$s</string>
+    <string name="a11y_open_player">oynatıcıyı aç</string>
+    <string name="a11y_open_radio">radyo listesini aç</string>
+    <!-- Faz A-b -->
+    <string name="mini_idle_last">Son dinlenen · çalmak için dokun</string>
+    <string name="cd_mini_player_idle">Son dinlenen: %1$s. Çalmak için dokun</string>
+    <!-- Faz B3 C6: boştaki mini son bölümü gösterir; gövde oynatıcıyı açar, ▶ kaldığı yerden çalar. -->
+    <string name="mini_idle_last_episode">Son dinlenen · kaldığın yerden devam et</string>
+    <!-- V7-03: Material'ın "Drag handle" metni yerine (cihaz dili İngilizceyken de Türkçe) -->
+    <string name="cd_drag_handle">Oynatıcıyı sürükle</string>
+    <string name="cd_mini_player_idle_episode">Son dinlenen bölüm: %1$s. Oynatıcıyı açmak için dokun</string>
+    <string name="today_less_than_minute">1 dakikadan az</string>
+    <!-- Faz A-c: oynatıcıda tek satırlık senkron ipucu -->
+    <string name="transcript_sync_hint_short">Dokun: oradan dinle · Uzun bas: seç</string>
+    <!-- Faz B1: sürüklenebilir oynatıcı (S4–S8) -->
+    <string name="player_sheet_pane">Oynatıcı</string>
+    <string name="state_sheet_expanded">Oynatıcı açık</string>
+    <string name="state_sheet_collapsed">Oynatıcı küçültülmüş</string>
+    <string name="cd_player_collapse">Oynatıcıyı küçült</string>
+    <string name="player_live">● CANLI</string>
+    <string name="player_status_live">%1$s · %2$s</string>
+    <string name="cd_player_live_state">Canlı yayın, %1$s</string>
+    <string name="player_meta">%1$s · %2$s</string>
+    <string name="cd_player_identity">%1$s. %2$s</string>
+    <string name="cd_now_playing_full">Şu an çalan: %1$s</string>
+    <string name="player_goal_done">Hedef tuttu ✓</string>
+    <string name="player_goal_over">Hedef tuttu ✓ · +%1$s fazla</string>
+    <string name="player_weekend_suffix">%1$s (hafta sonu)</string>
+    <string name="player_counter_note">Sayaç yalnız ses çalarken ilerler</string>
+    <string name="cd_player_goal">Bugün %1$s, hedef %2$s, yüzde %3$d.</string>
+    <string name="cd_prev_station">Önceki istasyon: %1$s</string>
+    <string name="cd_next_station">Sonraki istasyon: %1$s</string>
+    <string name="cd_prev_station_plain">Önceki istasyon</string>
+    <string name="cd_next_station_plain">Sonraki istasyon</string>
+    <string name="cd_resume">Devam et</string>
+    <string name="player_sleep">Uyku</string>
+    <string name="player_sleep_fading">Ses azalıyor</string>
+    <string name="player_close">Kapat</string>
+    <string name="cd_player_close">Oynatmayı kapat</string>
+    <string name="status_interrupted">Bekleniyor · başka bir ses çalıyor</string>
+    <string name="status_error_station">Bu istasyona bağlanılamadı</string>
+    <string name="status_fading">%1$s · ses azalıyor</string>
+    <string name="player_retry">Yeniden dene</string>
+    <string name="snackbar_playback_closed">Oynatma kapatıldı</string>
+    <string name="mini_sleep_indicator">☾ %1$s</string>
+    <string name="a11y_about">yaklaşık</string>
+    <!-- Faz B2: podcast sayfada, ⋮ menüsü, kaydırarak kapatma (S13–S21) -->
+    <string name="player_title_radio">Canlı radyo</string>
+    <string name="player_title_podcast">Podcast</string>
+    <string name="player_title_last">Son dinlenen</string>
+    <string name="cd_speed_change">Oynatma hızı %1$s, değiştir</string>
+    <string name="menu_go_to_show">Diziye git</string>
+    <string name="menu_settings">Ayarlar</string>
+    <string name="menu_calendar">Takvim</string>
+    <string name="menu_close_playback">Oynatmayı kapat</string>
+    <string name="action_undo">Geri al</string>
+    <string name="cd_pod_header">%1$s. %2$s</string>
 </resources>

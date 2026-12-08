@@ -1,82 +1,135 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Adım 1 A11: istasyon satırı — solda rozet kutusu, ▶ yok (satırın tamamı dokunulabilir).
+     Çalan satırda vurgu renkli "çalıyor" göstergesi; bağlanıyor/arabellek ve hata göstergeleri korunur. -->
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
+    style="@style/Widget.RadioTimer.Card"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="6dp"
     android:clickable="true"
-    android:focusable="true"
-    android:foreground="?android:attr/selectableItemBackground"
-    app:cardBackgroundColor="@color/bg_card"
-    app:cardCornerRadius="15dp"
-    app:cardElevation="2dp">
+    android:focusable="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
-        android:minHeight="56dp"
+        android:minHeight="64dp"
         android:orientation="horizontal"
-        android:paddingHorizontal="14dp"
-        android:paddingVertical="8dp">
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="10dp">
 
-        <ImageView
-            android:id="@+id/stationPlayIcon"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:contentDescription="@string/cd_play"
-            android:src="@android:drawable/ic_media_play"
-            app:tint="@color/accent" />
+        <!-- Tur 4c: iki harfli rozet (emoji bayrak yok); Adım 1: nötr 40dp kutu -->
+        <TextView
+            android:id="@+id/stationBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_badge_box"
+            android:gravity="center"
+            android:importantForAccessibility="no"
+            android:maxLines="1"
+            android:minWidth="40dp"
+            android:paddingHorizontal="6dp"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            tools:text="UK" />
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="14dp"
+            android:layout_marginStart="12dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
             <TextView
                 android:id="@+id/stationName"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/colorOnSurface"
                 android:textSize="16sp"
                 android:textStyle="bold"
                 tools:text="BBC World Service" />
 
-            <!-- Aksan etiketi (U2) -->
-            <TextView
-                android:id="@+id/stationAccent"
-                android:layout_width="wrap_content"
+            <!-- "Tür · ~Seviye" + isteğe bağlı "Müzik ağırlıklı" -->
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:background="@drawable/bg_accent_label"
-                android:paddingHorizontal="6dp"
-                android:paddingVertical="2dp"
-                android:textColor="@color/accent"
-                android:textSize="11sp"
-                tools:text="İngiliz aksanı" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/stationMeta"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:textSize="12sp"
+                    tools:text="Haber · ~B2–C1" />
+
+                <TextView
+                    android:id="@+id/stationMusic"
+                    style="@style/BadgeText"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_warning"
+                    android:text="@string/station_music_heavy"
+                    android:textColor="@color/warning_text"
+                    android:visibility="gone"
+                    tools:visibility="visible" />
+            </LinearLayout>
         </LinearLayout>
 
-        <ProgressBar
+        <!-- Bağlanıyor / arabelleğe alınıyor -->
+        <com.google.android.material.progressindicator.CircularProgressIndicator
             android:id="@+id/stationProgress"
-            style="?android:attr/progressBarStyleSmall"
-            android:layout_width="16dp"
-            android:layout_height="16dp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
-            android:indeterminateTint="@color/accent"
-            android:visibility="gone" />
+            android:importantForAccessibility="no"
+            android:indeterminate="true"
+            android:visibility="gone"
+            app:indicatorColor="?attr/colorPrimary"
+            app:indicatorSize="18dp"
+            app:trackThickness="2dp" />
 
+        <!-- Durum metni: "Bağlanıyor…", "Hata" (çalarken boş; gösterge simgedir) -->
         <TextView
             android:id="@+id/stationTimer"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
-            android:textColor="@color/accent"
+            android:importantForAccessibility="no"
+            android:maxLines="1"
+            android:textColor="?attr/colorPrimary"
             android:textSize="12sp"
             tools:text="Bağlanıyor…" />
+
+        <!-- B4: boştaki satırda dokunma ipucu (nötr, vurgu rengi değil); çalanda ekolayzırla yer değiştirir -->
+        <ImageView
+            android:id="@+id/stationPlayHint"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_marginStart="8dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_play"
+            app:tint="?attr/colorOnSurfaceVariant" />
+
+        <!-- Çalıyor göstergesi (yalnız çalan satırda) -->
+        <ImageView
+            android:id="@+id/stationPlayingIcon"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_marginStart="8dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_equalizer"
+            android:visibility="gone"
+            app:tint="?attr/colorPrimary"
+            tools:visibility="visible" />
     </LinearLayout>
-</androidx.cardview.widget.CardView>
+</com.google.android.material.card.MaterialCardView>

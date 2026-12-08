@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Faz A-b B6: bugün hücresi dolgusuz, yalnız vurgu halkası ("tamamlandı" dolgusuyla karışmaz). -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
-    <stroke android:width="2dp" android:color="@color/accent" />
-    <solid android:color="@color/accent_tint" />
+    <stroke android:width="2dp" android:color="?attr/colorPrimary" />
 </shape>
