@@ -13,3 +13,7 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Python (tools/gen_palettes.py)
+__pycache__/
+*.py[cod]
