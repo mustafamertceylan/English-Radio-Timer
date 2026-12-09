@@ -45,12 +45,16 @@ public final class PodcastStore {
         /** Koşullu GET doğrulayıcıları (yoksa null). */
         @Nullable public final String etag;
         @Nullable public final String lastModified;
+        /** Feed boyut sınırında kesildi: daha eski bölümler var ("Geçmiş bölümleri getir"). */
+        public final boolean truncated;
 
-        Feed(List<Episode> episodes, long fetchedAtMillis, @Nullable String etag, @Nullable String lastModified) {
+        Feed(List<Episode> episodes, long fetchedAtMillis, @Nullable String etag, @Nullable String lastModified,
+             boolean truncated) {
             this.episodes = episodes;
             this.fetchedAtMillis = fetchedAtMillis;
             this.etag = etag;
             this.lastModified = lastModified;
+            this.truncated = truncated;
         }
     }
 
@@ -138,6 +142,11 @@ public final class PodcastStore {
         return new File(new File(root(c), "feeds"), showId + ".json");
     }
 
+    /** Kullanıcının getirdiği tam bölüm arşivi (kesilen feed'ler); feed yenilense de korunur. */
+    private static File archiveFile(Context c, String showId) {
+        return new File(new File(root(c), "feeds"), showId + ".archive.json");
+    }
+
     private static File transcriptFile(Context c, String guid) {
         return new File(new File(root(c), "transcripts"), sha1(guid) + ".json");
     }
@@ -167,17 +176,66 @@ public final class PodcastStore {
         if (json == null) return null;
         try {
             JSONObject o = new JSONObject(json);
-            JSONArray arr = o.getJSONArray("episodes");
-            List<Episode> list = new ArrayList<>(arr.length());
-            for (int i = 0; i < arr.length(); i++) {
-                Episode ep = episodeFromJson(arr.getJSONObject(i), showId);
-                if (ep != null) list.add(ep);
-            }
-            return new Feed(list, o.optLong("fetchedAt"), optStringOrNull(o, "etag"), optStringOrNull(o, "lastMod"));
+            return new Feed(episodesFromJson(o, showId), o.optLong("fetchedAt"), optStringOrNull(o, "etag"),
+                    optStringOrNull(o, "lastMod"), o.optBoolean("trunc", false));
         } catch (JSONException e) {
             Log.w(TAG, "Feed önbelleği bozuk: " + showId, e);
             return null;
         }
+    }
+
+    /** Getirilmiş tam arşiv; yoksa (ya da bozuksa) null. */
+    @WorkerThread
+    @Nullable
+    public static List<Episode> loadArchive(Context c, String showId) {
+        String json = readFile(archiveFile(c, showId));
+        if (json == null) return null;
+        try {
+            return episodesFromJson(new JSONObject(json), showId);
+        } catch (JSONException e) {
+            Log.w(TAG, "Arşiv önbelleği bozuk: " + showId, e);
+            return null;
+        }
+    }
+
+    @WorkerThread
+    public static void saveArchive(Context c, String showId, List<Episode> episodes) {
+        try {
+            JSONObject root = new JSONObject();
+            root.put("savedAt", System.currentTimeMillis());
+            root.put("episodes", episodesToJson(episodes));
+            writeAtomic(archiveFile(c, showId), root.toString());
+        } catch (JSONException | IOException e) {
+            Log.w(TAG, "Arşiv kaydedilemedi: " + showId, e);
+        }
+    }
+
+    private static List<Episode> episodesFromJson(JSONObject o, String showId) throws JSONException {
+        JSONArray arr = o.getJSONArray("episodes");
+        List<Episode> list = new ArrayList<>(arr.length());
+        for (int i = 0; i < arr.length(); i++) {
+            Episode ep = episodeFromJson(arr.getJSONObject(i), showId);
+            if (ep != null) list.add(ep);
+        }
+        return list;
+    }
+
+    private static JSONArray episodesToJson(List<Episode> episodes) throws JSONException {
+        JSONArray arr = new JSONArray();
+        for (Episode e : episodes) {
+            JSONObject o = new JSONObject();
+            o.put("id", e.id);
+            o.put("title", e.title);
+            o.put("page", e.pageUrl == null ? JSONObject.NULL : e.pageUrl);
+            if (e.vpid != null) o.put("vpid", e.vpid);
+            if (e.audioUrl != null) o.put("audio", e.audioUrl);
+            if (e.transcriptUrl != null) o.put("tUrl", e.transcriptUrl);
+            o.put("tType", e.transcriptType);
+            o.put("pub", e.pubDateMillis);
+            o.put("dur", e.durationMs);
+            arr.put(o);
+        }
+        return arr;
     }
 
     /**
@@ -212,33 +270,20 @@ public final class PodcastStore {
 
     @WorkerThread
     public static void saveFeed(Context c, String showId, List<Episode> episodes, long fetchedAt) {
-        saveFeed(c, showId, episodes, fetchedAt, null, null);
+        saveFeed(c, showId, episodes, fetchedAt, null, null, false);
     }
 
     /** Feed'i doğrulayıcılarıyla (ETag / Last-Modified) kaydeder. */
     @WorkerThread
     public static void saveFeed(Context c, String showId, List<Episode> episodes, long fetchedAt,
-                                @Nullable String etag, @Nullable String lastModified) {
+                                @Nullable String etag, @Nullable String lastModified, boolean truncated) {
         try {
-            JSONArray arr = new JSONArray();
-            for (Episode e : episodes) {
-                JSONObject o = new JSONObject();
-                o.put("id", e.id);
-                o.put("title", e.title);
-                o.put("page", e.pageUrl == null ? JSONObject.NULL : e.pageUrl);
-                if (e.vpid != null) o.put("vpid", e.vpid);
-                if (e.audioUrl != null) o.put("audio", e.audioUrl);
-                if (e.transcriptUrl != null) o.put("tUrl", e.transcriptUrl);
-                o.put("tType", e.transcriptType);
-                o.put("pub", e.pubDateMillis);
-                o.put("dur", e.durationMs);
-                arr.put(o);
-            }
             JSONObject root = new JSONObject();
             root.put("fetchedAt", fetchedAt);
             if (etag != null) root.put("etag", etag);
             if (lastModified != null) root.put("lastMod", lastModified);
-            root.put("episodes", arr);
+            if (truncated) root.put("trunc", true);
+            root.put("episodes", episodesToJson(episodes));
             writeAtomic(feedFile(c, showId), root.toString());
         } catch (JSONException | IOException e) {
             Log.w(TAG, "Feed kaydedilemedi: " + showId, e);

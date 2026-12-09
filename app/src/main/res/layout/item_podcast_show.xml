@@ -99,6 +99,39 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <!-- v1.7.0: minik dinlenme halkası (%0'da gizli; okunuşu kartın açıklamasında) -->
+            <FrameLayout
+                android:id="@+id/showProgressBox"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="8dp"
+                android:importantForAccessibility="noHideDescendants"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <com.google.android.material.progressindicator.CircularProgressIndicator
+                    android:id="@+id/showProgressRing"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:max="100"
+                    app:indicatorColor="?attr/colorPrimary"
+                    app:indicatorSize="38dp"
+                    app:trackColor="@color/progress_track"
+                    app:trackThickness="3dp"
+                    tools:progress="18" />
+
+                <TextView
+                    android:id="@+id/showProgressText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:textColor="?attr/colorPrimary"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    tools:text="%18" />
+            </FrameLayout>
+
             <ImageView
                 android:layout_width="24dp"
                 android:layout_height="24dp"

@@ -29,6 +29,8 @@ public class PreferenceHelper {
     private static final String KEY_TRANSCRIPT_TIP_SHOWN = "transcript_tip_shown";
     private static final String KEY_USER_LEVEL = "user_level";
     private static final String KEY_STATION_REGION = "station_region";
+    /** Bölüm listesi sıralaması, dizi başına: anahtar + showId; true = en eski önce. */
+    private static final String KEY_EPISODE_SORT_OLDEST_PREFIX = "episode_sort_oldest_";
     private static final String KEY_SYNC_HINT_DISMISSED = "sync_hint_dismissed";
     private static final String KEY_THEME_MODE = "theme_mode";
     private static final String KEY_PALETTE = "palette";
@@ -56,6 +58,15 @@ public class PreferenceHelper {
 
     public PreferenceHelper(Context context) {
         prefs = context.getApplicationContext().getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+    }
+
+    /** Bölüm listesi en eski önce mi (varsayılan: en yeni önce). */
+    public boolean isEpisodeSortOldest(String showId) {
+        return prefs.getBoolean(KEY_EPISODE_SORT_OLDEST_PREFIX + showId, false);
+    }
+
+    public void setEpisodeSortOldest(String showId, boolean oldest) {
+        prefs.edit().putBoolean(KEY_EPISODE_SORT_OLDEST_PREFIX + showId, oldest).apply();
     }
 
     private static long clampGoal(long millis) {

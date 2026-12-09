@@ -4,27 +4,35 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.net.ConnectivityManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Gravity;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.PopupMenu;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
+import androidx.core.view.MenuCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.chip.Chip;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.progressindicator.CircularProgressIndicator;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.snackbar.Snackbar;
 
 import java.util.ArrayList;
@@ -36,7 +44,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Tur 4: bir dizinin bölüm listesi. "Yalnız metinli" (varsayılan açık) ve "İndirilenler" filtreleri,
+ * Tur 4: bir dizinin bölüm listesi. v1.7.0: dinlenme özeti (halka), sağ alttaki seçenek menüsü (sıralama,
+ * "Yalnız dinlenmemişler", "Yalnız metinli", "İndirilenler", kesilen feed'lerde "Geçmiş bölümleri getir"),
  * indirme düğmeleri, çevrimdışı şeridi ve altta mini oynatıcı.
  */
 public class EpisodeListActivity extends AppCompatActivity implements EpisodeAdapter.Listener {
@@ -44,6 +53,9 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
     public static final String EXTRA_SHOW_ID = "episodes_show_id";
 
     private static final long DOWNLOAD_POLL_MS = 1000L;
+    private static final String STATE_FILTER_TRANSCRIPT = "filter_transcript";
+    private static final String STATE_FILTER_DOWNLOADED = "filter_downloaded";
+    private static final String STATE_FILTER_UNPLAYED = "filter_unplayed";
 
     private PreferenceHelper preferenceHelper;
     private String showId;
@@ -51,8 +63,27 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
 
     private EpisodeAdapter adapter;
     private RecyclerView recyclerView;
-    private Chip chipTranscriptOnly;
-    private Chip chipDownloaded;
+    private FloatingActionButton optionsFab;
+    private TextView viewNote;
+    private View progressRow;
+    private CircularProgressIndicator progressRing;
+    private TextView progressPercent;
+    private TextView progressTitle;
+    private TextView progressSubtitle;
+    private LinearProgressIndicator archiveProgress;
+    private int fabBaseMargin;
+
+    /** Filtreler oturum içinde (döndürmede) korunur; sıralama dizi başına kalıcıdır. */
+    private boolean filterTranscript;
+    private boolean filterDownloaded;
+    private boolean filterUnplayed;
+    private boolean sortOldest;
+    private boolean archiveLoading = false;
+    private Map<String, EpisodeState> states = Collections.emptyMap();
+    private boolean statesLoaded = false;
+    @Nullable private String currentEpisodeId;
+    /** Ekran açıkken tamamlanan bölüm için durumlar bir kez yenilenir (✓ ve yüzde). */
+    @Nullable private String completedRefreshedId;
     private TextView offlineBanner;
     private View stateContainer;
     private CircularProgressIndicator stateProgress;
@@ -126,13 +157,26 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
         info.setContentDescription(getString(R.string.two_lines,
                 PlaybackLabels.spoken(this, PodcastShowAdapter.metaLine(this, show)), getString(show.descRes)));
 
-        chipTranscriptOnly = findViewById(R.id.chipTranscriptOnly);
-        chipDownloaded = findViewById(R.id.chipDownloaded);
-        // F12: bölümlerinin çoğu metinsiz dizilerde filtre açık başlar. Kullanıcının değişikliği oturum
-        // içinde korunur (Chip işaret durumunu döndürmede kendisi geri yükler; bu satırdan sonra).
-        chipTranscriptOnly.setChecked(PodcastShow.ID_EASY.equals(show.id) || PodcastShow.ID_WORK.equals(show.id));
-        chipTranscriptOnly.setOnCheckedChangeListener((b, checked) -> applyFilter());
-        chipDownloaded.setOnCheckedChangeListener((b, checked) -> applyFilter());
+        // F12: bölümlerinin çoğu metinsiz dizilerde "Yalnız metinli" açık başlar; değişiklik oturum içinde korunur.
+        filterTranscript = PodcastShow.ID_EASY.equals(show.id) || PodcastShow.ID_WORK.equals(show.id);
+        if (savedInstanceState != null) {
+            filterTranscript = savedInstanceState.getBoolean(STATE_FILTER_TRANSCRIPT, filterTranscript);
+            filterDownloaded = savedInstanceState.getBoolean(STATE_FILTER_DOWNLOADED, false);
+            filterUnplayed = savedInstanceState.getBoolean(STATE_FILTER_UNPLAYED, false);
+        }
+        sortOldest = preferenceHelper.isEpisodeSortOldest(show.id);
+
+        optionsFab = findViewById(R.id.listOptionsFab);
+        optionsFab.setImageTintList(null); // simge renkleri (etkin nokta dahil) çizimden gelir
+        optionsFab.setOnClickListener(v -> showOptionsMenu());
+        fabBaseMargin = ((ViewGroup.MarginLayoutParams) optionsFab.getLayoutParams()).bottomMargin;
+        viewNote = findViewById(R.id.viewNote);
+        progressRow = findViewById(R.id.progressRow);
+        progressRing = findViewById(R.id.progressRing);
+        progressPercent = findViewById(R.id.progressPercent);
+        progressTitle = findViewById(R.id.progressTitle);
+        progressSubtitle = findViewById(R.id.progressSubtitle);
+        archiveProgress = findViewById(R.id.archiveProgress);
 
         offlineBanner = findViewById(R.id.offlineBanner);
         stateContainer = findViewById(R.id.stateContainer);
@@ -143,6 +187,8 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
 
         recyclerView = findViewById(R.id.episodeRecyclerView);
         adapter = new EpisodeAdapter(this);
+        // Liste önbellekten async gelir: kaydırma konumu ilk dolu listede geri yüklensin (döndürme).
+        adapter.setStateRestorationPolicy(RecyclerView.Adapter.StateRestorationPolicy.PREVENT_WHEN_EMPTY);
         recyclerView.setAdapter(adapter);
 
         listBasePaddingBottom = recyclerView.getPaddingBottom();
@@ -165,8 +211,18 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
         applyInsets();
 
         load(false);
+        // Döndürmeden önce başlatılmış "Geçmiş bölümleri getir" sürüyorsa sonucuna katıl.
+        if (PodcastRepository.get(this).isArchiveLoading(showId)) startArchive();
         // T11: tek uygulama düzeyi alıcı (PlaybackStateStore); STARTED değilken teslim yok.
         PlaybackStateStore.get(this).state().observe(this, this::onState);
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean(STATE_FILTER_TRANSCRIPT, filterTranscript);
+        outState.putBoolean(STATE_FILTER_DOWNLOADED, filterDownloaded);
+        outState.putBoolean(STATE_FILTER_UNPLAYED, filterUnplayed);
     }
 
     @Override
@@ -205,9 +261,7 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
             if (isFinishing()) return;
             loading = false;
             if (data != null) {
-                List<Episode> sorted = new ArrayList<>(data);
-                Collections.sort(sorted, (a, b) -> Long.compare(b.pubDateMillis, a.pubDateMillis));
-                episodes = sorted;
+                episodes = new ArrayList<>(data); // sıralama applyFilter'da (menü seçimine göre)
                 loadFailed = false;
                 loadError = error;
                 // Yalnız ağ hatası "çevrimdışı" sayılır; ayrıştırma hatasında şerit gösterilmez.
@@ -227,8 +281,163 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
     private void loadStates() {
         PodcastRepository.get(this).loadStates((data, fromCache, error) -> {
             if (isFinishing() || data == null) return;
+            states = data;
             adapter.setStates(data);
+            // D6: "Yalnız dinlenmemişler" açıkken yeni tamamlanan bölüm listeden hemen düşmez; yalnız ilk
+            // durum yüklemesinde (filtre döndürmeden geri geldiyse) liste süzülür.
+            if (!statesLoaded) {
+                statesLoaded = true;
+                if (filterUnplayed) applyFilter();
+            }
+            updateProgress();
         });
+    }
+
+    // ===== v1.7.0: seçenek menüsü, dinlenme özeti, geçmiş bölümler =====
+
+    private void showOptionsMenu() {
+        PopupMenu pm = new PopupMenu(this, optionsFab, Gravity.END);
+        pm.inflate(R.menu.episode_list_options);
+        Menu m = pm.getMenu();
+        MenuCompat.setGroupDividerEnabled(m, true);
+        m.findItem(sortOldest ? R.id.opt_sort_oldest : R.id.opt_sort_newest).setChecked(true);
+        m.findItem(R.id.opt_unplayed).setChecked(filterUnplayed);
+        m.findItem(R.id.opt_transcript).setChecked(filterTranscript);
+        m.findItem(R.id.opt_downloaded).setChecked(filterDownloaded);
+        MenuItem archive = m.findItem(R.id.opt_archive);
+        archive.setVisible(!archiveLoading && PodcastRepository.get(this).hasOlderEpisodes(showId));
+        archive.setTitle(getString(R.string.menu_fetch_archive, HttpFetcher.archiveSizeMbFor(showId)));
+        pm.setOnMenuItemClickListener(this::onOptionSelected);
+        pm.show();
+    }
+
+    private boolean onOptionSelected(@NonNull MenuItem item) {
+        int id = item.getItemId();
+        if (id == R.id.opt_sort_newest || id == R.id.opt_sort_oldest) {
+            boolean oldest = id == R.id.opt_sort_oldest;
+            if (oldest != sortOldest) {
+                sortOldest = oldest;
+                preferenceHelper.setEpisodeSortOldest(showId, oldest);
+                applyFilter();
+                recyclerView.scrollToPosition(0);
+            }
+            return true;
+        }
+        if (id == R.id.opt_unplayed) {
+            filterUnplayed = !filterUnplayed;
+        } else if (id == R.id.opt_transcript) {
+            filterTranscript = !filterTranscript;
+        } else if (id == R.id.opt_downloaded) {
+            filterDownloaded = !filterDownloaded;
+        } else if (id == R.id.opt_archive) {
+            confirmArchive();
+            return true;
+        } else {
+            return false;
+        }
+        applyFilter();
+        recyclerView.scrollToPosition(0);
+        return true;
+    }
+
+    /** Ölçülü ağda (mobil veri) boyutu söyleyip onay ister. */
+    private void confirmArchive() {
+        ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (cm != null && cm.isActiveNetworkMetered()) {
+            new MaterialAlertDialogBuilder(this)
+                    .setMessage(getString(R.string.archive_metered, HttpFetcher.archiveSizeMbFor(showId)))
+                    .setPositiveButton(R.string.archive_metered_ok, (d, w) -> startArchive())
+                    .setNegativeButton(R.string.dialog_cancel, null)
+                    .show();
+        } else {
+            startArchive();
+        }
+    }
+
+    private void startArchive() {
+        archiveLoading = true;
+        // Döndürmeden sonra katılınca liste henüz boş olabilir: o zaman sayı yerine "Tüm bölümler yüklendi".
+        final int before = episodes.size();
+        updateProgress();
+        PodcastRepository.get(this).loadArchive(showId, (data, fromCache, error) -> {
+            if (isFinishing() || isDestroyed()) return;
+            archiveLoading = false;
+            String msg;
+            if (data != null) {
+                episodes = new ArrayList<>(data);
+                refreshDownloads();
+                applyFilter();
+                int added = data.size() - before;
+                msg = before <= 0 ? getString(R.string.episodes_all_loaded)
+                        : added > 0 ? getString(R.string.archive_added, added)
+                        : getString(R.string.archive_none_new);
+            } else {
+                msg = getString(R.string.archive_error);
+            }
+            updateProgress();
+            Snackbar bar = Snackbar.make(recyclerView, msg, Snackbar.LENGTH_LONG);
+            bar.setAnchorView(optionsFab.getVisibility() == View.VISIBLE ? optionsFab : sheet.snackbarAnchor());
+            bar.show();
+        });
+    }
+
+    /** Halka + "41 / 227 bölüm dinlendi" + geçmiş bölüm bilgisi. Pay/payda filtrelerden bağımsız. */
+    private void updateProgress() {
+        if (episodes.isEmpty()) {
+            progressRow.setVisibility(View.GONE);
+            return;
+        }
+        progressRow.setVisibility(View.VISIBLE);
+        ShowProgress p = ShowProgress.compute(episodes, states);
+        int pct = p.percent();
+        boolean complete = p.isComplete();
+        progressRing.setProgressCompat(pct, false);
+        int color = ContextCompat.getColor(this, complete ? R.color.goal_reached : R.color.accent);
+        progressRing.setIndicatorColor(color);
+        progressPercent.setTextColor(color);
+        progressPercent.setText(complete ? getString(R.string.progress_complete_mark) : getString(R.string.percent_value, pct));
+        progressTitle.setText(getString(R.string.episodes_progress, p.done, p.total));
+
+        PodcastRepository repo = PodcastRepository.get(this);
+        String sub = null;
+        if (archiveLoading) {
+            sub = getString(R.string.episodes_archive_loading);
+        } else if (repo.hasOlderEpisodes(showId)) {
+            sub = getString(R.string.episodes_partial_hint, p.total);
+        } else if (repo.hasArchive(showId)) {
+            sub = getString(R.string.episodes_all_loaded);
+        }
+        ViewUpdates.setText(progressSubtitle, sub == null ? "" : sub);
+        progressSubtitle.setVisibility(sub == null ? View.GONE : View.VISIBLE);
+        archiveProgress.setVisibility(archiveLoading ? View.VISIBLE : View.GONE);
+        String cd = getString(R.string.cd_episodes_progress, p.done, p.total, pct);
+        progressRow.setContentDescription(PlaybackLabels.spoken(this,
+                sub == null ? cd : PlaybackLabels.joinSentence(cd, sub)));
+    }
+
+    /** Etkin sıralama/filtreler: liste üstünde not + düğmede nokta. */
+    private void updateViewState() {
+        List<String> parts = new ArrayList<>();
+        if (sortOldest) parts.add(getString(R.string.view_part_oldest));
+        if (filterUnplayed) parts.add(getString(R.string.view_part_unplayed));
+        if (filterTranscript) parts.add(getString(R.string.view_part_transcript));
+        if (filterDownloaded) parts.add(getString(R.string.view_part_downloaded));
+        boolean active = !parts.isEmpty();
+        String joined = android.text.TextUtils.join(" · ", parts);
+        viewNote.setVisibility(active ? View.VISIBLE : View.GONE);
+        if (active) {
+            viewNote.setText(getString(R.string.view_note, joined));
+            viewNote.setContentDescription(PlaybackLabels.spoken(this, getString(R.string.view_note, joined)));
+        }
+        optionsFab.setImageResource(active ? R.drawable.ic_tune_active : R.drawable.ic_tune);
+        optionsFab.setContentDescription(active
+                ? PlaybackLabels.spoken(this, getString(R.string.cd_list_options_active, joined))
+                : getString(R.string.cd_list_options));
+        boolean showFab = !episodes.isEmpty();
+        if ((optionsFab.getVisibility() == View.VISIBLE) != showFab) {
+            optionsFab.setVisibility(showFab ? View.VISIBLE : View.GONE);
+            updateListBottomPadding();
+        }
     }
 
     /** İndirme durumlarını arka planda sorgular; etkin indirme varsa saniyede bir yeniler. */
@@ -253,7 +462,7 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
         if (isFinishing()) return;
         downloads = result;
         adapter.setDownloads(result);
-        if (chipDownloaded.isChecked()) applyFilter();
+        if (filterDownloaded) applyFilter();
 
         boolean active = false;
         for (Map.Entry<String, PodcastDownloads.Info> en : result.entrySet()) {
@@ -280,16 +489,24 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
     private void applyFilter() {
         List<Episode> filtered = new ArrayList<>();
         for (Episode e : episodes) {
-            if (chipTranscriptOnly.isChecked() && !e.hasTranscript()) continue;
-            if (chipDownloaded.isChecked()
+            if (filterTranscript && !e.hasTranscript()) continue;
+            if (filterDownloaded
                     && EpisodeAdapter.statusOf(downloads.get(e.id)) != PodcastDownloads.Status.DONE) continue;
+            // Çalan bölüm "dinlenmemişler" süzgecinde gizlenmez.
+            if (filterUnplayed && !ShowProgress.isUnplayed(states.get(e.id)) && !e.id.equals(currentEpisodeId)) {
+                continue;
+            }
             filtered.add(e);
         }
+        Collections.sort(filtered, ShowProgress.order(sortOldest));
         adapter.setItems(filtered);
         renderState();
         if (filtered.isEmpty() && !episodes.isEmpty() && !loading) {
-            showStateMessage(getString(R.string.episodes_empty_filtered), false);
+            showStateMessage(getString(filterUnplayed && !filterTranscript && !filterDownloaded
+                    ? R.string.episodes_empty_unplayed : R.string.episodes_empty_filtered), false);
         }
+        updateViewState();
+        updateProgress();
     }
 
     private void renderState() {
@@ -396,7 +613,14 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
     private void onState(@NonNull PlaybackSnapshot snapshot) {
         // T11: EMPTY = servisten henüz yayın yok (eski alıcı bu durumda hiçbir şey almazdı).
         if (!snapshot.hasServiceState()) return;
-        adapter.setCurrentEpisode(snapshot.isEpisode() ? snapshot.getEpisodeId() : null);
+        currentEpisodeId = snapshot.isEpisode() ? snapshot.getEpisodeId() : null;
+        adapter.setCurrentEpisode(currentEpisodeId);
+        // D4: kredisiz tamamlanmada da ✓ ve yüzde güncellensin (yalnız bir kez).
+        if (snapshot.isEpisode() && RadioService.STATE_COMPLETED.equals(snapshot.getPlayerState())
+                && currentEpisodeId != null && !currentEpisodeId.equals(completedRefreshedId)) {
+            completedRefreshedId = currentEpisodeId;
+            loadStates();
+        }
         sheet.bind(snapshot);
         // A5-114: radyo görünümünün hedef bloğu burada snapshot'tan (seri satırı gizli)
         String dayKey = snapshot.getDateKey() != null ? snapshot.getDateKey() : DateKeys.today();
@@ -434,8 +658,19 @@ public class EpisodeListActivity extends AppCompatActivity implements EpisodeAda
     /** Oynatıcı sayfası listenin üstüne biner: görünürken peek, gizliyken nav bar payı kadar alt boşluk. */
     private void updateListBottomPadding() {
         // Faz B1: sayfa listenin üstüne biner; görünürken dolgu = peek (mini + nav bar)
-        int target = listBasePaddingBottom
-                + (sheet.isShown() ? Math.max(sheet.collapsedHeight(), navBarInset) : navBarInset);
+        int overlay = sheet.isShown() ? Math.max(sheet.collapsedHeight(), navBarInset) : navBarInset;
+        // v1.7.0: seçenek düğmesi oynatıcının üstünde durur; son satır düğmenin altında kalmasın.
+        boolean fab = optionsFab != null && optionsFab.getVisibility() == View.VISIBLE;
+        if (optionsFab != null) {
+            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) optionsFab.getLayoutParams();
+            if (lp.bottomMargin != fabBaseMargin + overlay) {
+                lp.bottomMargin = fabBaseMargin + overlay;
+                optionsFab.setLayoutParams(lp);
+            }
+        }
+        int fabSpace = fab ? optionsFab.getHeight() > 0 ? optionsFab.getHeight() + fabBaseMargin
+                : Math.round(getResources().getDisplayMetrics().density * 72) : 0;
+        int target = listBasePaddingBottom + overlay + fabSpace;
         if (recyclerView.getPaddingBottom() == target) return;
         recyclerView.setPadding(recyclerView.getPaddingLeft(), recyclerView.getPaddingTop(),
                 recyclerView.getPaddingRight(), target);
