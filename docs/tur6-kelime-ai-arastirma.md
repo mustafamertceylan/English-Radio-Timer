@@ -173,8 +173,10 @@ Aralıklar için iki seçenek var:
 
 1. ~~Model~~ → Ürün sahibi **ücretsizi** tercih etti (2026-12-09): Gemini API ücretsiz katmanı + sağlayıcıdan bağımsız katman. Kalite, 20 kelimelik denemeyle ücretsiz modeller (Gemini Flash / Flash-Lite, gerekirse bir OpenRouter modeli) arasında ölçülecek.
 2. **API anahtarı:** Google AI Studio'dan (faturalama bağlamadan) alınan anahtar Ayarlar'a girilecek.
-3. **Otomatik ekleme:** "Gelen kutusu + Biliyorum ile ele" mi, yoksa doğrudan deftere mi? Günlük yeni kart sınırı kaç olsun (öneri 10)?
-4. **Tetik:** Kelimeler bölüm **tamamlanınca** mı çıkarılsın, yoksa bölüm açılınca mı (dinlerken metinde altı çizili görünür)?
-5. **Aralıklar:** merdiven (öneri) mi, FSRS mi?
+3. ~~Otomatik ekleme~~ → **Gelen kutusu** + "Biliyorum" ile eleme (2026-12-09). Günlük yeni kart sınırı varsayılan 10, Ayarlar'dan 5/10/15/20.
+4. ~~Tetik~~ → Kelimeler bölüm **tamamlanınca** çıkarılır (2026-12-09).
+5. ~~Aralıklar~~ → **Merdiven** 1–3–7–16–35 gün (2026-12-09); FSRS sonraya.
+
+Ön gösterim v2 (2026-12-09): https://claude.ai/artifact/AH1JVQikLwQFGVS4wK6f7M — 7 ekran: tek dokunuşla yakalama, bölüm sonu, gelen kutusu, zengin tekrar kartı, kart ayrıntısı (yeniden yaz / elle düzenle / önceki sürüm), Bugün kartı + defter, Ayarlar › Yapay zekâ. Açık kalanlar: radyoda "+ Kelime", anlama puanı (1–5) ve favorilerin bu turda kalıp kalmayacağı.
 
 Kararlardan sonra ön gösterim yeni kart yapısına göre yenilenir (gelen kutusu, zengin arka yüz, "Yeniden yaz" + not, sürüm geçmişi), sonra kodlamaya geçilir.
