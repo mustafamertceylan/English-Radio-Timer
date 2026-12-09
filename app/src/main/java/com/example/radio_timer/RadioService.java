@@ -2965,6 +2965,8 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
         final String guid = currentEpisode.id;
         final String completionId = guid + "@" + sessionStart;
         final long pos = episodePosMs;
+        final String wordsShowId = currentEpisode.showId;
+        final String wordsTitle = currentEpisode.title;
         saveUnsaved(); // bekleyen canlı süre önce yazılsın (tek thread'li executor, sıra korunur)
         final Context app = getApplicationContext();
         lastSaveFuture = AppExecutors.diskIO().submit(() -> {
@@ -2988,6 +2990,10 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
                     limited = credit > 0;
                 }
                 st.addCompletion(completionId);
+                // Tur 6: bölüm bitince kelimeleri çıkar (bölüm başına bir kez; özellik kapalıysa iş açılmaz).
+                if (wordsShowId != null && WordStore.enqueueEpisode(app, wordsShowId, guid, wordsTitle)) {
+                    WordJobRunner.kick(app);
+                }
                 r.everCompleted = true;
             }
             r.closeSession();

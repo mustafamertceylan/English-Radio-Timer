@@ -377,4 +377,97 @@ public class PreferenceHelper {
         }
         return DEFAULT_PALETTE;
     }
+
+    // ------------------------------------------------------------------ Tur 6: kelime kartları / YZ
+
+    private static final String KEY_AI_ENABLED = "ai_cards_enabled";
+    private static final String KEY_DAILY_NEW_CARDS = "daily_new_cards";
+    private static final String KEY_CARD_NOTES = "card_style_notes";
+    private static final String KEY_AI_USAGE_DAY = "ai_usage_day";
+    private static final String KEY_AI_USAGE_COUNT = "ai_usage_count";
+    private static final String KEY_AI_BLOCKED_UNTIL = "ai_blocked_until";
+    private static final String KEY_AI_LAST_ERROR = "ai_last_error";
+    private static final String KEY_AI_LAST_MODEL = "ai_last_model";
+    public static final int DEFAULT_DAILY_NEW_CARDS = 10;
+    public static final int[] DAILY_NEW_CARD_CHOICES = {5, 10, 15, 20};
+
+    public boolean isAiCardsEnabled() {
+        return prefs.getBoolean(KEY_AI_ENABLED, true);
+    }
+
+    public void setAiCardsEnabled(boolean on) {
+        prefs.edit().putBoolean(KEY_AI_ENABLED, on).apply();
+    }
+
+    public int getDailyNewCards() {
+        int v = prefs.getInt(KEY_DAILY_NEW_CARDS, DEFAULT_DAILY_NEW_CARDS);
+        return v < 1 ? DEFAULT_DAILY_NEW_CARDS : Math.min(v, 50);
+    }
+
+    public void setDailyNewCards(int n) {
+        prefs.edit().putInt(KEY_DAILY_NEW_CARDS, n).apply();
+    }
+
+    /** Kalıcı kart tercihleri ("ipuçları kısa olsun"); her yeni kart bunlara göre yazılır. */
+    public java.util.List<String> getCardNotes() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        String raw = prefs.getString(KEY_CARD_NOTES, "");
+        if (raw == null || raw.isEmpty()) return out;
+        for (String line : raw.split("\n")) {
+            if (!line.trim().isEmpty()) out.add(line.trim());
+        }
+        return out;
+    }
+
+    public void setCardNotes(java.util.List<String> notes) {
+        StringBuilder b = new StringBuilder();
+        for (String n : notes) {
+            String t = n == null ? "" : n.replace('\n', ' ').trim();
+            if (t.isEmpty()) continue;
+            if (b.length() > 0) b.append('\n');
+            b.append(t);
+        }
+        prefs.edit().putString(KEY_CARD_NOTES, b.toString()).apply();
+    }
+
+    /** Bugün (Pasifik günü) gönderilen YZ isteği sayısı. */
+    public int getAiUsageToday(long now) {
+        String day = AiQuota.pacificDay(now);
+        return day.equals(prefs.getString(KEY_AI_USAGE_DAY, "")) ? prefs.getInt(KEY_AI_USAGE_COUNT, 0) : 0;
+    }
+
+    public synchronized void addAiUsage(long now) {
+        String day = AiQuota.pacificDay(now);
+        int n = day.equals(prefs.getString(KEY_AI_USAGE_DAY, "")) ? prefs.getInt(KEY_AI_USAGE_COUNT, 0) : 0;
+        prefs.edit().putString(KEY_AI_USAGE_DAY, day).putInt(KEY_AI_USAGE_COUNT, n + 1).apply();
+    }
+
+    /** Kota doldu: bu ana kadar istek gönderilmez (0 = engel yok). */
+    public long getAiBlockedUntil() {
+        return prefs.getLong(KEY_AI_BLOCKED_UNTIL, 0L);
+    }
+
+    public void setAiBlockedUntil(long millis) {
+        prefs.edit().putLong(KEY_AI_BLOCKED_UNTIL, millis).apply();
+    }
+
+    /** Son YZ hatası (Ayarlar'da gösterilir: "Anahtar geçersiz" gibi); null = yok. */
+    @Nullable
+    public String getAiLastError() {
+        return prefs.getString(KEY_AI_LAST_ERROR, null);
+    }
+
+    public void setAiLastError(@Nullable String kind) {
+        if (kind == null) prefs.edit().remove(KEY_AI_LAST_ERROR).apply();
+        else prefs.edit().putString(KEY_AI_LAST_ERROR, kind).apply();
+    }
+
+    @Nullable
+    public String getAiLastModel() {
+        return prefs.getString(KEY_AI_LAST_MODEL, null);
+    }
+
+    public void setAiLastModel(String model) {
+        prefs.edit().putString(KEY_AI_LAST_MODEL, model).apply();
+    }
 }

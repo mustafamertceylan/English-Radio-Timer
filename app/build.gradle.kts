@@ -60,6 +60,8 @@ dependencies {
     implementation(libs.activity)
     implementation(libs.constraintlayout)
     testImplementation(libs.junit)
+    // Tur 6: android.jar'daki org.json JVM testlerinde çalışmaz (stub); testlerde gerçek uygulama
+    testImplementation(libs.org.json)
     androidTestImplementation(libs.ext.junit)
     androidTestImplementation(libs.espresso.core)
 }
