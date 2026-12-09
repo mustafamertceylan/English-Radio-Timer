@@ -354,7 +354,7 @@
     <string name="a11y_open_calendar">takvimi aç</string>
     <!-- A10: mini oynatıcı -->
     <string name="mini_status_now_playing">%1$s · %2$s</string>
-    <string name="cd_mini_player">Şimdi çalıyor: %1$s, %2$s</string>
+    <string name="cd_mini_player">Oynatıcı: %1$s, %2$s</string>
     <string name="a11y_open_player">oynatıcıyı aç</string>
     <string name="a11y_open_radio">radyo listesini aç</string>
     <!-- Faz A-b -->

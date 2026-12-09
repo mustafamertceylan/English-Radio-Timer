@@ -112,3 +112,20 @@ Doğrulama: emülatör (API 34, debug) — normal bitişte koruma devreye girmed
 | — | **Hata değil:** emülatör ANR'ları ortam kaynaklı (aynı dakikalarda 11 süreç); V7-06 emülatör sürecinin düşmesi. "Uygulama açıkken open_player+autoplay çalmıyor" bulgusu `am start`'ın bayraksız testinden doğdu; gerçek bildirim bayraklarıyla (`SINGLE_TOP|CLEAR_TOP`) onNewIntent → openEpisode → çalma doğrulandı. | PM |
 
 Doğrulama: 276 test, lint 0 hata. Redmi (release): izin ucunun sağına dokunuş → 21:45'e atlama, son 5 sn çalınıp normal tamamlanma; çalarken geriye dokun-atla → vurgu anında hedefte, ilk satır görünür, geri çekilme yok; kredisiz tamamlanmada kapsam (%10) korunuyor; podcast sayfası çalarken 10 sn'de 22 kare, ana ekranda 20 (duraklatılmışken 0); bildirim/medya oturumu duraklatmada senkron; bildirim bayraklarıyla açık uygulamada bölüm açma + çalma. Backlog: her atlamada megaphone'a yeni istek (ResolvingDataSource ile URL sabitleme, timetoken ~2 sa), bildirimde kapak sıkıştırmasının ana thread'den alınması, `paletteColors` önbelleği, kaydırıcı SEEK'inin iki kez gönderilmesi (change + stopTracking).
+
+## 11. Temizlik ve test turu (2026-12-09, sürüm 1.7.1; ürün sahibi PM önerisini seçti)
+| # | Karar / sonuç |
+|---|---|
+| T1 | **Kaydırıcı çift SEEK (§10 backlog):** dokunuş sürerken (iniş anı dahil) atlama gönderilmez; parmak kalkınca tek SEEK gider (`PodcastPlayerController.seekFromSlider`, aynı hedef 1 sn içinde tekrar gitmez). Telefonda: dokunma 1, sürükleme 1 SEEK (önce sürüklemede 2: iniş noktası + bırakma). Klavye/TalkBack adımları etkilenmez. |
+| T2 | **`paletteColors` önbelleği:** palet + gece modu anahtarıyla; her bildirimde `ContextThemeWrapper` kurulmuyor. |
+| T3 | **Kapak PNG'si ana thread'den çıktı:** ilk metadata kapaksız gider, kapak diskIO'da üretilince metadata yenilenir (telefonda HyperOS kartında "SW" kapağı görüldü). |
+| T4 | Mini oynatıcının TalkBack metni "Şimdi çalıyor: X, Duraklatıldı" çelişkisi → "Oynatıcı: X, durum". |
+| — | **Ertelendi:** megaphone URL sabitleme (F5/K15): kazanç bugün teorik (reklam doldurulmuyor), risk orta. |
+
+Telefonda (Redmi, debug + release 1.7.1) ilk kez denenenler — hepsi geçti:
+- Mobil veride "Geçmiş bölümleri getir" onayı ("Mobil veriyle yaklaşık 6 MB…", Vazgeç'te indirme başlamıyor).
+- "Yalnız Wi-Fi" açıkken mobil veride indirme diyaloğu ([Şimdi indir] [Wi-Fi'yi bekle] [İndirmeyi iptal et]). Not: kullanıcının ayarı kapalı; kapalıyken mobil veriyle doğrudan indiriyor (doğru davranış). Ayar test sonrası eski haline döndü.
+- Uçak modunda indirilmiş NPR bölümü: ses + metin. Bugün yayımlanan bölümde NPR metni henüz yoksa uçak modunda "Metin yüklenemedi" çıkıyor (indirme anında metin hazır değildi; çevrimiçi olunca "NPR metni genelde birkaç saat sonra çıkar").
+- Döndürmede arşiv indirmesine katılım (Short Wave 328 → 1608; yatayda "getiriliyor…", dikeyde "Tüm bölümler yüklendi").
+- Erişilebilirlik yapısı: ana ekran, podcast sekmesi, bölüm listesi, seçenek menüsü, oynatıcı sayfası, takvim, ayarlarda etiketsiz tıklanabilir öğe yok; sayfa açıkken arkadaki ekran erişilebilirlik ağacında gizli (`uiautomator dump --compressed`). **Sesli TalkBack gezintisi hâlâ denenmedi** (eğitim ekranı).
+- Denenmeyen: hatırlatmadaki "Dinlemeye başla" (o gün hedef tuttuğu için hatırlatma gönderilmiyor).

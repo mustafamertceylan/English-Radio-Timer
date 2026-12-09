@@ -8,6 +8,7 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.content.res.Configuration;
 import android.content.res.TypedArray;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -341,6 +342,10 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
             return size() > 32;
         }
     };
+    /** Arka planda üretilmekte olan kapak anahtarları (aynı kapak iki kez üretilmesin). */
+    private final java.util.Set<String> artworkPending = new java.util.HashSet<>();
+    @Nullable private String paletteColorsKey;
+    @Nullable private int[] paletteColorsCache;
     @Nullable private String largeIconKey;
     @Nullable private Bitmap largeIcon;
     // ---- T4: önceki/sonraki istasyon ----
@@ -866,18 +871,33 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
         String key = badge + '|' + colors[0] + '|' + colors[1];
         byte[] cached = artworkCache.get(key);
         if (cached != null) return cached;
-        try {
-            Bitmap bmp = badgeBitmap(badge, colors[0], colors[1], ARTWORK_SIZE_PX);
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            bmp.compress(Bitmap.CompressFormat.PNG, 100, out);
-            bmp.recycle();
-            byte[] data = out.toByteArray();
-            artworkCache.put(key, data);
-            return data;
-        } catch (RuntimeException e) {
-            Log.w(TAG, "Kapak üretilemedi", e);
-            return null;
+        // v1.7.1: PNG sıkıştırması ana thread'i (ilk PLAY anı) bekletmesin; ilk metadata kapaksız gider,
+        // kapak hazır olunca metadata yeniden kurulur.
+        if (artworkPending.add(key)) {
+            final int bg = colors[0];
+            final int fg = colors[1];
+            AppExecutors.diskIO().execute(() -> {
+                byte[] data = null;
+                try {
+                    Bitmap bmp = badgeBitmap(badge, bg, fg, ARTWORK_SIZE_PX);
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    bmp.compress(Bitmap.CompressFormat.PNG, 100, out);
+                    bmp.recycle();
+                    data = out.toByteArray();
+                } catch (RuntimeException e) {
+                    Log.w(TAG, "Kapak üretilemedi", e);
+                }
+                final byte[] result = data;
+                handler.post(() -> {
+                    artworkPending.remove(key);
+                    if (result == null) return;
+                    artworkCache.put(key, result);
+                    lastSessionMetadataKey = null;
+                    syncSession();
+                });
+            });
         }
+        return null;
     }
 
     /** Bildirimin büyük ikonu (Android 12 ve altı şablon); kapakla aynı görünüm, daha küçük. */
@@ -902,6 +922,17 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
 
     /** {primaryContainer, onPrimaryContainer}: ThemeHelper paletinin teması üzerinden çözülür. */
     private int[] paletteColors() {
+        // v1.7.1: her bildirimde ContextThemeWrapper kurulmasın; palet ve gece modu değişince yeniden çözülür.
+        String key = prefs.getPalette() + '|'
+                + (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK);
+        if (key.equals(paletteColorsKey) && paletteColorsCache != null) return paletteColorsCache;
+        int[] colors = resolvePaletteColors();
+        paletteColorsKey = key;
+        paletteColorsCache = colors;
+        return colors;
+    }
+
+    private int[] resolvePaletteColors() {
         int bg = 0xFFCCE8E0;
         int fg = 0xFF00201A;
         try {
