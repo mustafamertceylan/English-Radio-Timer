@@ -8,9 +8,12 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.annotation.StringRes;
 import androidx.core.view.ViewCompat;
 import androidx.recyclerview.widget.RecyclerView;
+
+import com.google.android.material.progressindicator.CircularProgressIndicator;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -38,11 +41,15 @@ public class PodcastShowAdapter extends RecyclerView.Adapter<RecyclerView.ViewHo
         @Nullable final Episode latest;
         @Nullable final Episode resume;
         final boolean isNew;
+        /** v1.7.0: dizinin dinlenme özeti (null = henüz bilinmiyor). */
+        @Nullable final ShowProgress progress;
 
-        public ShowInfo(@Nullable Episode latest, @Nullable Episode resume, boolean isNew) {
+        public ShowInfo(@Nullable Episode latest, @Nullable Episode resume, boolean isNew,
+                        @Nullable ShowProgress progress) {
             this.latest = latest;
             this.resume = resume;
             this.isNew = isNew;
+            this.progress = progress;
         }
     }
 
@@ -199,6 +206,21 @@ public class PodcastShowAdapter extends RecyclerView.Adapter<RecyclerView.ViewHo
                 .append(", ").append(c.getString(show.descRes))
                 .append(", ").append(PlaybackLabels.spoken(c, metaLine(c, show)));
         if (isNew) cd.append(", ").append(c.getString(R.string.show_badge_new));
+        // v1.7.0: minik dinlenme halkası; hiç dinlenmemiş dizide gizli.
+        ShowProgress progress = info != null ? info.progress : null;
+        if (progress != null && progress.done > 0) {
+            boolean complete = progress.isComplete();
+            int color = ContextCompat.getColor(c, complete ? R.color.goal_reached : R.color.accent);
+            h.progressBox.setVisibility(View.VISIBLE);
+            h.progressRing.setProgressCompat(progress.percent(), false);
+            h.progressRing.setIndicatorColor(color);
+            h.progressText.setTextColor(color);
+            h.progressText.setText(complete ? c.getString(R.string.progress_complete_mark)
+                    : c.getString(R.string.percent_value, progress.percent()));
+            cd.append(", ").append(c.getString(R.string.cd_show_progress, progress.done, progress.total));
+        } else {
+            h.progressBox.setVisibility(View.GONE);
+        }
         h.header.setContentDescription(PlaybackLabels.spoken(c, cd)); // V7-03
         h.header.setOnClickListener(v -> listener.onOpenShow(show));
 
@@ -248,6 +270,9 @@ public class PodcastShowAdapter extends RecyclerView.Adapter<RecyclerView.ViewHo
         final View latestRow;
         final TextView latestText;
         final View latestIcon;
+        final View progressBox;
+        final CircularProgressIndicator progressRing;
+        final TextView progressText;
 
         ShowViewHolder(@NonNull View v) {
             super(v);
@@ -261,6 +286,9 @@ public class PodcastShowAdapter extends RecyclerView.Adapter<RecyclerView.ViewHo
             latestRow = v.findViewById(R.id.latestRow);
             latestText = v.findViewById(R.id.latestText);
             latestIcon = v.findViewById(R.id.latestPlayIcon);
+            progressBox = v.findViewById(R.id.showProgressBox);
+            progressRing = v.findViewById(R.id.showProgressRing);
+            progressText = v.findViewById(R.id.showProgressText);
         }
     }
 }

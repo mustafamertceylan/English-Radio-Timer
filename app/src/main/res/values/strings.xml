@@ -176,6 +176,32 @@
     <string name="episode_now_playing">Şu an çalıyor</string>
     <string name="episodes_loading">Bölümler yükleniyor…</string>
     <string name="episodes_empty_filtered">Bu filtreye uyan bölüm yok</string>
+    <!-- Bölüm listesi turu (v1.7.0): dinlenme özeti, liste seçenekleri menüsü, geçmiş bölümler -->
+    <string name="episodes_empty_unplayed">Bu görünümdeki bütün bölümleri dinledin</string>
+    <string name="episodes_progress">%1$d / %2$d bölüm dinlendi</string>
+    <string name="percent_value">%%%1$d</string>
+    <string name="progress_complete_mark">✓</string>
+    <string name="cd_episodes_progress">%2$d bölümden %1$d tanesi dinlendi, yüzde %3$d</string>
+    <string name="cd_show_progress">%2$d bölümden %1$d tanesi dinlendi</string>
+    <string name="episodes_partial_hint">Son %1$d bölüm gösteriliyor · eskileri sağ alttaki menüden getirebilirsin</string>
+    <string name="episodes_archive_loading">Geçmiş bölümler getiriliyor…</string>
+    <string name="episodes_all_loaded">Tüm bölümler yüklendi</string>
+    <string name="archive_added">%1$d eski bölüm eklendi</string>
+    <string name="archive_none_new">Daha eski bölüm bulunamadı</string>
+    <string name="archive_error">Geçmiş bölümler getirilemedi</string>
+    <string name="archive_metered">Mobil veriyle yaklaşık %1$d MB indirilecek. Devam edilsin mi?</string>
+    <string name="archive_metered_ok">İndir</string>
+    <string name="cd_list_options">Liste seçenekleri</string>
+    <string name="cd_list_options_active">Liste seçenekleri, %1$s</string>
+    <string name="menu_sort_newest">En yeni önce</string>
+    <string name="menu_sort_oldest">En eski önce</string>
+    <string name="menu_filter_unplayed">Yalnız dinlenmemişler</string>
+    <string name="menu_fetch_archive">Geçmiş bölümleri getir (~%1$d MB)</string>
+    <string name="view_note">Görünüm: %1$s</string>
+    <string name="view_part_oldest">en eski önce</string>
+    <string name="view_part_unplayed">yalnız dinlenmemişler</string>
+    <string name="view_part_transcript">yalnız metinli</string>
+    <string name="view_part_downloaded">indirilenler</string>
     <string name="episode_not_found">Bölüm bulunamadı</string>
     <string name="feed_error">Bölümler yüklenemedi</string>
     <string name="feed_retry">Tekrar dene</string>
@@ -328,7 +354,7 @@
     <string name="a11y_open_calendar">takvimi aç</string>
     <!-- A10: mini oynatıcı -->
     <string name="mini_status_now_playing">%1$s · %2$s</string>
-    <string name="cd_mini_player">Şimdi çalıyor: %1$s, %2$s</string>
+    <string name="cd_mini_player">Oynatıcı: %1$s, %2$s</string>
     <string name="a11y_open_player">oynatıcıyı aç</string>
     <string name="a11y_open_radio">radyo listesini aç</string>
     <!-- Faz A-b -->

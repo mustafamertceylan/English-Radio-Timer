@@ -51,6 +51,14 @@ public final class PodcastRepository {
     private final Map<String, Episode> byId = new ConcurrentHashMap<>();
     /** showId ⇒ süren feed isteğini bekleyen callback'ler (F14). */
     private final Map<String, List<Callback<List<Episode>>>> inFlight = new HashMap<>();
+    /** showId ⇒ süren "Geçmiş bölümleri getir" isteğini bekleyen callback'ler (yalnız ana thread). */
+    private final Map<String, List<Callback<List<Episode>>>> archiveInFlight = new HashMap<>();
+    /** showId ⇒ feed kesik ve arşiv yok: daha eski bölümler getirilebilir. */
+    private final Map<String, Boolean> olderAvailable = new ConcurrentHashMap<>();
+    /** showId ⇒ tam arşiv getirildi. */
+    private final Map<String, Boolean> archived = new ConcurrentHashMap<>();
+    /** Bir dizinin listesi arşivle büyüdüğünde artar; ana ekran önbelleğindeki listeyi yeniden okur. */
+    private volatile int listVersion = 0;
 
     private PodcastRepository(Context app) {
         this.app = app;
@@ -84,10 +92,10 @@ public final class PodcastRepository {
         }
         AppExecutors.diskIO().execute(() -> {
             final PodcastStore.Feed cached = PodcastStore.loadFeed(app, showId);
-            final List<Episode> cachedList = cached != null ? cached.episodes : null;
-            if (cachedList != null) {
-                remember(cachedList);
-                main.post(() -> cb.onResult(cachedList, true, null));
+            if (cached != null) {
+                final List<Episode> shown = withArchive(showId, cached.episodes, cached.truncated);
+                remember(shown);
+                main.post(() -> cb.onResult(shown, true, null));
             }
             boolean stale = cached == null
                     || System.currentTimeMillis() - cached.fetchedAtMillis > FEED_MAX_AGE_MS
@@ -110,34 +118,134 @@ public final class PodcastRepository {
     @WorkerThread
     private void fetchFeed(PodcastShow show, @Nullable PodcastStore.Feed cached) {
         final String showId = show.id;
-        final List<Episode> cachedList = cached != null ? cached.episodes : null;
         final HttpFetcher.Response resp;
         try {
             resp = HttpFetcher.fetchFeed(show.feedUrl, HttpFetcher.feedLimitFor(showId),
                     cached != null ? cached.etag : null, cached != null ? cached.lastModified : null);
         } catch (Exception e) {
             Log.w(TAG, "Feed indirilemedi: " + showId, e);
-            finishFeed(showId, cachedList, true, ERROR_NETWORK);
+            finishFeedFromCache(showId, cached, ERROR_NETWORK);
             return;
         }
-        if (resp.notModified && cachedList != null) {
+        if (resp.notModified && cached != null) {
             AppExecutors.diskIO().execute(() -> {
-                PodcastStore.saveFeed(app, showId, cachedList, System.currentTimeMillis(),
-                        resp.etag, resp.lastModified);
-                finishFeed(showId, cachedList, false, null);
+                PodcastStore.saveFeed(app, showId, cached.episodes, System.currentTimeMillis(),
+                        resp.etag, resp.lastModified, cached.truncated);
+                List<Episode> shown = withArchive(showId, cached.episodes, cached.truncated);
+                finishFeed(showId, shown, false, null);
             });
             return;
         }
         List<Episode> fresh = RssParser.parse(resp.body, show);
         if (fresh.isEmpty()) {
-            finishFeed(showId, cachedList, true, ERROR_PARSE);
+            finishFeedFromCache(showId, cached, ERROR_PARSE);
             return;
         }
         final List<Episode> list = Collections.unmodifiableList(new ArrayList<>(fresh));
-        remember(list);
         AppExecutors.diskIO().execute(() -> {
-            PodcastStore.saveFeed(app, showId, list, System.currentTimeMillis(), resp.etag, resp.lastModified);
-            finishFeed(showId, list, false, null);
+            PodcastStore.saveFeed(app, showId, list, System.currentTimeMillis(), resp.etag, resp.lastModified,
+                    resp.truncated);
+            // Arşiv diskIO'da (sıralı) okunur: aynı anda süren "Geçmiş bölümleri getir" kaydı kaybolmaz.
+            List<Episode> shown = withArchive(showId, list, resp.truncated);
+            remember(shown);
+            finishFeed(showId, shown, false, null);
+        });
+    }
+
+    /** Ağ/ayrıştırma hatası: elde önbellek varsa arşivle birleştirilmiş hâli döner. */
+    private void finishFeedFromCache(String showId, @Nullable PodcastStore.Feed cached, String error) {
+        if (cached == null) {
+            finishFeed(showId, null, true, error);
+            return;
+        }
+        AppExecutors.diskIO().execute(() ->
+                finishFeed(showId, withArchive(showId, cached.episodes, cached.truncated), true, error));
+    }
+
+    /**
+     * Feed listesine getirilmiş arşivdeki (feed'de olmayan) bölümleri ekler ve "daha eski bölüm var" bilgisini
+     * günceller. YALNIZ diskIO'da.
+     */
+    @WorkerThread
+    private List<Episode> withArchive(String showId, List<Episode> feed, boolean truncated) {
+        List<Episode> archive = PodcastStore.loadArchive(app, showId);
+        boolean hasArchive = archive != null && !archive.isEmpty();
+        archived.put(showId, hasArchive);
+        olderAvailable.put(showId, truncated && !hasArchive);
+        if (!hasArchive) return feed;
+        return Collections.unmodifiableList(ShowProgress.merge(feed, archive));
+    }
+
+    /** Feed kesik ve tam arşiv henüz getirilmedi (son yüklemeye göre). Ana thread'de güvenli. */
+    public boolean hasOlderEpisodes(String showId) {
+        return Boolean.TRUE.equals(olderAvailable.get(showId));
+    }
+
+    /** Dizinin tam arşivi getirildi (son yüklemeye göre). */
+    public boolean hasArchive(String showId) {
+        return Boolean.TRUE.equals(archived.get(showId));
+    }
+
+    public boolean isArchiveLoading(String showId) {
+        return archiveInFlight.containsKey(showId);
+    }
+
+    /** Arşiv getirildikçe artar; listeleri önbellekte tutan ekranlar karşılaştırır. */
+    public int listVersion() {
+        return listVersion;
+    }
+
+    /**
+     * "Geçmiş bölümleri getir": feed'in tamamını (boyut sınırı {@link HttpFetcher#MAX_ARCHIVE_BYTES}) indirir,
+     * arşiv dosyasına yazar ve feed ile birleştirilmiş listeyi döner. Süren istek varsa ona katılır.
+     * YALNIZ ana thread'den çağrılır; callback ana thread'de.
+     */
+    public void loadArchive(final String showId, final Callback<List<Episode>> cb) {
+        final PodcastShow show = PodcastCatalog.find(showId);
+        if (show == null) {
+            main.post(() -> cb.onResult(null, false, ERROR_UNKNOWN_SHOW));
+            return;
+        }
+        List<Callback<List<Episode>>> waiting = archiveInFlight.get(showId);
+        if (waiting != null) {
+            waiting.add(cb);
+            return;
+        }
+        waiting = new ArrayList<>();
+        waiting.add(cb);
+        archiveInFlight.put(showId, waiting);
+        AppExecutors.networkIO().execute(() -> {
+            final List<Episode> full;
+            try {
+                HttpFetcher.Response resp = HttpFetcher.fetchFeed(show.feedUrl, HttpFetcher.MAX_ARCHIVE_BYTES,
+                        null, null);
+                full = RssParser.parse(resp.body, show);
+            } catch (Exception | OutOfMemoryError e) {
+                Log.w(TAG, "Arşiv indirilemedi: " + showId, e);
+                finishArchive(showId, null, e instanceof OutOfMemoryError ? ERROR_PARSE : ERROR_NETWORK);
+                return;
+            }
+            if (full.isEmpty()) {
+                finishArchive(showId, null, ERROR_PARSE);
+                return;
+            }
+            AppExecutors.diskIO().execute(() -> {
+                PodcastStore.saveArchive(app, showId, full);
+                PodcastStore.Feed feed = PodcastStore.loadFeed(app, showId);
+                List<Episode> base = feed != null ? feed.episodes : Collections.<Episode>emptyList();
+                List<Episode> shown = withArchive(showId, base, feed != null && feed.truncated);
+                remember(shown);
+                listVersion++;
+                finishArchive(showId, shown, null);
+            });
+        });
+    }
+
+    private void finishArchive(String showId, @Nullable List<Episode> data, @Nullable String error) {
+        main.post(() -> {
+            List<Callback<List<Episode>>> waiting = archiveInFlight.remove(showId);
+            if (waiting == null) return;
+            for (Callback<List<Episode>> c : waiting) c.onResult(data, false, error);
         });
     }
 

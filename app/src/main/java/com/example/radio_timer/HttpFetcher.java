@@ -24,6 +24,8 @@ public final class HttpFetcher {
     /** Çok büyük feed'li diziler (SEND ~10 MB, Short Wave ~6 MB): ilk 1,5 MB yeterince bölüm içerir. */
     public static final int MAX_FEED_BYTES_LARGE = 1536 * 1024;
     public static final int MAX_HTML_BYTES = 2 * 1024 * 1024;
+    /** "Geçmiş bölümleri getir": kesilen feed'in tamamı (SEND ~10 MB, Short Wave ~6 MB; açılmış veri). */
+    public static final int MAX_ARCHIVE_BYTES = 24 * 1024 * 1024;
     private static final String USER_AGENT = "RadioTimer/1.0 (Android)";
     private static final int MAX_REDIRECTS = 5;
 
@@ -33,12 +35,20 @@ public final class HttpFetcher {
         @Nullable public final String body;
         @Nullable public final String etag;
         @Nullable public final String lastModified;
+        /** Gövde boyut sınırında kesildi (feed modu): feed'de gösterilenden eski bölümler var. */
+        public final boolean truncated;
 
         Response(boolean notModified, @Nullable String body, @Nullable String etag, @Nullable String lastModified) {
+            this(notModified, body, etag, lastModified, false);
+        }
+
+        Response(boolean notModified, @Nullable String body, @Nullable String etag, @Nullable String lastModified,
+                 boolean truncated) {
             this.notModified = notModified;
             this.body = body;
             this.etag = etag;
             this.lastModified = lastModified;
+            this.truncated = truncated;
         }
     }
 
@@ -48,6 +58,13 @@ public final class HttpFetcher {
     public static int feedLimitFor(@Nullable String showId) {
         return PodcastShow.ID_SEND.equals(showId) || PodcastShow.ID_SW.equals(showId)
                 ? MAX_FEED_BYTES_LARGE : MAX_FEED_BYTES;
+    }
+
+    /** Geçmiş bölümler indirmesinin yaklaşık boyutu (MB), kullanıcıya gösterilir. */
+    public static int archiveSizeMbFor(@Nullable String showId) {
+        if (PodcastShow.ID_SEND.equals(showId)) return 10;
+        if (PodcastShow.ID_SW.equals(showId)) return 6;
+        return 5;
     }
 
     /**
@@ -104,9 +121,10 @@ public final class HttpFetcher {
                 Charset charset = charsetOf(conn.getContentType());
                 try (InputStream raw = conn.getInputStream();
                      InputStream in = gzip ? new GZIPInputStream(raw) : raw) {
-                    String body = new String(readLimited(in, maxBytes, truncate), charset);
+                    byte[] bytes = readLimited(in, maxBytes, truncate);
+                    String body = new String(bytes, charset);
                     return new Response(false, body, conn.getHeaderField("ETag"),
-                            conn.getHeaderField("Last-Modified"));
+                            conn.getHeaderField("Last-Modified"), truncate && bytes.length >= maxBytes);
                 }
             } finally {
                 conn.disconnect();

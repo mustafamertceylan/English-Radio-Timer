@@ -85,6 +85,8 @@ public class MainActivity extends AppCompatActivity {
     private RecyclerView stationRecyclerView;
     private PodcastShowAdapter podcastShowAdapter;
     private boolean podcastLatestLoaded = false;
+    /** D5: bölüm listesinde geçmiş bölümler getirilince kartların paydası yenilensin. */
+    private int podcastListVersion = -1;
 
     // ===== Tur 4c: bölgeler, "şu an çalan", podcast kısayolları =====
     private static final long NEW_EPISODE_WINDOW_MS = 7L * 24 * 60 * 60 * 1000;
@@ -534,7 +536,10 @@ public class MainActivity extends AppCompatActivity {
         lastGoalReached = null;
         refreshStationList();
         applyUserLevelOrder();
-        if (stationRecyclerView.getAdapter() == podcastShowAdapter) loadPodcastStates();
+        if (stationRecyclerView.getAdapter() == podcastShowAdapter) {
+            loadLatestEpisodes(); // yalnız arşiv getirildiyse yeniden okur (listVersion)
+            loadPodcastStates();
+        }
         showInitialState();
         requestServiceState();
         loadStreak();
@@ -710,9 +715,10 @@ public class MainActivity extends AppCompatActivity {
      * aynı anda en çok 2 istek). Callback iki kez gelebilir (önbellek, ardından ağ).
      */
     private void loadLatestEpisodes() {
-        if (podcastLatestLoaded) return;
-        podcastLatestLoaded = true;
         PodcastRepository repo = PodcastRepository.get(this);
+        if (podcastLatestLoaded && podcastListVersion == repo.listVersion()) return;
+        podcastLatestLoaded = true;
+        podcastListVersion = repo.listVersion();
         for (PodcastShow show : PodcastCatalog.all()) {
             final String id = show.id;
             repo.loadEpisodes(id, false, (data, fromCache, error) -> {
@@ -780,7 +786,8 @@ public class MainActivity extends AppCompatActivity {
             isNew = newest.pubDateMillis > 0 && age >= 0 && age <= NEW_EPISODE_WINDOW_MS
                     && states.get(newest.id) == null;
         }
-        podcastShowAdapter.setInfo(showId, new PodcastShowAdapter.ShowInfo(latest, resume, isNew));
+        ShowProgress progress = states != null ? ShowProgress.compute(sorted, states) : null;
+        podcastShowAdapter.setInfo(showId, new PodcastShowAdapter.ShowInfo(latest, resume, isNew, progress));
     }
 
     // ===== Tur 4: bölüm modunda Bugün kartındaki kredi satırı =====

@@ -45,28 +45,102 @@
         tools:text="UK · Senkron metin · Yaklaşık A2–B1 · ~7 dk
 Günün haberleri yavaş ve sade İngilizceyle" />
 
-    <com.google.android.material.chip.ChipGroup
-        android:id="@+id/filterGroup"
+<!-- v1.7.0: dinlenme özeti (halka + "41 / 227 bölüm dinlendi"); filtreler sağ alttaki menüde -->
+    <LinearLayout
+        android:id="@+id/progressRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/bg_progress_row"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="12dp"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <FrameLayout
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:importantForAccessibility="noHideDescendants">
+
+            <com.google.android.material.progressindicator.CircularProgressIndicator
+                android:id="@+id/progressRing"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:max="100"
+                app:indicatorColor="?attr/colorPrimary"
+                app:indicatorSize="48dp"
+                app:trackColor="@color/progress_track"
+                app:trackCornerRadius="2dp"
+                app:trackThickness="4dp"
+                tools:progress="18" />
+
+            <TextView
+                android:id="@+id/progressPercent"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:textColor="?attr/colorPrimary"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                tools:text="%18" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:importantForAccessibility="noHideDescendants"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/progressTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                tools:text="41 / 227 bölüm dinlendi" />
+
+            <TextView
+                android:id="@+id/progressSubtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="13sp"
+                android:visibility="gone"
+                tools:text="Son 227 bölüm gösteriliyor · eskileri sağ alttaki menüden getirebilirsin"
+                tools:visibility="visible" />
+
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/archiveProgress"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:indeterminate="true"
+                android:visibility="gone"
+                app:indicatorColor="?attr/colorPrimary"
+                app:trackColor="@color/progress_track" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Etkin sıralama/filtreler (menü kapalıyken görünür kalsın diye) -->
+    <TextView
+        android:id="@+id/viewNote"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:paddingHorizontal="16dp"
         android:paddingTop="8dp"
-        app:chipSpacingHorizontal="8dp">
-
-        <com.google.android.material.chip.Chip
-            android:id="@+id/chipTranscriptOnly"
-            style="@style/Widget.RadioTimer.Chip.Filter"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/filter_transcript_only" />
-
-        <com.google.android.material.chip.Chip
-            android:id="@+id/chipDownloaded"
-            style="@style/Widget.RadioTimer.Chip.Filter"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/filter_downloaded" />
-    </com.google.android.material.chip.ChipGroup>
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:textSize="12sp"
+        android:visibility="gone"
+        tools:text="Görünüm: en eski önce · yalnız dinlenmemişler"
+        tools:visibility="visible" />
 
     <!-- Ağ yok / feed yenilenemedi -->
     <TextView
@@ -101,6 +175,18 @@ Günün haberleri yavaş ve sade İngilizceyle" />
             android:paddingTop="8dp"
             android:paddingBottom="16dp"
             app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
+
+        <!-- v1.7.0: liste seçenekleri (sıralama, filtreler, geçmiş bölümler); alt boşluğu koddan -->
+        <com.google.android.material.floatingactionbutton.FloatingActionButton
+            android:id="@+id/listOptionsFab"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="16dp"
+            android:contentDescription="@string/cd_list_options"
+            android:visibility="gone"
+            app:srcCompat="@drawable/ic_tune"
+            tools:visibility="visible" />
 
         <!-- Yükleniyor / boş / hata durumu -->
         <LinearLayout

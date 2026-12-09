@@ -793,12 +793,40 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
                 .putExtra(RadioService.EXTRA_PLAY, true));
     }
 
+    private long lastSliderSeekMs = -1L;
+    private long lastSliderSeekAt;
+    private boolean sliderTouching;
+    private boolean touchSeekPending;
+
+    @SuppressLint("ClickableViewAccessibility") // dinleyici yalnız gözler (false döner), tıklama Slider'da
     private void setupSlider() {
         seekSlider.setLabelFormatter(value -> TimeFormatter.formatMinSec((long) (value * 1000L)));
         seekSlider.addOnChangeListener((slider, value, fromUser) -> {
             if (updatingSlider || !fromUser) return;
             positionText.setText(TimeFormatter.formatMinSec((long) (value * 1000L)));
-            if (!userSeeking) seekTo((long) (value * 1000L));
+            // v1.7.1: dokunuş sürerken (iniş anı dahil) atlanmaz; parmak kalkınca tek SEEK gider.
+            if (sliderTouching || userSeeking) {
+                touchSeekPending = true;
+                return;
+            }
+            seekFromSlider((long) (value * 1000L));
+        });
+        seekSlider.setOnTouchListener((v, event) -> {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                sliderTouching = true;
+                touchSeekPending = false;
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                // Slider kendi UP işlemesini (değer + onStopTrackingTouch) bu dinleyiciden sonra yapar.
+                v.post(() -> {
+                    sliderTouching = false;
+                    if (touchSeekPending) {
+                        touchSeekPending = false;
+                        seekFromSlider((long) (seekSlider.getValue() * 1000L));
+                    }
+                });
+            }
+            return false;
         });
         seekSlider.addOnSliderTouchListener(new Slider.OnSliderTouchListener() {
             @Override
@@ -809,9 +837,25 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
             @Override
             public void onStopTrackingTouch(@NonNull Slider slider) {
                 userSeeking = false;
-                seekTo((long) (slider.getValue() * 1000L));
+                if (sliderTouching) {
+                    touchSeekPending = true;
+                } else {
+                    seekFromSlider((long) (slider.getValue() * 1000L));
+                }
             }
         });
+    }
+
+    /**
+     * v1.7.1: kaydırıcı aynı dokunuş için hem onChange hem onStopTrackingTouch ile atlayabiliyordu (çift SEEK).
+     * Aynı hedef 1 sn içinde ikinci kez gönderilmez; klavye/TalkBack adımları farklı hedef olduğu için geçer.
+     */
+    private void seekFromSlider(long ms) {
+        long now = SystemClock.elapsedRealtime();
+        if (ms == lastSliderSeekMs && now - lastSliderSeekAt < 1000L) return;
+        lastSliderSeekMs = ms;
+        lastSliderSeekAt = now;
+        seekTo(ms);
     }
 
     private static int speedIndex(float speed) {
