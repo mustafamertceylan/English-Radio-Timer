@@ -71,4 +71,12 @@ public class CardJsonTest {
         assertTrue(CardJson.mnemonics("{bozuk").isEmpty());
         assertEquals("", CardJson.meaning(null));
     }
+
+    @Test
+    public void stripSpeaker() {
+        assertEquals("Have you ever been to a party?", CardJson.stripSpeaker("Barber: Have you ever been to a party?"));
+        assertEquals("Hi there.", CardJson.stripSpeaker("Regina G. Barber: Hi there."));
+        assertEquals("No speaker here: fine.", CardJson.stripSpeaker("No speaker here: fine."));
+        assertEquals("", CardJson.stripSpeaker(null));
+    }
 }

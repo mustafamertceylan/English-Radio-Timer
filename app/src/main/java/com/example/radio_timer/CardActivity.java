@@ -289,7 +289,7 @@ public class CardActivity extends AppCompatActivity implements CardBackBinder.Li
 
     private void confirmDelete() {
         new MaterialAlertDialogBuilder(this)
-                .setMessage(R.string.card_delete)
+                .setMessage(getString(R.string.card_delete_confirm, view != null ? view.card.display : ""))
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.card_delete, (d, w) -> AppExecutors.diskIO().execute(() -> {
                     WordStore.deleteCard(this, cardId);

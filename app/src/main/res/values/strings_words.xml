@@ -121,6 +121,7 @@
     <string name="card_retry">Yeniden dene</string>
     <string name="card_delete">Kartı sil</string>
     <string name="card_mark_known">Biliyorum, defterden çıkar</string>
+    <string name="card_delete_confirm">“%1$s” kartı ve sürümleri silinsin mi?</string>
     <string name="card_deleted">Kart silindi</string>
     <string name="card_hint_menus">Her bölümün ⋮ menüsünde: yeniden yaz · elle düzenle · önceki sürüm. Elle düzenlenen alan, o bölüm yeniden yazdırılana kadar değişmez.</string>
 

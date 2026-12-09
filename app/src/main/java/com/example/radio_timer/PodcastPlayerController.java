@@ -1705,7 +1705,8 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
         final long startMs = start;
         final android.content.Context app = activity.getApplicationContext();
         AppExecutors.diskIO().execute(() -> {
-            WordStore.AddResult r = WordStore.addManual(app, sel.word, sel.sentence, show, ep, title, startMs);
+            WordStore.AddResult r = WordStore.addManual(app, sel.word, CardJson.stripSpeaker(sel.sentence),
+                    show, ep, title, startMs);
             if (r == null) return;
             if (!r.existed) WordJobRunner.kick(app);
             final boolean hasKey = ApiKeyStore.hasKey(app);

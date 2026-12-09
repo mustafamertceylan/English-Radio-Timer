@@ -149,6 +149,17 @@ public final class CardJson {
         return out;
     }
 
+    private static final java.util.regex.Pattern SPEAKER =
+            java.util.regex.Pattern.compile("^\\s*(?:[A-Z][A-Za-z.'’-]*\\s){0,3}[A-Z][A-Za-z.'’-]*:\\s+");
+
+    /** Metin cümlesinin başındaki konuşmacı adını atar ("Regina G. Barber: Have…" → "Have…"). */
+    @NonNull
+    public static String stripSpeaker(@Nullable String sentence) {
+        if (sentence == null) return "";
+        String out = SPEAKER.matcher(sentence).replaceFirst("");
+        return out.isEmpty() ? sentence.trim() : out.trim();
+    }
+
     /** Küçük harf, tek boşluk, baştaki/sondaki noktalama yok. */
     @NonNull
     public static String normalizeLemma(@Nullable String s) {
