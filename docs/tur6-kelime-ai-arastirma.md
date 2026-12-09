@@ -1,6 +1,6 @@
 # Tur 6 — Yapay zekâ destekli kelime kartları: araştırma ve öneri
 
-Tarih: 2026-12-09. Durum: **taslak, ürün sahibinin kararı bekleniyor** (kod yazılmadı).
+Tarih: 2026-12-09. Durum: **taslak, ürün sahibinin kararı bekleniyor** (kod yazılmadı). Ürün sahibi kartın arka yüzü önerisini (§3) beğendi; sağlayıcı olarak ücretsiz seçenek istiyor (§6.5).
 
 ## 0. Ürün sahibinin geri bildirimi (ilk ön gösterime)
 
@@ -126,6 +126,25 @@ Gönderilen yalnız kelime, podcast cümlesi ve bölüm metnidir (kamuya açık 
 - İstekler `networkIO` üzerinden; sıra `ai_jobs` tablosunda tutulur. Uygulama kapanırsa iş kaybolmaz. Wi-Fi tercihine uyulur; ölçülü ağda istek küçük olduğu için sorulmaz.
 - Hata ya da zaman aşımında yeniden denenir. Kart "hazırlanamadı · yeniden dene" olarak kalır, tekrarı engellemez.
 
+### 6.5 Ücretsiz seçenekler (ürün sahibinin ilk tercihi: ücretsiz)
+
+Araştırma 2026-12-09'da yapıldı. Ücretsiz kotalar sık değişiyor ve kaynaklar birbirini tutmuyor; sayılar anahtar alındıktan sonra AI Studio'da doğrulanmalı.
+
+| Seçenek | Durum | Değerlendirme |
+|---|---|---|
+| **Gemini API ücretsiz katmanı** (Google AI Studio anahtarı, faturalama hesabı yok) | Var. 2026 sonu üçüncü taraf ölçümleri: Flash modellerinde ~20 istek/gün, Flash-Lite'ta ~500 istek/gün, Pro modelleri ücretsiz değil. Kota proje başına, gece yarısı Pasifik saatinde (TR 11:00) sıfırlanıyor. | **Önerilen.** Faturalama bağlanmadığı için para çekilemez. Ücretsiz katmanda gönderilen içerik Google'ın ürün geliştirmesinde kullanılabilir; bizim içerik kamuya açık podcast metni olduğu için kabul edilebilir. |
+| Google arama "AI Mode", Gemini uygulaması | Tüketici ürünü, API'si yok. | Uygulamadan kullanılamaz. |
+| Telefonda çalışan Gemini Nano (ML Kit Prompt API) | Yalnız listedeki cihazlarda (Pixel 10, bazı Samsung/vivo, Xiaomi 14T Pro/15/17 serisi). | Redmi `23021RAAEG` listede yok. |
+| Telefona model indirme (Gemma, MediaPipe) | Mümkün, internetsiz çalışır. | Yüzlerce MB–birkaç GB indirme ve zayıf Türkçe yaratıcılık (hafıza ipucu). Önerilmez. |
+| OpenRouter `:free` modelleri, Groq, Mistral Experiment, Cerebras, GitHub Models | Ücretsiz, kotalı (ör. OpenRouter ~50 istek/gün kredisiz). Modeller sık kaldırılıyor; çoğunda içerik eğitimde kullanılabilir. | Yedek sağlayıcı olarak uygun. |
+| Ücretsiz sözlük verisi: Tatoeba (İng–Tr cümle çiftleri, CC BY), Wiktionary/kaikki (çeviri, türetilmiş kelimeler, CC BY-SA) | İnternetsiz, sınırsız, uydurma riski yok. | Hafıza ipucu ve bağlamdaki anlam için yine YZ gerekir. İleride "gerçek örnek cümle" katmanı olarak eklenebilir. |
+
+**Kotaya göre tasarım değişikliği.** Kelime başına bir istek yerine **bölüm başına tek istek** atılır: seçim ve o bölümün 6–10 kartı aynı yanıtta gelir. Günde 2 bölüm ≈ 2 istek eder; böylece Flash'in ~20/gün kotası bile yeter. Elle eklenen kelimeler gün içinde biriktirilip tek istekte gönderilebilir. Kalan istekler yeniden yazdırmalar için kullanılır.
+
+Kota dolarsa işler `ai_jobs` sırasında bekler ve kota sıfırlanınca (TR 11:00) kendiliğinden gönderilir. Uygulama günlük sayacı gösterir: "Bugün 3/20 YZ isteği".
+
+**Sağlayıcıdan bağımsız katman.** Yönerge ve JSON şeması ortaktır. Sağlayıcı (Gemini / OpenRouter / ileride ücretli Claude) Ayarlar'dan seçilir. Ücretsiz katman kalkarsa ya da kalite yetmezse yalnız sağlayıcı değişir.
+
 ## 7. Veri modeli (Room v2, gerçek Migration ile)
 
 | Tablo | Alanlar (özet) |
@@ -152,8 +171,8 @@ Aralıklar için iki seçenek var:
 
 ## 9. Ürün sahibine sorular
 
-1. **Model:** 20 kelimelik deneme ile karşılaştırma yapalım mı? Maliyeti birkaç sentin altında, senin anahtarınla. Yoksa doğrudan bir model mi seçmek istersin?
-2. **API anahtarı:** Ayarlara kendi anahtarını girme yolu uygun mu?
+1. ~~Model~~ → Ürün sahibi **ücretsizi** tercih etti (2026-12-09): Gemini API ücretsiz katmanı + sağlayıcıdan bağımsız katman. Kalite, 20 kelimelik denemeyle ücretsiz modeller (Gemini Flash / Flash-Lite, gerekirse bir OpenRouter modeli) arasında ölçülecek.
+2. **API anahtarı:** Google AI Studio'dan (faturalama bağlamadan) alınan anahtar Ayarlar'a girilecek.
 3. **Otomatik ekleme:** "Gelen kutusu + Biliyorum ile ele" mi, yoksa doğrudan deftere mi? Günlük yeni kart sınırı kaç olsun (öneri 10)?
 4. **Tetik:** Kelimeler bölüm **tamamlanınca** mı çıkarılsın, yoksa bölüm açılınca mı (dinlerken metinde altı çizili görünür)?
 5. **Aralıklar:** merdiven (öneri) mi, FSRS mi?
