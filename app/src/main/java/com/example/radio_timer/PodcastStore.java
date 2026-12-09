@@ -177,7 +177,10 @@ public final class PodcastStore {
         try {
             JSONObject o = new JSONObject(json);
             return new Feed(episodesFromJson(o, showId), o.optLong("fetchedAt"), optStringOrNull(o, "etag"),
-                    optStringOrNull(o, "lastMod"), o.optBoolean("trunc", false));
+                    optStringOrNull(o, "lastMod"),
+                    // v1.7.0 öncesi önbellekte bilgi yok: kesme sınırı küçük dizilerde (send, sw) kesik say.
+                    o.has("trunc") ? o.optBoolean("trunc", false)
+                            : HttpFetcher.feedLimitFor(showId) == HttpFetcher.MAX_FEED_BYTES_LARGE);
         } catch (JSONException e) {
             Log.w(TAG, "Feed önbelleği bozuk: " + showId, e);
             return null;
