@@ -80,6 +80,8 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
     static final int MENU_TEXT_SMALLER = 102;
     static final int MENU_TRANSCRIPT = 103;
     static final int MENU_WEB = 104;
+    static final int MENU_NOTEBOOK = 105;
+    static final int MENU_INBOX = 106;
 
     private static final String SAVED_KEY = "podcast_player";
     private static final String STATE_FOLLOWING = "following";
@@ -265,6 +267,7 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
             selectionActive = active;
             host.onSelectionModeChanged(active);
         });
+        selectionCallback.setListener(this::onAddWord);
         transcriptText.setCustomSelectionActionModeCallback(selectionCallback);
         transcriptText.setContentDescription(null);
         ViewCompat.setAccessibilityHeading(titleText, true);
@@ -1040,6 +1043,9 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
         menu.add(0, MENU_TRANSCRIPT, 2, visible ? R.string.cd_transcript_hide : R.string.cd_transcript_show);
         String page = episode != null ? episode.pageUrl : null;
         if (page != null && page.startsWith("https://")) menu.add(0, MENU_WEB, 3, R.string.open_web);
+        // Tur 6: kelime ekranları (yeni düğme yerine menü)
+        menu.add(0, MENU_INBOX, 4, R.string.menu_inbox);
+        menu.add(0, MENU_NOTEBOOK, 5, R.string.menu_notebook);
     }
 
     /** @param token menü açıldığındaki {@link #menuToken()}; bölüm değiştiyse madde yok sayılır. */
@@ -1057,6 +1063,12 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
                 return true;
             case MENU_WEB:
                 if (episode != null && episode.pageUrl != null) openWeb(episode.pageUrl);
+                return true;
+            case MENU_INBOX:
+                activity.startActivity(new android.content.Intent(activity, InboxActivity.class));
+                return true;
+            case MENU_NOTEBOOK:
+                activity.startActivity(new android.content.Intent(activity, NotebookActivity.class));
                 return true;
             default:
                 return false;
@@ -1613,7 +1625,11 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
                 setEpisode(show, nextEp.id, false);
             });
         });
+        final String wordsEpisode = episodeId;
+        final androidx.lifecycle.Observer<Integer> wordsObserver = n -> renderDoneWords(content, wordsEpisode, dialog);
+        if (wordsEpisode != null) WordStore.changes().observe(activity, wordsObserver);
         dialog.setOnDismissListener(d -> {
+            WordStore.changes().removeObserver(wordsObserver);
             if (doneDialog == dialog) {
                 doneDialog = null;
                 doneTitle = null;
@@ -1624,6 +1640,93 @@ final class PodcastPlayerController implements DefaultLifecycleObserver {
         doneTitle = title;
         dialog.show();
         matchNavigationBar(dialog);
+    }
+
+    /** Tur 6: tamamlanma sayfasındaki kelime satırı (iş durumu diskIO'da okunur). */
+    private void renderDoneWords(@NonNull View content, @Nullable String epId, @NonNull BottomSheetDialog dialog) {
+        if (epId == null) return;
+        final android.content.Context app = activity.getApplicationContext();
+        AppExecutors.diskIO().execute(() -> {
+            WordStore.EpisodeWords w = WordStore.episodeWords(app, epId);
+            activity.runOnUiThread(() -> {
+                if (destroyed || !dialog.isShowing()) return;
+                View row = content.findViewById(R.id.doneWords);
+                TextView title = content.findViewById(R.id.doneWordsTitle);
+                TextView sub = content.findViewById(R.id.doneWordsSub);
+                View review = content.findViewById(R.id.doneWordsReview);
+                review.setOnClickListener(v -> {
+                    dialog.dismiss();
+                    activity.startActivity(new android.content.Intent(activity, InboxActivity.class));
+                });
+                row.setVisibility(View.VISIBLE);
+                review.setVisibility(View.GONE);
+                switch (w.status) {
+                    case WordStore.EpisodeWords.PREPARING:
+                        title.setText(R.string.done_words_preparing);
+                        sub.setText(R.string.done_words_preparing_sub);
+                        break;
+                    case WordStore.EpisodeWords.NEEDS_KEY:
+                        title.setText(R.string.done_words_need_key);
+                        sub.setText(R.string.done_words_need_key_sub);
+                        break;
+                    case WordStore.EpisodeWords.READY:
+                        if (w.count == 0) {
+                            row.setVisibility(View.GONE);
+                            break;
+                        }
+                        title.setText(activity.getResources().getQuantityString(R.plurals.done_words_ready,
+                                w.count, w.count));
+                        sub.setText(android.text.TextUtils.join(" · ", w.words));
+                        review.setVisibility(View.VISIBLE);
+                        break;
+                    case WordStore.EpisodeWords.FAILED:
+                        title.setText(R.string.done_words_failed);
+                        sub.setText(null);
+                        break;
+                    default:
+                        row.setVisibility(View.GONE);
+                }
+                sub.setVisibility(sub.getText().length() == 0 ? View.GONE : View.VISIBLE);
+            });
+        });
+    }
+
+    // ===== Tur 6: metin seçiminden kelime kartı
+
+    private void onAddWord(@NonNull TranscriptSelectionCallback.WordSelection sel) {
+        final String show = showId;
+        final String ep = episodeId;
+        final String title = episode != null ? episode.title : null;
+        long start = -1L;
+        if (transcript != null && transcript.isSynced() && sel.paragraphIndex >= 0
+                && sel.paragraphIndex < transcript.paragraphs.size()) {
+            start = transcript.paragraphs.get(sel.paragraphIndex).startMs;
+        }
+        final long startMs = start;
+        final android.content.Context app = activity.getApplicationContext();
+        AppExecutors.diskIO().execute(() -> {
+            WordStore.AddResult r = WordStore.addManual(app, sel.word, sel.sentence, show, ep, title, startMs);
+            if (r == null) return;
+            if (!r.existed) WordJobRunner.kick(app);
+            final boolean hasKey = ApiKeyStore.hasKey(app);
+            final boolean enabled = preferenceHelper.isAiCardsEnabled();
+            activity.runOnUiThread(() -> {
+                if (destroyed) return;
+                String text;
+                if (r.existed) text = activity.getString(R.string.word_already, r.display);
+                else if (!hasKey || !enabled) text = activity.getString(R.string.word_preparing_no_key, r.display);
+                else text = activity.getString(R.string.word_preparing, r.display);
+                Snackbar bar = Snackbar.make(controlsPanel, text, Snackbar.LENGTH_LONG);
+                bar.setAnchorView(controlsPanel);
+                if (!r.existed) {
+                    bar.setAction(R.string.action_undo, v -> AppExecutors.diskIO().execute(
+                            () -> WordStore.deleteCard(app, r.cardId)));
+                } else {
+                    bar.setAction(R.string.word_open, v -> activity.startActivity(CardActivity.intent(activity, r.cardId)));
+                }
+                bar.show();
+            });
+        });
     }
 
     private static void matchNavigationBar(@NonNull BottomSheetDialog dialog) {

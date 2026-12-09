@@ -65,6 +65,9 @@ public class MainActivity extends AppCompatActivity {
     private TextView goalRingText;
     private CircularProgressIndicator goalRing;
     private View todayCard;
+    /** Tur 6: Bugün kartındaki kelime satırları. */
+    private TextView wordsInboxRow;
+    private TextView wordsDueRow;
     private PreferenceHelper preferenceHelper;
 
     // ===== Adım 1: tema, mini oynatıcı, inset'ler =====
@@ -136,6 +139,7 @@ public class MainActivity extends AppCompatActivity {
             lastGoalReached = null;
             todayReached = false;
             String today = DateKeys.today();
+            loadWordCounts(); // Tur 6: gün değişince tekrar sayısı değişir
             shownDateKey = today;
             // T11: store'un uygulama geneli filtresi de bugüne yükselir (dünün geç yayınları yok sayılır).
             PlaybackStateStore.get(MainActivity.this).advanceDateFilter(today);
@@ -263,6 +267,11 @@ public class MainActivity extends AppCompatActivity {
         goalRing = findViewById(R.id.goalRing);
         goalRingText = findViewById(R.id.goalRingText);
         todayCard = findViewById(R.id.todayCard);
+        wordsInboxRow = findViewById(R.id.wordsInboxRow);
+        wordsDueRow = findViewById(R.id.wordsDueRow);
+        wordsInboxRow.setOnClickListener(v -> startActivity(new Intent(this, InboxActivity.class)));
+        wordsDueRow.setOnClickListener(v -> startActivity(new Intent(this, ReviewActivity.class)));
+        WordStore.changes().observe(this, n -> loadWordCounts());
         notifWarningText = findViewById(R.id.notifWarningText);
         stationRecyclerView = findViewById(R.id.stationRecyclerView);
         listBasePaddingBottom = stationRecyclerView.getPaddingBottom();
@@ -276,6 +285,12 @@ public class MainActivity extends AppCompatActivity {
                 return true;
             } else if (id == R.id.action_settings) {
                 startActivity(new Intent(MainActivity.this, SettingsActivity.class));
+                return true;
+            } else if (id == R.id.action_notebook) {
+                startActivity(new Intent(MainActivity.this, NotebookActivity.class));
+                return true;
+            } else if (id == R.id.action_inbox) {
+                startActivity(new Intent(MainActivity.this, InboxActivity.class));
                 return true;
             }
             return false;
@@ -545,6 +560,24 @@ public class MainActivity extends AppCompatActivity {
         loadStreak();
         scheduleMidnightRefresh();
         updateNotificationWarning();
+        loadWordCounts();
+        WordJobRunner.kick(this); // Tur 6: kota/ağ yüzünden bekleyen kelime işleri
+    }
+
+    /** Tur 6: gelen kutusu ve bugünkü tekrar sayıları (0 ise satır gizli). */
+    private void loadWordCounts() {
+        AppExecutors.diskIO().execute(() -> {
+            WordDao dao = WordStore.dao(this);
+            int inbox = dao.inboxCount();
+            int due = dao.dueCount(DateKeys.today());
+            runOnUiThread(() -> {
+                if (isFinishing() || wordsInboxRow == null) return;
+                wordsInboxRow.setVisibility(inbox > 0 ? View.VISIBLE : View.GONE);
+                wordsInboxRow.setText(getResources().getQuantityString(R.plurals.today_inbox_line, inbox, inbox));
+                wordsDueRow.setVisibility(due > 0 ? View.VISIBLE : View.GONE);
+                wordsDueRow.setText(getResources().getQuantityString(R.plurals.today_due_line, due, due));
+            });
+        });
     }
 
     @Override

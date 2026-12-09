@@ -24,6 +24,19 @@
         <!-- Açılış ekranı teması (core-splashscreen); MainActivity installSplashScreen ile
              postSplashScreenTheme'e geçer. Bildirim/hatırlatma PendingIntent'leri de bu temayla açılır. -->
         <activity
+            android:name=".InboxActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ReviewActivity"
+            android:exported="false" />
+        <activity
+            android:name=".CardActivity"
+            android:exported="false" />
+        <activity
+            android:name=".NotebookActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".MainActivity"
             android:label="@string/English_Listening"
             android:exported="true"

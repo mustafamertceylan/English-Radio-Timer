@@ -18,7 +18,7 @@ import java.util.function.LongSupplier;
 public final class TranscriptSelectionCallback implements ActionMode.Callback {
 
     /** Tur 6'da (kelime kartları, Room v2) true yapılır. */
-    public static final boolean WORD_CARDS_ENABLED = false;
+    public static final boolean WORD_CARDS_ENABLED = true;
 
     /** Seçilen kelime ve bağlamı. */
     public static final class WordSelection {

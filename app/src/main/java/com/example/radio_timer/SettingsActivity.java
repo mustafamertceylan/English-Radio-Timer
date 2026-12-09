@@ -102,6 +102,9 @@ public class SettingsActivity extends AppCompatActivity {
     private Button downloadsDeleteAll;
     private MaterialSwitch wifiOnlySwitch;
 
+    /** Tur 6: kelime kartları bölümü. */
+    @Nullable private AiSettingsSection aiSection;
+
     /** Adım 1: bu Activity'nin uygulandığı palet (onResume'da değişmişse recreate). */
     private String appliedPalette;
 
@@ -197,6 +200,7 @@ public class SettingsActivity extends AppCompatActivity {
         updateReminderUi();
 
         setupLevelChips();
+        aiSection = new AiSettingsSection(this, preferenceHelper);
         setupThemeSection();
         setupAbout();
 
@@ -231,6 +235,7 @@ public class SettingsActivity extends AppCompatActivity {
             return;
         }
         suppressChipSave = false;
+        if (aiSection != null) aiSection.refresh();
 
         // Döndürme sonrası switch durumları geri yüklenmiş olabilir; görünümü prefs ile hizala.
         updateWeekendUi(weekendSwitch.isChecked());

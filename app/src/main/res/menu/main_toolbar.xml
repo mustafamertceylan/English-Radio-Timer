@@ -12,4 +12,13 @@
         android:icon="@drawable/ic_settings"
         android:title="@string/cd_settings"
         app:showAsAction="always" />
+    <!-- Tur 6: kelime ekranları taşma menüsünde (yeni düğme yok) -->
+    <item
+        android:id="@+id/action_notebook"
+        android:title="@string/menu_notebook"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_inbox"
+        android:title="@string/menu_inbox"
+        app:showAsAction="never" />
 </menu>

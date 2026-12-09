@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tur 6: kelime kartları, gelen kutusu, tekrar, defter ve yapay zekâ ayarları -->
+<resources>
+    <!-- Yakalama (metin seçimi) -->
+    <string name="word_preparing">%1$s · kart hazırlanıyor…</string>
+    <string name="word_preparing_no_key">%1$s deftere eklendi · kartı hazırlamak için Ayarlar\'da yapay zekâ anahtarı gerekiyor</string>
+    <string name="word_already">%1$s zaten defterinde</string>
+    <string name="word_ready">%1$s kartı hazır</string>
+    <string name="word_open">Aç</string>
+
+    <!-- Bölüm sonu -->
+    <string name="done_words_preparing">Bu bölümün kelimeleri hazırlanıyor…</string>
+    <string name="done_words_preparing_sub">Seviyene göre seçiliyor · bitince gelen kutuna düşer</string>
+    <string name="done_words_need_key">Kelimeler için yapay zekâ anahtarı gerekiyor</string>
+    <string name="done_words_need_key_sub">Ayarlar › Kelime kartları\'ndan ekleyince bu bölümün kelimeleri hazırlanır</string>
+    <string name="done_words_failed">Bu bölümden kelime çıkarılamadı</string>
+    <plurals name="done_words_ready">
+        <item quantity="one">%d yeni kelime gelen kutunda</item>
+        <item quantity="other">%d yeni kelime gelen kutunda</item>
+    </plurals>
+    <string name="done_words_review">Gözden geçir</string>
+
+    <!-- Bugün kartı -->
+    <plurals name="today_inbox_line">
+        <item quantity="one">%d yeni kelime gelen kutusunda</item>
+        <item quantity="other">%d yeni kelime gelen kutusunda</item>
+    </plurals>
+    <plurals name="today_due_line">
+        <item quantity="one">%d kelime tekrar bekliyor</item>
+        <item quantity="other">%d kelime tekrar bekliyor</item>
+    </plurals>
+
+    <!-- Menüler -->
+    <string name="menu_notebook">Kelime defteri</string>
+    <string name="menu_inbox">Yeni kelimeler</string>
+    <string name="menu_inbox_count">Yeni kelimeler (%d)</string>
+
+    <!-- Gelen kutusu -->
+    <string name="inbox_title">Yeni kelimeler</string>
+    <string name="inbox_intro">Seviyene göre seçildi. Bildiklerini "Biliyorum" ile ele; gerisi deftere geçer.</string>
+    <string name="inbox_known">Biliyorum</string>
+    <string name="inbox_known_undo">Geri al</string>
+    <plurals name="inbox_add">
+        <item quantity="one">%d kelimeyi deftere ekle</item>
+        <item quantity="other">%d kelimeyi deftere ekle</item>
+    </plurals>
+    <string name="inbox_only_known">Bildiklerini ele</string>
+    <string name="inbox_limit_note">Günde %1$d yeni kart tekrara girer; fazlası sonraki günlere sırayla kalır.</string>
+    <string name="inbox_empty">Gelen kutusu boş. Metinli bir bölümü bitirince kelimeleri burada görürsün.</string>
+    <plurals name="inbox_done">
+        <item quantity="one">%d kelime deftere eklendi</item>
+        <item quantity="other">%d kelime deftere eklendi</item>
+    </plurals>
+
+    <!-- Tekrar -->
+    <string name="review_title">Kelime tekrarı</string>
+    <string name="review_counter">%1$d / %2$d</string>
+    <string name="review_think">Bu cümlede ne demek? Önce kendin düşün.</string>
+    <string name="review_reveal">Cevabı göster</string>
+    <string name="review_again">Bilemedim</string>
+    <string name="review_hard">Zorlandım</string>
+    <string name="review_good">Bildim</string>
+    <string name="review_tomorrow">yarın</string>
+    <string name="review_in_days">%d gün sonra</string>
+    <string name="review_learned">öğrenildi</string>
+    <string name="review_ladder_note">Merdiven: 1 · 3 · 7 · 16 · 35 gün. Bilemedim başa döndürür.</string>
+    <string name="review_done_title">Bugünlük bitti</string>
+    <string name="review_done_text">%1$d kart tekrar ettin, %2$d tanesini bildin.</string>
+    <string name="review_none_title">Bugün tekrar yok</string>
+    <string name="review_none_text">Yeni kartlar defterine girdiği günün ertesinde tekrara gelir.</string>
+    <string name="review_goal_note">Tekrar süresi günlük dinleme hedefine eklenmez; hedef yalnız dinleme içindir.</string>
+    <string name="review_close">Kapat</string>
+    <string name="review_edit_card">Kartı düzenle ya da yeniden yazdır</string>
+    <string name="review_listen">Cümleyi dinle · %1$s</string>
+    <string name="review_listen_tts">Cümleyi dinle</string>
+    <string name="review_say_word">Okunuşu dinle</string>
+    <string name="review_card_pending">Kart henüz hazırlanmadı</string>
+
+    <!-- Kart bölümleri -->
+    <string name="sec_meaning">Bu cümlede</string>
+    <string name="sec_mnemonic">Hafıza ipucu</string>
+    <string name="sec_mnemonic_n">Hafıza ipucu · %1$d / %2$d</string>
+    <string name="sec_mnemonic_next">Başka ipucu</string>
+    <string name="sec_examples">Örnekler · Türkçesi için cümleye dokun</string>
+    <string name="sec_family">Aynı kökten</string>
+    <string name="sec_family_none">Bu kelimenin yaygın akrabası yok.</string>
+    <string name="sec_other_meanings">Diğer anlamlar: %1$s</string>
+    <string name="sec_pitfall">Dikkat: %1$s</string>
+    <string name="sec_tag_manual">elle</string>
+    <string name="sec_tag_version">sürüm %1$d</string>
+    <string name="sec_menu">%1$s seçenekleri</string>
+    <string name="sec_regen">Yeniden yaz…</string>
+    <string name="sec_edit">Elle düzenle</string>
+    <string name="sec_revert">Önceki sürüme dön</string>
+    <string name="sec_regen_title">%1$s · yeniden yaz</string>
+    <string name="sec_regen_note">Ne değişsin? (isteğe bağlı)</string>
+    <string name="sec_regen_note_hint">ör. Türkçe bir kelimeyle ses benzerliği kursun</string>
+    <string name="sec_regen_go">Yeniden yaz</string>
+    <string name="sec_regen_cost">1 yapay zekâ isteği · bugün %1$d kullanıldı</string>
+    <string name="sec_regen_running">Yeniden yazılıyor…</string>
+    <string name="chip_shorter">Daha kısa</string>
+    <string name="chip_funnier">Daha komik</string>
+    <string name="chip_sound">Ses benzerliği</string>
+    <string name="chip_everyday">Daha günlük</string>
+    <string name="chip_simpler">Daha basit</string>
+    <string name="chip_wrong">Anlam yanlış</string>
+    <string name="sec_edit_meaning">Anlamı düzenle</string>
+    <string name="sec_edit_mnemonic">Hafıza ipucunu yaz</string>
+    <string name="save">Kaydet</string>
+    <string name="cancel">Vazgeç</string>
+
+    <!-- Kart ayrıntısı -->
+    <string name="card_meta">%1$s · %2$s</string>
+    <string name="card_caught">Yakalandığı yer: %1$s</string>
+    <string name="card_next_review">sonraki tekrar %1$s</string>
+    <string name="card_learned">öğrenildi ✓</string>
+    <string name="card_known">biliyorum olarak işaretli</string>
+    <string name="card_in_inbox">gelen kutusunda</string>
+    <string name="card_pending">Kart hazırlanıyor… İnternet ve yapay zekâ anahtarı varsa birkaç saniye sürer.</string>
+    <string name="card_failed">Kart hazırlanamadı.</string>
+    <string name="card_retry">Yeniden dene</string>
+    <string name="card_delete">Kartı sil</string>
+    <string name="card_mark_known">Biliyorum, defterden çıkar</string>
+    <string name="card_deleted">Kart silindi</string>
+    <string name="card_hint_menus">Her bölümün ⋮ menüsünde: yeniden yaz · elle düzenle · önceki sürüm. Elle düzenlenen alan, o bölüm yeniden yazdırılana kadar değişmez.</string>
+
+    <!-- Defter -->
+    <string name="notebook_title">Kelime defteri</string>
+    <string name="notebook_summary">%1$d kelime · %2$d tekrar bekliyor</string>
+    <string name="notebook_learned">%1$d kelimeyi öğrendin</string>
+    <string name="notebook_start">Tekrara başla</string>
+    <string name="notebook_empty">Defterin boş. Metinde bir kelimeyi seçip "Kelime kartına ekle" de ya da bir bölümü bitir.</string>
+    <string name="notebook_options">Liste seçenekleri</string>
+    <string name="notebook_sort_due">Tekrar sırasına göre</string>
+    <string name="notebook_sort_new">En yeni eklenen</string>
+    <string name="notebook_sort_az">A → Z</string>
+    <string name="notebook_filter_hard">Yalnız zorlandıklarım</string>
+    <string name="notebook_hide_learned">Öğrendiklerimi gizle</string>
+    <string name="notebook_view_note">Görünüm: %1$s</string>
+    <string name="due_today">bugün</string>
+    <string name="due_tomorrow">yarın</string>
+    <string name="due_in_days">%d gün sonra</string>
+    <string name="due_learned">öğrenildi ✓</string>
+    <string name="due_pending">hazırlanıyor</string>
+
+    <!-- Ayarlar -->
+    <string name="ai_section_title">Kelime kartları</string>
+    <string name="ai_enabled">Yapay zekâ ile kart hazırla</string>
+    <string name="ai_enabled_desc">Kapalıyken bölüm sonunda kelime çıkarılmaz; elle eklenen kelimeler yalnız podcast cümlesiyle kaydedilir.</string>
+    <string name="ai_provider">Sağlayıcı</string>
+    <string name="ai_provider_value">Google Gemini · ücretsiz katman</string>
+    <string name="ai_key">API anahtarı</string>
+    <string name="ai_key_hint">AIza… ile başlayan anahtarı yapıştır</string>
+    <string name="ai_key_none">Anahtar yok</string>
+    <string name="ai_key_saved">Anahtar kaydedildi</string>
+    <string name="ai_key_removed">Anahtar silindi</string>
+    <string name="ai_key_save">Kaydet</string>
+    <string name="ai_key_change">Değiştir</string>
+    <string name="ai_key_remove">Sil</string>
+    <string name="ai_key_desc">Telefonda şifreli saklanır, yedeğe girmez. Google AI Studio\'dan (aistudio.google.com) faturalama bağlamadan ücretsiz alınır.</string>
+    <string name="ai_usage">Bugünkü kullanım: %1$d / ~%2$d istek</string>
+    <string name="ai_usage_desc">Kota her gün Pasifik gece yarısı (TR %1$s) sıfırlanır · bölüm başına 1 istek · kota dolarsa işler sırada bekler.</string>
+    <string name="ai_model">Son kullanılan model: %1$s</string>
+    <string name="ai_error_quota">Günlük ücretsiz kota doldu; işler %1$s\'den sonra kendiliğinden devam eder.</string>
+    <string name="ai_error_bad_key">Anahtar kabul edilmedi. Anahtarı kontrol edip yeniden kaydet.</string>
+    <string name="ai_error_network">Bağlantı yok; işler internet gelince devam eder.</string>
+    <string name="ai_pending_jobs">Sırada %1$d iş var</string>
+    <string name="ai_daily_new">Günde yeni kart</string>
+    <string name="ai_daily_new_desc">Gelen kutusundan tekrara her gün en çok bu kadar kelime girer.</string>
+    <string name="ai_notes">Kart tercihlerim</string>
+    <string name="ai_notes_desc">Her yeni kart bu notlara göre yazılır.</string>
+    <string name="ai_notes_add">+ Not ekle</string>
+    <string name="ai_notes_add_title">Kart tercihi ekle</string>
+    <string name="ai_notes_add_hint">ör. Hafıza ipuçları kısa olsun</string>
+    <string name="ai_notes_remove">Notu sil: %1$s</string>
+    <string name="ai_privacy">Gönderilen yalnız kelimeler ve bölüm metnidir; dinleme geçmişin ve hedeflerin gönderilmez. Ücretsiz katmanda Google gönderilen metni ürünlerini geliştirmek için kullanabilir.</string>
+</resources>

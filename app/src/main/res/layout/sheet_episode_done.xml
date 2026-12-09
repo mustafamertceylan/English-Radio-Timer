@@ -27,6 +27,54 @@
         android:textSize="14sp"
         tools:text="Bugün 1 sa 26 dk / 4 sa" />
 
+    <!-- Tur 6: bölümün kelimeleri (hazırlanıyor / N yeni kelime · Gözden geçir / anahtar gerekiyor) -->
+    <LinearLayout
+        android:id="@+id/doneWords"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:background="@drawable/bg_progress_row"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingVertical="10dp"
+        android:paddingStart="14dp"
+        android:paddingEnd="6dp"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/doneWordsTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                tools:text="6 yeni kelime gelen kutunda" />
+
+            <TextView
+                android:id="@+id/doneWordsSub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="13sp"
+                tools:text="pinpoint · booth · stride" />
+        </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/doneWordsReview"
+            style="@style/Widget.RadioTimer.Button.Text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/done_words_review"
+            android:visibility="gone" />
+    </LinearLayout>
+
     <!-- B8: sonraki bölüm varsa o dolgu (birincil), "Tekrar dinle" çerçeveli; yoksa "Tekrar dinle" dolgu.
          İki "Tekrar dinle" düğmesinden yalnız biri görünür (PodcastPlayerController.showDoneSheet). -->
     <com.google.android.material.button.MaterialButton

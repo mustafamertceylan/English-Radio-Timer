@@ -65,93 +65,112 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:minHeight="88dp"
-                android:orientation="horizontal"
-                android:paddingHorizontal="16dp"
-                android:paddingVertical="12dp">
-
-                <FrameLayout
-                    android:layout_width="60dp"
-                    android:layout_height="60dp"
-                    android:importantForAccessibility="noHideDescendants">
-
-                    <com.google.android.material.progressindicator.CircularProgressIndicator
-                        android:id="@+id/goalRing"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center"
-                        android:max="100"
-                        app:indicatorColor="?attr/colorPrimary"
-                        app:indicatorSize="60dp"
-                        app:trackColor="?attr/colorSurfaceContainerHighest"
-                        app:trackCornerRadius="3dp"
-                        app:trackThickness="6dp"
-                        tools:progress="38" />
-
-                    <TextView
-                        android:id="@+id/goalRingText"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center"
-                        android:maxLines="1"
-                        android:textColor="?attr/colorOnSurface"
-                        android:textSize="13sp"
-                        android:textStyle="bold"
-                        tools:text="%38" />
-                </FrameLayout>
+                android:orientation="vertical">
 
                 <LinearLayout
-                    android:layout_width="0dp"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="16dp"
-                    android:layout_weight="1"
-                    android:importantForAccessibility="noHideDescendants"
-                    android:orientation="vertical">
+                    android:gravity="center_vertical"
+                    android:minHeight="88dp"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="12dp">
 
-                    <TextView
-                        android:id="@+id/totalDailyTime"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:textColor="?attr/colorOnSurface"
-                        android:textSize="17sp"
-                        android:textStyle="bold"
-                        tools:text="Bugün 23 dk / 1 sa" />
+                    <FrameLayout
+                        android:layout_width="60dp"
+                        android:layout_height="60dp"
+                        android:importantForAccessibility="noHideDescendants">
 
-                    <!-- "Hedefe X kaldı" / "Hedefe ulaşıldı!" / bölüm modunda kredi bilgisi -->
-                    <TextView
-                        android:id="@+id/goalRemainingText"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textSize="14sp"
-                        tools:text="Hedefe 37 dk kaldı" />
+                        <com.google.android.material.progressindicator.CircularProgressIndicator
+                            android:id="@+id/goalRing"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center"
+                            android:max="100"
+                            app:indicatorColor="?attr/colorPrimary"
+                            app:indicatorSize="60dp"
+                            app:trackColor="?attr/colorSurfaceContainerHighest"
+                            app:trackCornerRadius="3dp"
+                            app:trackThickness="6dp"
+                            tools:progress="38" />
 
-                    <TextView
-                        android:id="@+id/streakText"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="@string/streak_none"
-                        android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textSize="13sp"
-                        tools:text="4 gün seri" />
+                        <TextView
+                            android:id="@+id/goalRingText"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center"
+                            android:maxLines="1"
+                            android:textColor="?attr/colorOnSurface"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            tools:text="%38" />
+                    </FrameLayout>
 
-                    <!-- Yalnız hafta sonu hedefi etkin bir günde görünür: "Hedef: 2 sa (hafta sonu)" -->
-                    <TextView
-                        android:id="@+id/goalLabelText"
-                        android:layout_width="match_parent"
+                    <LinearLayout
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textSize="12sp"
-                        android:visibility="gone"
-                        tools:text="Hedef: 2 sa (hafta sonu)"
-                        tools:visibility="visible" />
+                        android:layout_marginStart="16dp"
+                        android:layout_weight="1"
+                        android:importantForAccessibility="noHideDescendants"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/totalDailyTime"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:textColor="?attr/colorOnSurface"
+                            android:textSize="17sp"
+                            android:textStyle="bold"
+                            tools:text="Bugün 23 dk / 1 sa" />
+
+                        <!-- "Hedefe X kaldı" / "Hedefe ulaşıldı!" / bölüm modunda kredi bilgisi -->
+                        <TextView
+                            android:id="@+id/goalRemainingText"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:textSize="14sp"
+                            tools:text="Hedefe 37 dk kaldı" />
+
+                        <TextView
+                            android:id="@+id/streakText"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="@string/streak_none"
+                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:textSize="13sp"
+                            tools:text="4 gün seri" />
+
+                        <!-- Yalnız hafta sonu hedefi etkin bir günde görünür: "Hedef: 2 sa (hafta sonu)" -->
+                        <TextView
+                            android:id="@+id/goalLabelText"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:textSize="12sp"
+                            android:visibility="gone"
+                            tools:text="Hedef: 2 sa (hafta sonu)"
+                            tools:visibility="visible" />
+                    </LinearLayout>
                 </LinearLayout>
+
+                <!-- Tur 6: kelime satırları (yalnız sayı > 0 iken) -->
+                <TextView
+                    android:id="@+id/wordsInboxRow"
+                    style="@style/TodayWordRow"
+                    android:drawableStart="@drawable/ic_inbox"
+                    tools:text="6 yeni kelime gelen kutusunda" />
+
+                <TextView
+                    android:id="@+id/wordsDueRow"
+                    style="@style/TodayWordRow"
+                    android:drawableStart="@drawable/ic_cards"
+                    tools:text="7 kelime tekrar bekliyor" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
