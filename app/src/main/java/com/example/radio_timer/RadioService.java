@@ -49,7 +49,8 @@ import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
 import androidx.media3.session.CommandButton;
-import androidx.media3.session.MediaController;
+import androidx.media3.session.LibraryResult;
+import androidx.media3.session.MediaLibraryService;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaStyleNotificationHelper;
 import androidx.media3.session.SessionCommand;
@@ -81,7 +82,8 @@ import java.util.concurrent.TimeoutException;
  * broadcast sözleşmesi ekranların tek kaynağıdır. Ayrıca otomatik yeniden bağlanma (T8), 10 dk sonra ön
  * plandan çıkma (T7) ve uyku zamanlayıcının yedek alarmı (T9).
  */
-public class RadioService extends Service implements AppForwardingPlayer.Commands {
+@OptIn(markerClass = UnstableApi.class)
+public class RadioService extends MediaLibraryService implements AppForwardingPlayer.Commands {
 
     private static final String TAG = "RadioService";
 
@@ -234,11 +236,11 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
     private static final long REPLAY_MS = 10_000L;
     /** T6: bildirim kaydırılınca gelen STOP (getService; ön plana geçilmez). */
     private static final String EXTRA_DISMISSED = "dismissed";
+    /** Tur 7: medya tuşuyla açılan servis bu sürede çalmaya başlamadıysa kapanır. */
+    private static final long MEDIA_BUTTON_IDLE_STOP_MS = 4_000L;
 
     // ---- Tur 5: MediaSession özel komutları (T3, T6, T13). SessionCommand örnekleri statik değil: JVM birim
     // testlerinde Bundle.EMPTY null olduğundan sınıf yüklenirken çökmesin. ----
-    /** Media3'ün bildirim denetleyicisini tanıdığı bağlantı ipucu anahtarı (MediaSessionImpl, 1.9.4). */
-    private static final String MEDIA_NOTIFICATION_CONTROLLER_HINT = "androidx.media3.session.MediaNotificationManager";
     static final String CMD_STOP = "rt.STOP";
     static final String CMD_SLEEP = "rt.SLEEP";
     static final String CMD_SPEED = "rt.SPEED";
@@ -325,10 +327,11 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
 
     private ExoPlayer exoPlayer;
     // ---- Tur 5: MediaSession (T2) ----
-    @Nullable private MediaSession mediaSession;
+    /** Tur 7: MediaLibraryService'in oturumu (Android Auto, Bluetooth/sistem "devam et" de buna bağlanır). */
+    @Nullable private MediaLibraryService.MediaLibrarySession mediaSession;
     @Nullable private AppForwardingPlayer sessionPlayer;
-    /** R1: süreç içi "bildirim denetleyicisi" (Media3 MediaNotificationManager ipucu). */
-    @Nullable private ListenableFuture<MediaController> notificationControllerFuture;
+    /** Tur 7: tarayıcı ağacı (ilk tarayıcı bağlantısında kurulur). */
+    @Nullable private MediaLibraryTree libraryTree;
     @Nullable private String lastSessionMetadataKey;
     private MediaMetadata sessionMetadata = MediaMetadata.EMPTY;
     @Nullable private String lastSessionButtonsKey;
@@ -459,6 +462,14 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
             return START_NOT_STICKY;
         }
         String action = intent.getAction();
+        if (Intent.ACTION_MEDIA_BUTTON.equals(action)) {
+            // Tur 7: MediaButtonReceiver (oturum yokken Bluetooth/kulaklık ▶): Media3 olayı oturuma verir.
+            boolean wasForeground = isForeground;
+            if (!prepareMediaButton()) return START_NOT_STICKY;
+            super.onStartCommand(intent, flags, startId);
+            if (!wasForeground) scheduleMediaButtonIdleStop();
+            return START_NOT_STICKY;
+        }
         // T6: kaydırılan bildirimin STOP'u ve uyku alarmı getService ile gelir; ön plana geçilmez.
         boolean dismissed = ACTION_STOP.equals(action) && intent.getBooleanExtra(EXTRA_DISMISSED, false);
         boolean background = dismissed || ACTION_SLEEP_EXPIRE.equals(action);
@@ -497,8 +508,9 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
         }
         if (ACTION_PLAY_STATION.equals(action)) {
             if (!startForegroundCompat()) return START_NOT_STICKY;
-            handlePlayStation(intent.getStringExtra(EXTRA_STATION_URL),
-                    intent.getStringExtra(EXTRA_STATION_NAME));
+            // Tur 7: servis artık dışa açık (Auto/sistem bağlanır); yalnız katalogdaki istasyonlar çalınır.
+            Station known = StationRepository.findByUrl(intent.getStringExtra(EXTRA_STATION_URL));
+            handlePlayStation(known != null ? known.getUrl() : null, known != null ? known.getName() : null);
         } else if (ACTION_TOGGLE.equals(action)) {
             if (!startForegroundCompat()) return START_NOT_STICKY;
             ensurePlayer();
@@ -539,6 +551,27 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
     }
 
     /**
+     * Tur 7: MediaButtonReceiver (oturum yokken Bluetooth/kulaklık ▶) servisi startForegroundService ile başlatır:
+     * 5 sn kuralı için önce ön plana geçilir, olay Media3'e verilir (▶ → oturum yoksa son dinlenen,
+     * {@link SessionCallback#onPlaybackResumption}). Kısa süre sonra hâlâ bir şey çalmıyorsa servis kapanır.
+     */
+    private boolean prepareMediaButton() {
+        if (!isForeground && !startForegroundCompat()) return false;
+        ensurePlayer();
+        if (isSleepTimerExpired()) cancelSleepTimer();
+        return true;
+    }
+
+    private void scheduleMediaButtonIdleStop() {
+        handler.postDelayed(() -> {
+            if (!destroyed && STATE_IDLE.equals(playerState) && !isPlayingIntent()) {
+                Log.d(TAG, "Medya tuşu bir şey başlatmadı; servis kapanıyor");
+                handleStop(false);
+            }
+        }, MEDIA_BUTTON_IDLE_STOP_MS);
+    }
+
+    /**
      * Oynatma oturumu sürüyor mu (servis ön planda). Durum istekleri bu durumda servisi kapatmaz.
      * Tur 5-b R2: ön plandan çıkmış ama çalışan oturum artık yok (10 dk sonra kontrollü kapanış).
      */
@@ -552,7 +585,8 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
         // Servis çalışmaya devam edebileceği için yükleme bitmediyse yazılmaz (yükleme sonrası kaydedilir).
         accountPlayTime();
         awaitQuietly(saveIfDirty()); // D4
-        super.onTaskRemoved(rootIntent);
+        // Tur 7: super (MediaSessionService) ÇAĞRILMAZ: kendi ön plan bilgisine bakıp çalmayı durdururdu; bizim
+        // ön planımızı bilmez. Service'in varsayılanı zaten boş.
     }
 
     @Override
@@ -597,7 +631,29 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
 
     @Override
     public IBinder onBind(Intent intent) {
-        return null;
+        // Tur 7: MediaController/MediaBrowser (Android Auto, sistem arayüzü, Bluetooth) bağlanır.
+        return super.onBind(intent);
+    }
+
+    /**
+     * Tur 7: dış denetleyici (Auto, sistem "devam et", MediaButtonReceiver) oturum istedi. Oynatıcı yoksa kurulur
+     * (oynatma başlamaz); servis yok edildiyse reddedilir.
+     */
+    @Nullable
+    @Override
+    public MediaLibraryService.MediaLibrarySession onGetSession(@NonNull MediaSession.ControllerInfo controllerInfo) {
+        if (destroyed) return null;
+        ensurePlayer();
+        return mediaSession;
+    }
+
+    /**
+     * Tur 7: Media3'ün kendi bildirimi ve ön plan yönetimi KULLANILMAZ (10 dk bekleme, Devam et bildirimi, ertelenmiş
+     * STOP, uyku bizde). Bildirimi {@link #updateNotification} ve {@link #startForegroundCompat} yönetir.
+     */
+    @Override
+    public void onUpdateNotification(@NonNull MediaSession session, boolean startInForegroundRequired) {
+        // bilinçli olarak boş
     }
 
     // ------------------------------------------------------------------ kurulum
@@ -711,10 +767,9 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
         lastSessionActivity = contentIntentForMode();
         refreshSessionButtons(false);
         try {
-            mediaSession = new MediaSession.Builder(this, sessionPlayer)
+            mediaSession = new MediaLibraryService.MediaLibrarySession.Builder(this, sessionPlayer, new SessionCallback())
                     .setId("radio_timer")
                     .setSessionActivity(lastSessionActivity)
-                    .setCallback(new SessionCallback())
                     .setMediaButtonPreferences(sessionButtons)
                     // interrupted (kısa odak kaybı) bizde "çalıyor gibi": kartta ▶ değil ❚❚ görünsün.
                     .setShowPlayButtonIfPlaybackIsSuppressed(false)
@@ -727,43 +782,24 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
             return;
         }
         lastSessionMetadataKey = null;
-        connectNotificationController();
+        // Tur 7: servise ekle. Media3'ün bildirim denetleyicisi böylece bağlanır (rt.* özel eylemleri platforma
+        // taşır; Tur 5-b R1'deki elle bağlanan denetleyicinin yerini aldı). Bildirimi ve ön planı yine biz
+        // yönetiriz: onUpdateNotification boş.
+        addSession(mediaSession);
         updateNotification(true);
-    }
-
-    /**
-     * Tur 5-b R1 (V5-50): Media3 platform session'ına özel eylemleri (rt.*) yalnız "bildirim denetleyicisi" bağlıyken
-     * aktarır; bunu normalde MediaSessionService bağlar. Servis kullanmadığımız için (T2) süreç içi bir
-     * MediaController aynı bağlantı ipucuyla bağlanır. onConnect bu denetleyiciye de rt.* komutlarını ve düğme
-     * tercihlerini verir; platform PlaybackState'in custom actions listesi bunlardan kurulur.
-     */
-    private void connectNotificationController() {
-        if (mediaSession == null || notificationControllerFuture != null) return;
-        Bundle hints = new Bundle();
-        hints.putBoolean(MEDIA_NOTIFICATION_CONTROLLER_HINT, true);
-        try {
-            notificationControllerFuture = new MediaController.Builder(this, mediaSession.getToken())
-                    .setConnectionHints(hints)
-                    .buildAsync();
-        } catch (RuntimeException e) {
-            Log.w(TAG, "Bildirim denetleyicisi bağlanamadı", e);
-            notificationControllerFuture = null;
-        }
     }
 
     /** R3: player serbest bırakılmadan ÖNCE çağrılır (denetleyici session'dan önce bırakılır). */
     private void releaseSession() {
         handler.removeCallbacks(stationStepRunnable);
         pendingStepStation = null;
-        if (notificationControllerFuture != null) {
-            try {
-                MediaController.releaseFuture(notificationControllerFuture);
-            } catch (RuntimeException e) {
-                Log.w(TAG, "Bildirim denetleyicisi bırakılırken", e);
-            }
-            notificationControllerFuture = null;
-        }
         if (mediaSession != null) {
+            try {
+                // Tur 7: önce servisten çıkar (aynı kimlikle yeni oturum eklenebilsin; bildirim denetleyicisi kapanır).
+                if (isSessionAdded(mediaSession)) removeSession(mediaSession);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Oturum servisten çıkarılırken", e);
+            }
             try {
                 mediaSession.release();
             } catch (RuntimeException e) {
@@ -949,7 +985,7 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
         return new int[]{bg, fg};
     }
 
-    private static Bitmap badgeBitmap(String badge, int bg, int fg, int size) {
+    static Bitmap badgeBitmap(String badge, int bg, int fg, int size) {
         Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bmp);
         canvas.drawColor(bg);
@@ -1017,12 +1053,13 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
 
     /** Session geri çağrıları: özel komutlar ve medya tuşu yönlendirmesi (T3, T4). */
     @OptIn(markerClass = UnstableApi.class)
-    private final class SessionCallback implements MediaSession.Callback {
+    private final class SessionCallback implements MediaLibraryService.MediaLibrarySession.Callback {
         @NonNull
         @Override
         public MediaSession.ConnectionResult onConnect(@NonNull MediaSession session,
                                                        @NonNull MediaSession.ControllerInfo controller) {
-            SessionCommands commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+            // Tur 7: kitaplık komutları da (Auto/tarayıcılar onGetChildren vb. için).
+            SessionCommands commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
                     .add(stopCommand).add(sleepCommand).add(speedCommand)
                     .add(rewindCommand).add(forwardCommand)
                     .build();
@@ -1059,6 +1096,82 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
                     return Futures.immediateFuture(new SessionResult(SessionError.ERROR_NOT_SUPPORTED));
             }
             return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
+        }
+
+        // ---------------------------------------------------------- Tur 7: kitaplık (Android Auto, tarayıcılar)
+
+        @NonNull
+        @Override
+        public ListenableFuture<LibraryResult<MediaItem>> onGetLibraryRoot(
+                @NonNull MediaLibraryService.MediaLibrarySession session, @NonNull MediaSession.ControllerInfo browser,
+                @Nullable MediaLibraryService.LibraryParams params) {
+            MediaLibraryService.LibraryParams out = new MediaLibraryService.LibraryParams.Builder()
+                    .setExtras(MediaLibraryTree.rootExtras())
+                    .build();
+            return Futures.immediateFuture(LibraryResult.ofItem(tree().root(), out));
+        }
+
+        @NonNull
+        @Override
+        public ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> onGetChildren(
+                @NonNull MediaLibraryService.MediaLibrarySession session, @NonNull MediaSession.ControllerInfo browser,
+                @NonNull String parentId, int page, int pageSize, @Nullable MediaLibraryService.LibraryParams params) {
+            ListenableFuture<List<MediaItem>> children = tree().children(parentId);
+            if (children == null) {
+                return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_BAD_VALUE));
+            }
+            return Futures.transform(children,
+                    list -> LibraryResult.ofItemList(ImmutableList.copyOf(MediaIds.page(list, page, pageSize)), params),
+                    com.google.common.util.concurrent.MoreExecutors.directExecutor());
+        }
+
+        @NonNull
+        @Override
+        public ListenableFuture<LibraryResult<MediaItem>> onGetItem(
+                @NonNull MediaLibraryService.MediaLibrarySession session, @NonNull MediaSession.ControllerInfo browser,
+                @NonNull String mediaId) {
+            return Futures.transform(tree().item(mediaId),
+                    item -> item != null ? LibraryResult.ofItem(item, null)
+                            : LibraryResult.<MediaItem>ofError(SessionError.ERROR_BAD_VALUE),
+                    com.google.common.util.concurrent.MoreExecutors.directExecutor());
+        }
+
+        /**
+         * Tur 7: Auto'da öğeye dokunma / sesli arama. Kimlikli öğe olduğu gibi döner (AppForwardingPlayer.setMediaItem
+         * → {@link #onExternalSetMediaItem}); kimliksiz sesli aramada istasyon adı eşlenir, yoksa son dinlenen.
+         */
+        @NonNull
+        @Override
+        public ListenableFuture<List<MediaItem>> onAddMediaItems(@NonNull MediaSession mediaSession,
+                                                                 @NonNull MediaSession.ControllerInfo controller,
+                                                                 @NonNull List<MediaItem> mediaItems) {
+            List<MediaItem> out = new ArrayList<>();
+            for (MediaItem item : mediaItems) {
+                if (MediaIds.isPlayable(item.mediaId)) {
+                    out.add(item);
+                    continue;
+                }
+                CharSequence query = item.requestMetadata.searchQuery;
+                Station match = query != null ? matchStation(query.toString()) : null;
+                if (match != null) {
+                    out.add(new MediaItem.Builder().setMediaId(MediaIds.station(match.getUrl())).build());
+                }
+            }
+            if (out.isEmpty()) {
+                // Kimliksiz "çal" (ör. "radyo zamanlayıcıyı çal"): son dinlenen.
+                return Futures.transform(tree().lastMedia(), r -> (List<MediaItem>) r.mediaItems,
+                        com.google.common.util.concurrent.MoreExecutors.directExecutor());
+            }
+            return Futures.immediateFuture(out);
+        }
+
+        /** Tur 7: oynatıcıda öğe yokken ▶ (Bluetooth, sistem medya kartı "devam et"): son dinlenen. */
+        @NonNull
+        @Override
+        public ListenableFuture<MediaSession.MediaItemsWithStartPosition> onPlaybackResumption(
+                @NonNull MediaSession mediaSession, @NonNull MediaSession.ControllerInfo controller,
+                boolean isForPlayback) {
+            return tree().lastMedia();
         }
 
         /**
@@ -1109,6 +1222,25 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
         }
     }
 
+    /** Tur 7: tarayıcı ağacı; palet her istekte güncellenir. */
+    private MediaLibraryTree tree() {
+        if (libraryTree == null) {
+            libraryTree = new MediaLibraryTree(this, paletteColors());
+        } else {
+            libraryTree.setColors(paletteColors());
+        }
+        return libraryTree;
+    }
+
+    @Nullable
+    private static Station matchStation(@NonNull String query) {
+        List<Station> all = StationRepository.getStations();
+        List<String> names = new ArrayList<>();
+        for (Station st : all) names.add(st.getName());
+        int i = MediaIds.bestMatch(names, query);
+        return i >= 0 ? all.get(i) : null;
+    }
+
     // ------------------------------------------------------------------ AppForwardingPlayer.Commands
 
     @Override
@@ -1140,7 +1272,43 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
         if (!startForegroundForSession()) return;
         if (stopPending) clearPendingStop(); // Faz B2 S20: session ▶ bekleyen STOP'u iptal eder
         checkDayChange();
+        if (!episodeMode && !hasMedia && STATE_IDLE.equals(playerState)
+                && PreferenceHelper.MEDIA_EPISODE.equals(prefs.getLastMediaType()) && prefs.getLastEpisodeId() != null) {
+            // Tur 7 (V6-01'in servis tarafı): yeni açılan serviste ▶ son dinlenen bölümü sürdürür, son istasyonu değil.
+            handlePlayEpisode(prefs.getLastShowId(), prefs.getLastEpisodeId(), -1L);
+            return;
+        }
         toggle();
+    }
+
+    /**
+     * Tur 7: tarayıcıdan (Auto) ya da "devam et"ten gelen öğe. İstasyon canlı başlar (aynı istasyon çalıyorsa
+     * dokunulmaz); bölüm verilen konumdan, konum yoksa kaldığı yerden.
+     */
+    @Override
+    public void onExternalSetMediaItem(@NonNull MediaItem item, long startPositionMs) {
+        if (destroyed) return;
+        String url = MediaIds.stationUrl(item.mediaId);
+        String[] ep = MediaIds.episodeParts(item.mediaId);
+        Station station = url != null ? StationRepository.findByUrl(url) : null;
+        if (station == null && ep == null) {
+            Log.w(TAG, "Tanınmayan medya kimliği yok sayıldı");
+            return;
+        }
+        if (isSleepTimerExpired()) cancelSleepTimer();
+        if (!startForegroundForSession()) return;
+        if (stopPending) clearPendingStop();
+        if (station != null) {
+            if (!episodeMode && station.getUrl().equals(currentStationUrl) && isPlayingIntent()) {
+                broadcastState();
+                updateNotification(true);
+                return;
+            }
+            handlePlayStation(station.getUrl(), station.getName());
+        } else {
+            long seek = startPositionMs > 0 && startPositionMs != C.TIME_UNSET ? startPositionMs : -1L;
+            handlePlayEpisode(ep[0], ep[1], seek);
+        }
     }
 
     @Override

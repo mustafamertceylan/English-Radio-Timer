@@ -3,7 +3,9 @@ package com.example.radio_timer;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.OptIn;
+import androidx.media3.common.C;
 import androidx.media3.common.ForwardingPlayer;
+import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.PlaybackParameters;
@@ -62,6 +64,12 @@ final class AppForwardingPlayer extends ForwardingPlayer {
 
         /** Canlı: önceki istasyon; bölüm: ⟲10. */
         void onExternalPrevious();
+
+        /**
+         * Tur 7: tarayıcıdan (Android Auto) ya da "devam et"ten seçilen öğe ({@link MediaIds} kimliği).
+         * {@code startPositionMs} {@link androidx.media3.common.C#TIME_UNSET} olabilir.
+         */
+        void onExternalSetMediaItem(@NonNull MediaItem item, long startPositionMs);
     }
 
     static final long SEEK_INCREMENT_MS = 10_000L;
@@ -70,6 +78,7 @@ final class AppForwardingPlayer extends ForwardingPlayer {
     static final Player.Commands LIVE_COMMANDS = new Player.Commands.Builder()
             .addAll(COMMAND_PLAY_PAUSE, COMMAND_STOP,
                     COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_PREVIOUS,
+                    COMMAND_SET_MEDIA_ITEM,
                     COMMAND_GET_CURRENT_MEDIA_ITEM, COMMAND_GET_METADATA)
             .build();
 
@@ -78,6 +87,7 @@ final class AppForwardingPlayer extends ForwardingPlayer {
             .addAll(COMMAND_PLAY_PAUSE, COMMAND_STOP,
                     COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, COMMAND_SEEK_BACK, COMMAND_SEEK_FORWARD,
                     COMMAND_SET_SPEED_AND_PITCH,
+                    COMMAND_SET_MEDIA_ITEM,
                     COMMAND_GET_CURRENT_MEDIA_ITEM, COMMAND_GET_METADATA)
             .build();
 
@@ -266,6 +276,42 @@ final class AppForwardingPlayer extends ForwardingPlayer {
     @Override
     public void seekToPreviousMediaItem() {
         commands.onExternalPrevious();
+    }
+
+    // ------------------------------------------------------------------ Tur 7: öğe seçimi → servis
+    // Media3 (Auto'da dokunma, sesli arama, "devam et") setMediaItem(s) çağırır; ExoPlayer'a gitmez, servis
+    // kendi PLAY_STATION / PLAY_EPISODE yolunu kullanır. Listeden yalnız ilk (ya da başlangıç sıradaki) öğe çalınır.
+
+    @Override
+    public void setMediaItem(@NonNull MediaItem mediaItem) {
+        commands.onExternalSetMediaItem(mediaItem, C.TIME_UNSET);
+    }
+
+    @Override
+    public void setMediaItem(@NonNull MediaItem mediaItem, long startPositionMs) {
+        commands.onExternalSetMediaItem(mediaItem, startPositionMs);
+    }
+
+    @Override
+    public void setMediaItem(@NonNull MediaItem mediaItem, boolean resetPosition) {
+        commands.onExternalSetMediaItem(mediaItem, C.TIME_UNSET);
+    }
+
+    @Override
+    public void setMediaItems(@NonNull List<MediaItem> mediaItems) {
+        if (!mediaItems.isEmpty()) commands.onExternalSetMediaItem(mediaItems.get(0), C.TIME_UNSET);
+    }
+
+    @Override
+    public void setMediaItems(@NonNull List<MediaItem> mediaItems, boolean resetPosition) {
+        if (!mediaItems.isEmpty()) commands.onExternalSetMediaItem(mediaItems.get(0), C.TIME_UNSET);
+    }
+
+    @Override
+    public void setMediaItems(@NonNull List<MediaItem> mediaItems, int startIndex, long startPositionMs) {
+        if (mediaItems.isEmpty()) return;
+        int i = startIndex >= 0 && startIndex < mediaItems.size() ? startIndex : 0;
+        commands.onExternalSetMediaItem(mediaItems.get(i), startPositionMs);
     }
 
     @Override

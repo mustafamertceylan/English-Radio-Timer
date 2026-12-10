@@ -272,6 +272,10 @@
     <!-- ===== Tur 4c — İçerik çeşitlendirme (UI) ===== -->
     <!-- Radyo sekmesi: bölgeler (§2.3) -->
     <string name="region_all">Tümü</string>
+    <!-- Tur 7: Android Auto / medya tarayıcısı -->
+    <string name="lib_radio">Radyo</string>
+    <string name="lib_podcast">Podcast</string>
+    <string name="lib_station_sub">%1$s · %2$s</string>
     <string name="region_uk">Britanya</string>
     <string name="region_na">Kuzey Amerika</string>
     <string name="region_ie">İrlanda</string>

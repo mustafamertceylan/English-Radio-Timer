@@ -358,6 +358,7 @@ public class MainActivity extends AppCompatActivity {
         if (savedInstanceState == null) {
             OpenRequest open = consumeOpenPlayer(getIntent());
             handleAutoPlay(getIntent());
+            handlePlayFromSearch(getIntent());
             applyOpenRequest(open);
         } else {
             consumeOpenPlayer(getIntent());
@@ -398,7 +399,38 @@ public class MainActivity extends AppCompatActivity {
         setIntent(intent);
         OpenRequest open = consumeOpenPlayer(intent);
         handleAutoPlay(intent);
+        handlePlayFromSearch(intent);
         applyOpenRequest(open);
+    }
+
+    /**
+     * Tur 7: sesli arama ("BBC World Service çal", Asistan / Android Auto). Sorgu bir istasyon adına uyarsa o
+     * istasyon, uymazsa son dinlenen (bölümse kaldığı yerden) çalar ve sayfa açılır. Tek kullanımlık.
+     */
+    private void handlePlayFromSearch(@Nullable Intent intent) {
+        if (intent == null || !android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH.equals(intent.getAction())) {
+            return;
+        }
+        intent.setAction(Intent.ACTION_MAIN);
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        String query = intent.getStringExtra(android.app.SearchManager.QUERY);
+        java.util.List<Station> all = StationRepository.getStations();
+        java.util.List<String> names = new java.util.ArrayList<>();
+        for (Station s : all) names.add(s.getName());
+        int i = MediaIds.bestMatch(names, query);
+        if (i >= 0) {
+            playStation(all.get(i), true);
+            return;
+        }
+        String episodeId = preferenceHelper.getLastEpisodeId();
+        String showId = preferenceHelper.getLastShowId();
+        if (PreferenceHelper.MEDIA_EPISODE.equals(preferenceHelper.getLastMediaType())
+                && episodeId != null && showId != null) {
+            PlaybackCommands.playEpisode(this, showId, episodeId);
+            sheet.expand();
+        } else {
+            playLastStation();
+        }
     }
 
     /** S10/S17: tek kullanımlık "oynatıcıyı aç" isteği (isteğe bağlı bölüm + autoplay). */
