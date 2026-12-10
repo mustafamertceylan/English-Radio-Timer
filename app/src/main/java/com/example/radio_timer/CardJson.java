@@ -15,7 +15,10 @@ import java.util.Locale;
 /**
  * Tur 6: YZ yanıtlarının ayrıştırılması ve kart bölümlerinin saklanan JSON biçimi.
  * Bölüm JSON'ları: meaning {meaning_in_context, sentence_tr, other_meanings[]}, mnemonic {mnemonics[]},
- * examples {examples[{en,tr}]}, family {family[{word,meaning}], pitfall}.
+ * examples {examples[{en,tr}]}, family {family[{word,meaning}], pitfall}; v1.8: meaning'e definition_en,
+ * explanation_tr, register, forms; origin {origin_story, origin_path, origin_parts[{part,meaning}], first_use,
+ * turkish_relatives[{word,meaning}], origin_certainty}; usage {collocations[{en,tr}], patterns[],
+ * synonyms[{word,note}], antonyms[{word,meaning}], uk_us}.
  */
 public final class CardJson {
 
@@ -36,6 +39,8 @@ public final class CardJson {
         @NonNull public String mnemonicJson = "{}";
         @NonNull public String examplesJson = "{}";
         @NonNull public String familyJson = "{}";
+        @NonNull public String originJson = "{}";
+        @NonNull public String usageJson = "{}";
     }
 
     /** Model bazen JSON'u ``` çitleri içine koyar; baştaki/sondaki çitleri ve boşluğu atar. */
@@ -75,6 +80,8 @@ public final class CardJson {
             d.mnemonicJson = sectionFrom(o, CardContent.SECTION_MNEMONIC).toString();
             d.examplesJson = sectionFrom(o, CardContent.SECTION_EXAMPLES).toString();
             d.familyJson = sectionFrom(o, CardContent.SECTION_FAMILY).toString();
+            d.originJson = sectionFrom(o, CardContent.SECTION_ORIGIN).toString();
+            d.usageJson = sectionFrom(o, CardContent.SECTION_USAGE).toString();
             out.add(d);
         }
         return out;
@@ -93,6 +100,14 @@ public final class CardJson {
                 if (s.getJSONArray("examples").length() == 0) throw new JSONException("examples boş");
                 break;
             case CardContent.SECTION_FAMILY:
+                break;
+            case CardContent.SECTION_ORIGIN:
+                if (s.getString("origin_story").isEmpty()) throw new JSONException("origin boş");
+                break;
+            case CardContent.SECTION_USAGE:
+                if (s.getJSONArray("collocations").length() == 0 && s.getJSONArray("patterns").length() == 0) {
+                    throw new JSONException("usage boş");
+                }
                 break;
             default:
                 if (s.getString("meaning_in_context").isEmpty()) throw new JSONException("meaning boş");
@@ -115,10 +130,29 @@ public final class CardJson {
                     s.put("family", pairs(o.optJSONArray("family"), "word", "meaning"));
                     s.put("pitfall", o.optString("pitfall", "").trim());
                     break;
+                case CardContent.SECTION_ORIGIN:
+                    s.put("origin_story", o.optString("origin_story", "").trim());
+                    s.put("origin_path", o.optString("origin_path", "").trim());
+                    s.put("origin_parts", pairs(o.optJSONArray("origin_parts"), "part", "meaning"));
+                    s.put("first_use", o.optString("first_use", "").trim());
+                    s.put("turkish_relatives", pairs(o.optJSONArray("turkish_relatives"), "word", "meaning"));
+                    s.put("origin_certainty", o.optString("origin_certainty", "").trim());
+                    break;
+                case CardContent.SECTION_USAGE:
+                    s.put("collocations", pairs(o.optJSONArray("collocations"), "en", "tr"));
+                    s.put("patterns", strings(o.optJSONArray("patterns")));
+                    s.put("synonyms", pairs(o.optJSONArray("synonyms"), "word", "note"));
+                    s.put("antonyms", pairs(o.optJSONArray("antonyms"), "word", "meaning"));
+                    s.put("uk_us", o.optString("uk_us", "").trim());
+                    break;
                 default:
                     s.put("meaning_in_context", o.optString("meaning_in_context", "").trim());
                     s.put("sentence_tr", o.optString("sentence_tr", "").trim());
+                    s.put("definition_en", o.optString("definition_en", "").trim());
+                    s.put("explanation_tr", o.optString("explanation_tr", "").trim());
                     s.put("other_meanings", strings(o.optJSONArray("other_meanings")));
+                    s.put("register", o.optString("register", "").trim());
+                    s.put("forms", o.optString("forms", "").trim());
             }
         } catch (JSONException e) {
             throw new IllegalStateException(e);
@@ -215,6 +249,25 @@ public final class CardJson {
     @NonNull
     public static String pitfall(@Nullable String familyJson) {
         return safe(familyJson).optString("pitfall", "");
+    }
+
+    /** Bölüm JSON'undaki metin alanı (yoksa ""). */
+    @NonNull
+    public static String text(@Nullable String sectionJson, @NonNull String key) {
+        return safe(sectionJson).optString(key, "").trim();
+    }
+
+    /** Bölüm JSON'undaki metin listesi. */
+    @NonNull
+    public static List<String> strings(@Nullable String sectionJson, @NonNull String key) {
+        return list(safe(sectionJson).optJSONArray(key));
+    }
+
+    /** Bölüm JSON'undaki çift listesi ([k1, k2]). */
+    @NonNull
+    public static List<String[]> pairs(@Nullable String sectionJson, @NonNull String key,
+                                       @NonNull String k1, @NonNull String k2) {
+        return pairList(safe(sectionJson).optJSONArray(key), k1, k2);
     }
 
     /** Elle düzenlenmiş anlam: diğer alanlar korunur. */

@@ -17,6 +17,10 @@ public class CardContent {
     public static final String SECTION_MNEMONIC = "mnemonic";
     public static final String SECTION_EXAMPLES = "examples";
     public static final String SECTION_FAMILY = "family";
+    /** v1.8: kullanım (eşdizimler, kalıplar, eş/zıt anlamlılar, ton, İngiliz/Amerikan farkı). */
+    public static final String SECTION_USAGE = "usage";
+    /** v1.8: tarihçe (köken, yolculuk, parçalar, ilk kullanım, Türkçedeki akrabalar). */
+    public static final String SECTION_ORIGIN = "origin";
 
     @PrimaryKey(autoGenerate = true)
     public long id;

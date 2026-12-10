@@ -17,8 +17,30 @@ public class CardPromptsTest {
     public void itemsSchemaRequiresAllCardFields() throws JSONException {
         JSONObject item = CardPrompts.itemsSchema().getJSONObject("properties").getJSONObject("items")
                 .getJSONObject("items");
-        assertEquals(14, item.getJSONArray("required").length());
-        assertEquals("ARRAY", item.getJSONObject("properties").getJSONObject("examples").getString("type"));
+        assertEquals(29, item.getJSONArray("required").length());
+        JSONObject props = item.getJSONObject("properties");
+        assertEquals("ARRAY", props.getJSONObject("examples").getString("type"));
+        assertTrue(props.has("origin_story"));
+        assertTrue(props.has("turkish_relatives"));
+        assertTrue(props.has("collocations"));
+        assertTrue(props.has("definition_en"));
+        assertEquals(3, props.getJSONObject("origin_certainty").getJSONArray("enum").length());
+    }
+
+    @Test
+    public void newSectionSchemasAndLabels() throws JSONException {
+        assertEquals(6, CardPrompts.sectionSchema(CardContent.SECTION_ORIGIN).getJSONArray("required").length());
+        assertEquals(5, CardPrompts.sectionSchema(CardContent.SECTION_USAGE).getJSONArray("required").length());
+        assertTrue(CardPrompts.sectionLabel(CardContent.SECTION_ORIGIN).contains("origin_story"));
+        assertTrue(CardPrompts.system("B1", null).contains("origin_story"));
+    }
+
+    @Test
+    public void missingSectionAsksForFullSection() {
+        String r = CardPrompts.sectionRequest(CardContent.SECTION_ORIGIN, "pinpoint", "S.", null, null);
+        assertTrue(r.contains("missing"));
+        String again = CardPrompts.sectionRequest(CardContent.SECTION_ORIGIN, "pinpoint", "S.", "{}", null);
+        assertTrue(again.contains("more detailed"));
     }
 
     @Test

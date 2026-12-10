@@ -122,6 +122,13 @@ public interface WordDao {
     @Query("SELECT * FROM ai_jobs WHERE type = 'section' AND cardId = :cardId AND status = 0 LIMIT 1")
     @Nullable AiJob pendingSectionJob(long cardId);
 
+    /** v1.8: bu bölüm için hiç iş açıldı mı (eski kartları tamamlarken tek deneme). */
+    @Query("SELECT COUNT(*) FROM ai_jobs WHERE type = 'section' AND cardId = :cardId AND section = :section")
+    int sectionJobCount(long cardId, String section);
+
+    @Query("SELECT COUNT(*) FROM ai_jobs WHERE type = 'section' AND cardId = :cardId AND section = :section AND status = 0")
+    int pendingSectionJobCount(long cardId, String section);
+
     @Query("DELETE FROM ai_jobs WHERE cardId = :cardId AND type != 'episode'")
     void deleteJobsForCard(long cardId);
 

@@ -169,6 +169,10 @@ public class CardActivity extends AppCompatActivity implements CardBackBinder.Li
                 return R.string.sec_examples;
             case CardContent.SECTION_FAMILY:
                 return R.string.sec_family;
+            case CardContent.SECTION_ORIGIN:
+                return R.string.sec_origin;
+            case CardContent.SECTION_USAGE:
+                return R.string.sec_usage;
             default:
                 return R.string.sec_meaning;
         }
@@ -223,7 +227,11 @@ public class CardActivity extends AppCompatActivity implements CardBackBinder.Li
         int[] chipRes = CardContent.SECTION_MNEMONIC.equals(section)
                 ? new int[]{R.string.chip_shorter, R.string.chip_funnier, R.string.chip_sound}
                 : CardContent.SECTION_MEANING.equals(section)
-                ? new int[]{R.string.chip_wrong, R.string.chip_simpler, R.string.chip_shorter}
+                ? new int[]{R.string.chip_wrong, R.string.chip_more_detail, R.string.chip_simpler}
+                : CardContent.SECTION_ORIGIN.equals(section) || CardContent.SECTION_USAGE.equals(section)
+                ? new int[]{R.string.chip_more_detail, R.string.chip_wrong, R.string.chip_simpler}
+                : CardContent.SECTION_EXAMPLES.equals(section)
+                ? new int[]{R.string.chip_more_examples, R.string.chip_everyday, R.string.chip_simpler}
                 : new int[]{R.string.chip_everyday, R.string.chip_simpler, R.string.chip_shorter};
         for (int res : chipRes) {
             Chip chip = new Chip(this, null, com.google.android.material.R.attr.chipStyle);

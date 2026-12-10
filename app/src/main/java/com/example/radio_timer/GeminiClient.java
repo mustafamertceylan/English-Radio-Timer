@@ -29,7 +29,9 @@ public final class GeminiClient implements CardAiProvider {
     public static final String MODEL_FLASH = "gemini-flash-latest";
     public static final String MODEL_FLASH_LITE = "gemini-flash-lite-latest";
     private static final int CONNECT_TIMEOUT_MS = 15_000;
-    private static final int READ_TIMEOUT_MS = 120_000;
+    /** v1.8: ayrıntılı kartlar uzun yanıt üretir (6 kart × ~1500 belirteç + düşünme). */
+    private static final int READ_TIMEOUT_MS = 240_000;
+    static final int MAX_OUTPUT_TOKENS = 65_536;
     private static final int MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 
     @WorkerThread
@@ -55,6 +57,7 @@ public final class GeminiClient implements CardAiProvider {
             body.put("contents", new JSONArray().put(new JSONObject().put("role", "user")
                     .put("parts", new JSONArray().put(new JSONObject().put("text", user)))));
             body.put("generationConfig", new JSONObject()
+                    .put("maxOutputTokens", MAX_OUTPUT_TOKENS)
                     .put("responseMimeType", "application/json")
                     .put("responseSchema", schema));
             return body.toString();

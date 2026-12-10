@@ -208,15 +208,22 @@ public final class WordStore {
         @NonNull public final Map<String, CardContent> sections;
         /** Bölüm → toplam sürüm sayısı. */
         @NonNull public final Map<String, Integer> versionCounts;
+        /** Var olan bir bölüm yeniden yazılıyor. */
         public final boolean regenPending;
+        /** v1.8: eski kartta eksik tarihçe / kullanım hazırlanıyor. */
+        public final boolean originPending;
+        public final boolean usagePending;
 
         CardView(@NonNull WordCard card, @NonNull List<CardContext> contexts, @NonNull Map<String, CardContent> sections,
-                 @NonNull Map<String, Integer> versionCounts, boolean regenPending) {
+                 @NonNull Map<String, Integer> versionCounts, boolean regenPending, boolean originPending,
+                 boolean usagePending) {
             this.card = card;
             this.contexts = contexts;
             this.sections = sections;
             this.versionCounts = versionCounts;
             this.regenPending = regenPending;
+            this.originPending = originPending;
+            this.usagePending = usagePending;
         }
 
         @Nullable
@@ -232,7 +239,11 @@ public final class WordStore {
     }
 
     static final String[] SECTIONS = {CardContent.SECTION_MEANING, CardContent.SECTION_MNEMONIC,
-            CardContent.SECTION_EXAMPLES, CardContent.SECTION_FAMILY};
+            CardContent.SECTION_ORIGIN, CardContent.SECTION_USAGE, CardContent.SECTION_EXAMPLES,
+            CardContent.SECTION_FAMILY};
+
+    /** v1.8 öncesi kartlarda olmayan bölümler (kart açılınca bir kez tamamlatılır). */
+    static final String[] LATER_SECTIONS = {CardContent.SECTION_ORIGIN, CardContent.SECTION_USAGE};
 
     @WorkerThread
     @Nullable
@@ -244,7 +255,37 @@ public final class WordStore {
         for (CardContent x : dao.currentContents(cardId)) sections.put(x.section, x);
         Map<String, Integer> counts = new HashMap<>();
         for (String s : SECTIONS) counts.put(s, dao.versions(cardId, s).size());
-        return new CardView(card, dao.contexts(cardId), sections, counts, dao.pendingSectionJob(cardId) != null);
+        if (backfill(dao, card, sections)) WordJobRunner.kick(c);
+        boolean originPending = !sections.containsKey(CardContent.SECTION_ORIGIN)
+                && dao.pendingSectionJobCount(cardId, CardContent.SECTION_ORIGIN) > 0;
+        boolean usagePending = !sections.containsKey(CardContent.SECTION_USAGE)
+                && dao.pendingSectionJobCount(cardId, CardContent.SECTION_USAGE) > 0;
+        int missingPending = (originPending ? 1 : 0) + (usagePending ? 1 : 0);
+        int allPending = 0;
+        for (String s : SECTIONS) allPending += dao.pendingSectionJobCount(cardId, s);
+        return new CardView(card, dao.contexts(cardId), sections, counts, allPending > missingPending,
+                originPending, usagePending);
+    }
+
+    /**
+     * v1.8: v1.8 öncesi hazırlanmış kartta tarihçe/kullanım yoksa kart ilk görüntülendiğinde bir kez YZ işi açar
+     * (iş başarısız olursa tekrar açılmaz; kullanıcı ⋮ → Yeniden yaz ile isteyebilir). İş açıldıysa true.
+     */
+    @WorkerThread
+    static boolean backfill(@NonNull WordDao dao, @NonNull WordCard card, @NonNull Map<String, CardContent> sections) {
+        if (card.contentStatus != WordCard.CONTENT_READY || sections.isEmpty()) return false;
+        boolean queued = false;
+        for (String s : LATER_SECTIONS) {
+            if (sections.containsKey(s) || dao.sectionJobCount(card.id, s) > 0) continue;
+            AiJob job = new AiJob();
+            job.type = AiJob.TYPE_SECTION;
+            job.cardId = card.id;
+            job.section = s;
+            job.createdAt = System.currentTimeMillis();
+            dao.insertJob(job);
+            queued = true;
+        }
+        return queued;
     }
 
     /** Bölümün yeni sürümünü ekler ve geçerli yapar. */

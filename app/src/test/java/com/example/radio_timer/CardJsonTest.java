@@ -15,7 +15,15 @@ public class CardJsonTest {
             + "\"meaning_in_context\":\"tam nedenini saptamak\",\"sentence_tr\":\"Araştırmacılar hâlâ...\","
             + "\"other_meanings\":[\"(sıf.) çok kesin\",\" \"],\"mnemonics\":[\"a\",\"b\",\"c\"],"
             + "\"examples\":[{\"en\":\"E1\",\"tr\":\"T1\"},{\"en\":\"\",\"tr\":\"x\"},{\"en\":\"E2\",\"tr\":\"T2\"}],"
-            + "\"family\":[{\"word\":\"pin\",\"meaning\":\"iğne\"}],\"pitfall\":\"point out ile karıştırma\"}";
+            + "\"family\":[{\"word\":\"pin\",\"meaning\":\"iğne\"}],\"pitfall\":\"point out ile karıştırma\","
+            + "\"definition_en\":\"to find exactly\",\"explanation_tr\":\"İğneyle işaretlemek gibi.\","
+            + "\"register\":\"haber dili\",\"forms\":\"pinpoint · pinpointed\","
+            + "\"origin_story\":\"pin + point birleşimi.\",\"origin_path\":\"pin + point\","
+            + "\"origin_parts\":[{\"part\":\"pin\",\"meaning\":\"iğne\"},{\"part\":\"\",\"meaning\":\"x\"}],"
+            + "\"first_use\":\"1840'lar\",\"turkish_relatives\":[{\"word\":\"punto\",\"meaning\":\"punctum\"}],"
+            + "\"origin_certainty\":\"kesin\",\"collocations\":[{\"en\":\"pinpoint the cause\",\"tr\":\"nedeni saptamak\"}],"
+            + "\"patterns\":[\"pinpoint something — bir şeyi\"],\"synonyms\":[{\"word\":\"identify\",\"note\":\"daha genel\"}],"
+            + "\"antonyms\":[],\"uk_us\":\"\"}";
 
     @Test
     public void parsesItemsAndSections() throws JSONException {
@@ -30,6 +38,25 @@ public class CardJsonTest {
         assertEquals(2, CardJson.examples(d.examplesJson).size());
         assertEquals("pin", CardJson.family(d.familyJson).get(0)[0]);
         assertEquals("point out ile karıştırma", CardJson.pitfall(d.familyJson));
+        assertEquals("to find exactly", CardJson.text(d.meaningJson, "definition_en"));
+        assertEquals("haber dili", CardJson.text(d.meaningJson, "register"));
+        assertEquals("pin + point birleşimi.", CardJson.text(d.originJson, "origin_story"));
+        assertEquals(1, CardJson.pairs(d.originJson, "origin_parts", "part", "meaning").size());
+        assertEquals("punto", CardJson.pairs(d.originJson, "turkish_relatives", "word", "meaning").get(0)[0]);
+        assertEquals("identify", CardJson.pairs(d.usageJson, "synonyms", "word", "note").get(0)[0]);
+        assertEquals(1, CardJson.strings(d.usageJson, "patterns").size());
+    }
+
+    @Test(expected = JSONException.class)
+    public void emptyOriginThrows() throws JSONException {
+        CardJson.parseSection(CardContent.SECTION_ORIGIN, "{\"origin_story\":\"\"}");
+    }
+
+    @Test
+    public void parsesUsageSection() throws JSONException {
+        String s = CardJson.parseSection(CardContent.SECTION_USAGE,
+                "{\"collocations\":[{\"en\":\"a\",\"tr\":\"b\"}],\"patterns\":[]}");
+        assertEquals(1, CardJson.pairs(s, "collocations", "en", "tr").size());
     }
 
     @Test(expected = JSONException.class)

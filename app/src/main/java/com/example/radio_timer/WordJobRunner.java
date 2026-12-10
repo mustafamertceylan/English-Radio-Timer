@@ -311,6 +311,8 @@ public final class WordJobRunner {
         WordStore.putSection(dao, cardId, CardContent.SECTION_MNEMONIC, d.mnemonicJson, false, null, model);
         WordStore.putSection(dao, cardId, CardContent.SECTION_EXAMPLES, d.examplesJson, false, null, model);
         WordStore.putSection(dao, cardId, CardContent.SECTION_FAMILY, d.familyJson, false, null, model);
+        WordStore.putSection(dao, cardId, CardContent.SECTION_ORIGIN, d.originJson, false, null, model);
+        WordStore.putSection(dao, cardId, CardContent.SECTION_USAGE, d.usageJson, false, null, model);
     }
 
     // ===== tek bölüm

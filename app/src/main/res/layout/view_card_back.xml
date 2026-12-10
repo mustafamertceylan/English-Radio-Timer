@@ -50,14 +50,34 @@
             tools:text="Araştırmacılar, ortam gürültülü olunca…" />
 
         <TextView
-            android:id="@+id/otherMeaningsText"
+            android:id="@+id/definitionText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:paddingEnd="12dp"
+            android:textColor="?attr/colorOnSurface"
+            android:textSize="15sp"
+            android:textStyle="italic"
+            tools:text="to find or describe something exactly" />
+
+        <TextView
+            android:id="@+id/explanationText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:paddingEnd="12dp"
+            android:lineSpacingExtra="2dp"
             android:textColor="?attr/colorOnSurface"
-            android:textSize="14sp"
-            tools:text="Diğer anlamlar: (sıf.) çok kesin" />
+            android:textSize="15sp"
+            tools:text="İğnenin ucunu haritada tek bir noktaya batırmak gibi…" />
+
+        <!-- Diğer anlamlar, ton, çekimler: CardBackBinder doldurur -->
+        <LinearLayout
+            android:id="@+id/meaningExtras"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingEnd="12dp" />
     </LinearLayout>
 
     <!-- Hafıza ipucu -->
@@ -99,6 +119,64 @@
             android:textColor="?attr/colorOnTertiaryContainer"
             android:textSize="17sp"
             tools:text="pin (iğne) + point (nokta): haritada yeri iğneyle işaretlemek." />
+    </LinearLayout>
+
+    <!-- Tarihçe (v1.8) -->
+    <LinearLayout
+        android:id="@+id/secOrigin"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_card_section"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="4dp"
+        android:paddingBottom="14dp">
+
+        <LinearLayout style="@style/WordSectionHeader">
+            <TextView
+                android:id="@+id/originLabel"
+                style="@style/WordSectionLabel"
+                android:text="@string/sec_origin" />
+            <TextView android:id="@+id/originTag" style="@style/WordSectionTag" />
+            <androidx.appcompat.widget.AppCompatImageButton android:id="@+id/originMenu" style="@style/WordSectionMenu" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/originBody"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingEnd="12dp" />
+    </LinearLayout>
+
+    <!-- Kullanım (v1.8) -->
+    <LinearLayout
+        android:id="@+id/secUsage"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_card_section"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="4dp"
+        android:paddingBottom="14dp">
+
+        <LinearLayout style="@style/WordSectionHeader">
+            <TextView
+                android:id="@+id/usageLabel"
+                style="@style/WordSectionLabel"
+                android:text="@string/sec_usage" />
+            <TextView android:id="@+id/usageTag" style="@style/WordSectionTag" />
+            <androidx.appcompat.widget.AppCompatImageButton android:id="@+id/usageMenu" style="@style/WordSectionMenu" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/usageBody"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingEnd="12dp" />
     </LinearLayout>
 
     <!-- Örnekler -->
