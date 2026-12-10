@@ -314,7 +314,24 @@ final class CardBackBinder {
         if (!pair[1].isEmpty()) b.append(" — ").append(pair[1]);
         t.setText(b);
         t.setPadding(0, dp(c, 3), 0, dp(c, 3));
-        return t;
+        if (pair.length < 4 || pair[2].isEmpty()) return t;
+        // v1.8: aile kelimesinin cümle içinde kullanımı (İngilizce, altında Türkçesi).
+        LinearLayout box = new LinearLayout(c);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, dp(c, 4), 0, dp(c, 6));
+        t.setPadding(0, 0, 0, 0);
+        box.addView(t);
+        TextView en = plain(c, pair[2], 15,
+                MaterialColors.getColor(root, com.google.android.material.R.attr.colorOnSurface));
+        en.setTypeface(en.getTypeface(), android.graphics.Typeface.ITALIC);
+        en.setPadding(dp(c, 12), dp(c, 2), 0, 0);
+        box.addView(en);
+        if (!pair[3].isEmpty()) {
+            TextView tr = plain(c, pair[3], 14, MaterialColors.getColor(root, androidx.appcompat.R.attr.colorPrimary));
+            tr.setPadding(dp(c, 12), dp(c, 1), 0, 0);
+            box.addView(tr);
+        }
+        return box;
     }
 
     private static TextView plain(Context c, String s, int sp, int color) {

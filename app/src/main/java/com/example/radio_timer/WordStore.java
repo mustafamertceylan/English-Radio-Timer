@@ -285,6 +285,19 @@ public final class WordStore {
             dao.insertJob(job);
             queued = true;
         }
+        // v1.8: aile kelimelerinde örnek cümle yoksa aile bölümü de bir kez yeniden yazdırılır (elle düzenlenmemişse).
+        CardContent fam = sections.get(CardContent.SECTION_FAMILY);
+        if (fam != null && !fam.manual && CardJson.familyNeedsExamples(fam.json)
+                && dao.sectionJobCount(card.id, CardContent.SECTION_FAMILY) == 0) {
+            AiJob job = new AiJob();
+            job.type = AiJob.TYPE_SECTION;
+            job.cardId = card.id;
+            job.section = CardContent.SECTION_FAMILY;
+            job.note = "Aynı kökten gelen her kelimeye bir örnek cümle ve Türkçesini ekle.";
+            job.createdAt = System.currentTimeMillis();
+            dao.insertJob(job);
+            queued = true;
+        }
         return queued;
     }
 

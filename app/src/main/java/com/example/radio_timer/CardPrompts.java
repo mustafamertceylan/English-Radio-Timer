@@ -92,6 +92,8 @@ public final class CardPrompts {
                 .append("the podcast sentence.\n")
                 .append("- family: 0-6 REAL words from the same root (derivations, compounds or close relatives); ")
                 .append("meaning = Turkish part-of-speech tag plus a short Turkish meaning, e.g. \"(sıfat) kesin\". ")
+                .append("example_en = one natural, easy English sentence that uses THAT family word (not the main ")
+                .append("word), example_tr = its natural Turkish translation. ")
                 .append("Never invent words; return an empty list if unsure.\n")
                 .append("- pitfall: 1-2 short Turkish sentences about common mistakes or confusions for Turkish ")
                 .append("learners (false friends, similar words, wrong prepositions), or an empty string.\n");
@@ -244,7 +246,7 @@ public final class CardPrompts {
                 req.put("examples");
                 break;
             case CardContent.SECTION_FAMILY:
-                props.put("family", arr(pair("word", "meaning")));
+                props.put("family", arr(familyItem()));
                 props.put("pitfall", str());
                 req.put("family").put("pitfall");
                 break;
@@ -286,6 +288,13 @@ public final class CardPrompts {
 
     private static JSONObject arr(JSONObject items) throws JSONException {
         return new JSONObject().put("type", "ARRAY").put("items", items);
+    }
+
+    /** v1.8: aile kelimesi + anlamı + bir örnek cümle (İngilizce, Türkçe). */
+    private static JSONObject familyItem() throws JSONException {
+        return obj(new String[][]{{"word", "STRING"}, {"meaning", "STRING"}, {"example_en", "STRING"},
+                {"example_tr", "STRING"}})
+                .put("required", new JSONArray().put("word").put("meaning").put("example_en").put("example_tr"));
     }
 
     private static JSONObject pair(String a, String b) throws JSONException {

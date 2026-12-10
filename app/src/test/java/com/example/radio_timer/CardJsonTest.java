@@ -1,6 +1,7 @@
 package com.example.radio_timer;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.json.JSONException;
@@ -45,6 +46,19 @@ public class CardJsonTest {
         assertEquals("punto", CardJson.pairs(d.originJson, "turkish_relatives", "word", "meaning").get(0)[0]);
         assertEquals("identify", CardJson.pairs(d.usageJson, "synonyms", "word", "note").get(0)[0]);
         assertEquals(1, CardJson.strings(d.usageJson, "patterns").size());
+    }
+
+    @Test
+    public void familyKeepsExampleAndDetectsOldCards() throws JSONException {
+        String s = CardJson.parseSection(CardContent.SECTION_FAMILY, "{\"family\":[{\"word\":\"pinpointed\","
+                + "\"meaning\":\"(sıfat) kesin\",\"example_en\":\"A pinpointed spot.\",\"example_tr\":\"Kesin yer.\"}],"
+                + "\"pitfall\":\"\"}");
+        String[] f = CardJson.family(s).get(0);
+        assertEquals("A pinpointed spot.", f[2]);
+        assertEquals("Kesin yer.", f[3]);
+        assertFalse(CardJson.familyNeedsExamples(s));
+        assertTrue(CardJson.familyNeedsExamples("{\"family\":[{\"word\":\"pin\",\"meaning\":\"iğne\"}]}"));
+        assertFalse(CardJson.familyNeedsExamples("{\"family\":[]}"));
     }
 
     @Test(expected = JSONException.class)

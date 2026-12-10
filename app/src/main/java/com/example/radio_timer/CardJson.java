@@ -127,7 +127,7 @@ public final class CardJson {
                     s.put("examples", pairs(o.optJSONArray("examples"), "en", "tr"));
                     break;
                 case CardContent.SECTION_FAMILY:
-                    s.put("family", pairs(o.optJSONArray("family"), "word", "meaning"));
+                    s.put("family", familyItems(o.optJSONArray("family")));
                     s.put("pitfall", o.optString("pitfall", "").trim());
                     break;
                 case CardContent.SECTION_ORIGIN:
@@ -168,6 +168,33 @@ public final class CardJson {
             if (!v.isEmpty()) out.put(v);
         }
         return out;
+    }
+
+    /** Aile öğeleri: word boşsa atlanır; örnek alanları yoksa "" (v1.8 öncesi kartlar). */
+    private static JSONArray familyItems(@Nullable JSONArray a) throws JSONException {
+        JSONArray out = new JSONArray();
+        if (a == null) return out;
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject p = a.optJSONObject(i);
+            if (p == null) continue;
+            String w = p.optString("word", "").trim();
+            if (w.isEmpty()) continue;
+            out.put(new JSONObject().put("word", w).put("meaning", p.optString("meaning", "").trim())
+                    .put("example_en", p.optString("example_en", "").trim())
+                    .put("example_tr", p.optString("example_tr", "").trim()));
+        }
+        return out;
+    }
+
+    /** Aile listesinde örnek cümlesi olmayan öğe var mı (eski kartı tamamlatmak için). */
+    public static boolean familyNeedsExamples(@Nullable String familyJson) {
+        JSONArray a = safe(familyJson).optJSONArray("family");
+        if (a == null || a.length() == 0) return false;
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject p = a.optJSONObject(i);
+            if (p != null && p.optString("example_en", "").trim().isEmpty()) return true;
+        }
+        return false;
     }
 
     private static JSONArray pairs(@Nullable JSONArray a, String k1, String k2) throws JSONException {
@@ -240,10 +267,19 @@ public final class CardJson {
         return pairList(safe(examplesJson).optJSONArray("examples"), "en", "tr");
     }
 
-    /** [kelime, anlam] çiftleri. */
+    /** [kelime, anlam, örnek (en), örnek (tr)]; eski kartlarda örnek alanları "". */
     @NonNull
     public static List<String[]> family(@Nullable String familyJson) {
-        return pairList(safe(familyJson).optJSONArray("family"), "word", "meaning");
+        JSONArray a = safe(familyJson).optJSONArray("family");
+        if (a == null) return Collections.emptyList();
+        List<String[]> out = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject p = a.optJSONObject(i);
+            if (p == null) continue;
+            out.add(new String[]{p.optString("word", ""), p.optString("meaning", ""),
+                    p.optString("example_en", ""), p.optString("example_tr", "")});
+        }
+        return out;
     }
 
     @NonNull
