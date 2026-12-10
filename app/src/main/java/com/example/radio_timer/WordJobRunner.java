@@ -30,6 +30,8 @@ public final class WordJobRunner {
 
     public static final String ERROR_QUOTA = "quota";
     public static final String ERROR_BAD_KEY = "bad_key";
+    /** Google bu anahtarın projesinde ücretsiz katmanı kapattı (anahtar geçerli). */
+    public static final String ERROR_PROJECT = "project";
     public static final String ERROR_NETWORK = "network";
 
     /** Test/başka sağlayıcı için değiştirilebilir. */
@@ -85,6 +87,10 @@ public final class WordJobRunner {
             case QUOTA:
                 prefs.setAiBlockedUntil(AiQuota.nextResetMillis(now) + 60_000L);
                 prefs.setAiLastError(ERROR_QUOTA);
+                dao.updateJob(job);
+                return true;
+            case PROJECT:
+                prefs.setAiLastError(ERROR_PROJECT);
                 dao.updateJob(job);
                 return true;
             case BAD_KEY:

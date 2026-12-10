@@ -109,6 +109,8 @@ final class AiSettingsSection {
                 if (WordJobRunner.ERROR_QUOTA.equals(err) && prefs.getAiBlockedUntil() > now) {
                     msg = a.getString(R.string.ai_error_quota, DateFormat.getTimeInstance(DateFormat.SHORT)
                             .format(new Date(prefs.getAiBlockedUntil())));
+                } else if (WordJobRunner.ERROR_PROJECT.equals(err) && has) {
+                    msg = a.getString(R.string.ai_error_project);
                 } else if (WordJobRunner.ERROR_BAD_KEY.equals(err) && has) {
                     msg = a.getString(R.string.ai_error_bad_key);
                 } else if (WordJobRunner.ERROR_NETWORK.equals(err) && pending > 0) {

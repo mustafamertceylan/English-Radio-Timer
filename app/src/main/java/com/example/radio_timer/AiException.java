@@ -9,6 +9,8 @@ public final class AiException extends Exception {
         NO_KEY,
         /** Anahtar geçersiz / yetkisiz (400 API_KEY_INVALID, 401, 403). Yeniden denenmez. */
         BAD_KEY,
+        /** Anahtar geçerli ama projenin erişimi yok (403: ücretsiz katman kapalı / proje kısıtlı). Yeniden denenmez. */
+        PROJECT,
         /** Kota doldu (429). Sıfırlanınca denenir. */
         QUOTA,
         /** Model yok (404). Başka modelle denenir. */

@@ -14,6 +14,9 @@ public class GeminiClientTest {
                 "{\"error\":{\"code\":400,\"status\":\"INVALID_ARGUMENT\",\"details\":[{\"reason\":\"API_KEY_INVALID\"}]}}").kind);
         assertEquals(AiException.Kind.REQUEST, GeminiClient.errorFor(400, "{\"error\":{\"status\":\"INVALID_ARGUMENT\"}}").kind);
         assertEquals(AiException.Kind.BAD_KEY, GeminiClient.errorFor(403, "yok").kind);
+        assertEquals(AiException.Kind.PROJECT, GeminiClient.errorFor(403, "{\"error\":{\"code\":403,"
+                + "\"message\":\"The Gemini API free tier is not available for this project.\","
+                + "\"status\":\"PERMISSION_DENIED\"}}").kind);
         assertEquals(AiException.Kind.MODEL, GeminiClient.errorFor(404, null).kind);
         assertEquals(AiException.Kind.SERVER, GeminiClient.errorFor(503, null).kind);
     }

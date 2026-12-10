@@ -117,10 +117,20 @@ public final class GeminiClient implements CardAiProvider {
             }
         }
         if (code == 429 || "RESOURCE_EXHAUSTED".equals(status)) return new AiException(AiException.Kind.QUOTA, message);
+        if (code == 403 && !keyInvalid && isProjectDenied(message)) {
+            return new AiException(AiException.Kind.PROJECT, message);
+        }
         if (code == 401 || code == 403 || keyInvalid) return new AiException(AiException.Kind.BAD_KEY, message);
         if (code == 404) return new AiException(AiException.Kind.MODEL, message);
         if (code >= 500) return new AiException(AiException.Kind.SERVER, message);
         return new AiException(AiException.Kind.REQUEST, message);
+    }
+
+    /** 403 mesajı projenin (anahtarın değil) engellendiğini mi söylüyor ("free tier is not available", "denied access"). */
+    static boolean isProjectDenied(@Nullable String message) {
+        if (message == null) return false;
+        String m = message.toLowerCase(java.util.Locale.ROOT);
+        return m.contains("free tier") || m.contains("project has been denied") || m.contains("billing");
     }
 
     /** candidates[0].content.parts[*].text (düşünce parçaları hariç) birleştirilir. */

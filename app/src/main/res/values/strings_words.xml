@@ -181,6 +181,7 @@
     <string name="ai_usage_desc">Kota her gün Pasifik gece yarısı (TR %1$s) sıfırlanır · bölüm başına 1 istek · kota dolarsa işler sırada bekler.</string>
     <string name="ai_model">Son kullanılan model: %1$s</string>
     <string name="ai_error_quota">Günlük ücretsiz kota doldu; işler %1$s\'den sonra kendiliğinden devam eder.</string>
+    <string name="ai_error_project">Google bu anahtarın projesinde ücretsiz kullanımı kapattı. AI Studio\'da yeni bir proje açıp oradan anahtar oluştur ve buraya kaydet ya da projede faturalamayı aç.</string>
     <string name="ai_error_bad_key">Anahtar kabul edilmedi. Anahtarı kontrol edip yeniden kaydet.</string>
     <string name="ai_error_network">Bağlantı yok; işler internet gelince devam eder.</string>
     <string name="ai_pending_jobs">Sırada %1$d iş var</string>
