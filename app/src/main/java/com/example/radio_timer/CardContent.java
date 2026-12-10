@@ -7,7 +7,7 @@ import androidx.room.Index;
 import androidx.room.PrimaryKey;
 
 /**
- * Tur 6: kartın bir bölümünün bir sürümü (JSON). Bölümler: {@link #SECTION_MEANING}, {@link #SECTION_MNEMONIC},
+ * Tur 6: kartın bir bölümünün bir sürümü (JSON). Bölümler: {@link #SECTION_MEANING}, {@link #SECTION_MNEMONIC}, {@link #SECTION_ORIGIN}, {@link #SECTION_USAGE},
  * {@link #SECTION_EXAMPLES}, {@link #SECTION_FAMILY}. Her bölümün tek bir geçerli ({@link #isCurrent}) sürümü olur;
  * yeniden yazım ve elle düzenleme yeni sürüm ekler, eskiler saklanır.
  */
