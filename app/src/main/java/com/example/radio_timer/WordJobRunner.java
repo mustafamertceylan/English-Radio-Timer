@@ -68,7 +68,7 @@ public final class WordJobRunner {
                 process(app, prefs, dao, job, key);
                 prefs.setAiLastError(null);
             } catch (AiException e) {
-                Log.w(TAG, "İş " + job.type + " başarısız: " + e.kind);
+                Log.w(TAG, "İş " + job.type + " başarısız: " + e.kind + " · " + e.getMessage());
                 boolean stop = handleFailure(app, prefs, dao, job, e);
                 WordStore.notifyChanged();
                 if (stop) return;

@@ -242,6 +242,9 @@ public final class WordStore {
             CardContent.SECTION_ORIGIN, CardContent.SECTION_USAGE, CardContent.SECTION_EXAMPLES,
             CardContent.SECTION_FAMILY};
 
+    /** Aile bölümünü örnek cümlelerle tamamlatma notu (kullanıcının yeniden yazımından ayırt etmek için). */
+    static final String BACKFILL_FAMILY_NOTE = "Aynı kökten gelen her kelimeye bir örnek cümle ve Türkçesini ekle.";
+
     /** v1.8 öncesi kartlarda olmayan bölümler (kart açılınca bir kez tamamlatılır). */
     static final String[] LATER_SECTIONS = {CardContent.SECTION_ORIGIN, CardContent.SECTION_USAGE};
 
@@ -261,10 +264,8 @@ public final class WordStore {
         boolean usagePending = !sections.containsKey(CardContent.SECTION_USAGE)
                 && dao.pendingSectionJobCount(cardId, CardContent.SECTION_USAGE) > 0;
         int missingPending = (originPending ? 1 : 0) + (usagePending ? 1 : 0);
-        int allPending = 0;
-        for (String s : SECTIONS) allPending += dao.pendingSectionJobCount(cardId, s);
-        return new CardView(card, dao.contexts(cardId), sections, counts, allPending > missingPending,
-                originPending, usagePending);
+        boolean regen = dao.pendingRegenCount(cardId, BACKFILL_FAMILY_NOTE) > missingPending;
+        return new CardView(card, dao.contexts(cardId), sections, counts, regen, originPending, usagePending);
     }
 
     /**
@@ -293,7 +294,7 @@ public final class WordStore {
             job.type = AiJob.TYPE_SECTION;
             job.cardId = card.id;
             job.section = CardContent.SECTION_FAMILY;
-            job.note = "Aynı kökten gelen her kelimeye bir örnek cümle ve Türkçesini ekle.";
+            job.note = BACKFILL_FAMILY_NOTE;
             job.createdAt = System.currentTimeMillis();
             dao.insertJob(job);
             queued = true;

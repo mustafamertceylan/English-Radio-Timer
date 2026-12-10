@@ -129,6 +129,11 @@ public interface WordDao {
     @Query("SELECT COUNT(*) FROM ai_jobs WHERE type = 'section' AND cardId = :cardId AND section = :section AND status = 0")
     int pendingSectionJobCount(long cardId, String section);
 
+    /** Kullanıcının istediği (tamamlama olmayan) bekleyen yeniden yazımlar. */
+    @Query("SELECT COUNT(*) FROM ai_jobs WHERE type = 'section' AND cardId = :cardId AND status = 0"
+            + " AND (note IS NULL OR note != :backfillNote)")
+    int pendingRegenCount(long cardId, String backfillNote);
+
     @Query("DELETE FROM ai_jobs WHERE cardId = :cardId AND type != 'episode'")
     void deleteJobsForCard(long cardId);
 
