@@ -8,8 +8,6 @@
     <string name="notif_buffering">Arabelleğe alınıyor…</string>
     <string name="notif_paused">Duraklatıldı</string>
     <string name="notif_error">Yayın açılamadı. Tekrar denemek için Devam et\'e dokunun.</string>
-    <string name="notif_remaining">Kalan süre: %1$s</string>
-    <string name="notif_goal_done_ongoing">Günlük hedef tamamlandı · Bugün %1$s</string>
     <string name="notif_action_pause">Duraklat</string>
     <string name="notif_action_play">Devam et</string>
     <string name="notif_action_stop">Kapat</string>
@@ -141,7 +139,6 @@
 
     <!-- ===== Erişilebilirlik ===== -->
     <string name="cd_settings">Ayarlar</string>
-    <string name="cd_play_pause">Oynat / Duraklat</string>
     <string name="cd_back">Geri</string>
     <string name="cd_play">Oynat</string>
     <string name="cd_pause">Duraklat</string>
@@ -151,7 +148,6 @@
     <string name="cd_next_month">Sonraki ay</string>
 
     <!-- ===== Tur 4 §3.4 — Backend zorunlu (anahtar ve metin birebir) ===== -->
-    <string name="notif_episode_text">%1$s · %2$s / %3$s · %4$s</string>
     <string name="notif_episode_pending">Bitince +%1$s</string>
     <string name="notif_action_replay10">10 sn geri</string>
     <string name="state_completed">Bölüm tamamlandı</string>
@@ -356,7 +352,6 @@
     <string name="mini_status_now_playing">%1$s · %2$s</string>
     <string name="cd_mini_player">Oynatıcı: %1$s, %2$s</string>
     <string name="a11y_open_player">oynatıcıyı aç</string>
-    <string name="a11y_open_radio">radyo listesini aç</string>
     <!-- Faz A-b -->
     <string name="mini_idle_last">Son dinlenen · çalmak için dokun</string>
     <string name="cd_mini_player_idle">Son dinlenen: %1$s. Çalmak için dokun</string>

@@ -7,6 +7,7 @@
      (radyo | podcast; etkin olmayan GONE, A5-101). -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/playerSheet"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -14,7 +15,8 @@
     android:clickable="true"
     android:elevation="3dp"
     android:focusable="false"
-    app:layout_behavior="com.example.radio_timer.PlayerSheetBehavior">
+    app:layout_behavior="com.example.radio_timer.PlayerSheetBehavior"
+    tools:ignore="KeyboardInaccessibleWidget">
 
     <LinearLayout
         android:id="@+id/playerFull"

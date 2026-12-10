@@ -168,11 +168,12 @@ public class InboxActivity extends AppCompatActivity {
         public void onBindViewHolder(@NonNull Holder h, int position) {
             Row r = rows.get(position);
             boolean isKnown = known.contains(r.card.id);
-            String pos = r.card.pos != null ? "  " + r.card.pos : "";
-            h.word.setText(r.card.display + pos);
+            android.content.Context c = h.itemView.getContext();
+            h.word.setText(r.card.pos != null ? c.getString(R.string.inbox_word_pos, r.card.display, r.card.pos)
+                    : r.card.display);
             h.meaning.setText(r.meaning);
             h.meaning.setVisibility(r.meaning.isEmpty() ? View.GONE : View.VISIBLE);
-            h.context.setText(r.sentence.isEmpty() ? "" : "“" + r.sentence + "”");
+            h.context.setText(r.sentence.isEmpty() ? "" : c.getString(R.string.quoted_sentence, r.sentence));
             h.context.setVisibility(r.sentence.isEmpty() ? View.GONE : View.VISIBLE);
             h.itemView.setAlpha(isKnown ? 0.5f : 1f);
             h.known.setText(isKnown ? R.string.inbox_known_undo : R.string.inbox_known);

@@ -221,8 +221,8 @@ public class ReviewActivity extends AppCompatActivity {
         String when = r.learned ? getString(R.string.review_learned)
                 : r.days == 1 ? getString(R.string.review_tomorrow) : getString(R.string.review_in_days, r.days);
         Button b = findViewById(id);
-        b.setText(getString(labelRes) + "\n" + when);
-        b.setContentDescription(getString(labelRes) + ", " + when);
+        b.setText(getString(R.string.review_grade_label, getString(labelRes), when));
+        b.setContentDescription(getString(R.string.review_grade_spoken, getString(labelRes), when));
     }
 
     private void grade(int grade) {

@@ -5,7 +5,6 @@
     <string name="word_preparing">%1$s · kart hazırlanıyor…</string>
     <string name="word_preparing_no_key">%1$s deftere eklendi · kartı hazırlamak için Ayarlar\'da yapay zekâ anahtarı gerekiyor</string>
     <string name="word_already">%1$s zaten defterinde</string>
-    <string name="word_ready">%1$s kartı hazır</string>
     <string name="word_open">Aç</string>
 
     <!-- Bölüm sonu -->
@@ -71,7 +70,6 @@
     <string name="review_goal_note">Tekrar süresi günlük dinleme hedefine eklenmez; hedef yalnız dinleme içindir.</string>
     <string name="review_close">Kapat</string>
     <string name="review_edit_card">Kartı düzenle ya da yeniden yazdır</string>
-    <string name="review_listen">Cümleyi dinle · %1$s</string>
     <string name="review_listen_tts">Cümleyi dinle</string>
     <string name="review_say_word">Okunuşu dinle</string>
     <string name="review_card_pending">Kart henüz hazırlanmadı</string>
@@ -85,6 +83,10 @@
     <string name="sec_family">Aynı kökten</string>
     <string name="sec_family_none">Bu kelimenin yaygın akrabası yok.</string>
     <string name="sec_pitfall">Dikkat: %1$s</string>
+    <string name="inbox_word_pos">%1$s  %2$s</string>
+    <string name="quoted_sentence">“%1$s”</string>
+    <string name="review_grade_label">%1$s\n%2$s</string>
+    <string name="review_grade_spoken">%1$s, %2$s</string>
     <string name="sec_origin">Tarihçe</string>
     <string name="sec_origin_with">Tarihçe · %1$s</string>
     <string name="sec_origin_pending">Tarihçe hazırlanıyor…</string>
@@ -112,7 +114,6 @@
     <string name="sec_revert">Önceki sürüme dön</string>
     <string name="sec_regen_title">%1$s · yeniden yaz</string>
     <string name="sec_regen_note">Ne değişsin? (isteğe bağlı)</string>
-    <string name="sec_regen_note_hint">ör. Türkçe bir kelimeyle ses benzerliği kursun</string>
     <string name="sec_regen_go">Yeniden yaz</string>
     <string name="sec_regen_cost">1 yapay zekâ isteği · bugün %1$d kullanıldı</string>
     <string name="sec_regen_running">Yeniden yazılıyor…</string>
@@ -131,7 +132,6 @@
     <string name="card_meta">%1$s · %2$s</string>
     <string name="card_caught">Yakalandığı yer: %1$s</string>
     <string name="card_next_review">sonraki tekrar %1$s</string>
-    <string name="card_learned">öğrenildi ✓</string>
     <string name="card_known">biliyorum olarak işaretli</string>
     <string name="card_in_inbox">gelen kutusunda</string>
     <string name="card_pending">Kart hazırlanıyor… İnternet ve yapay zekâ anahtarı varsa birkaç saniye sürer.</string>
@@ -169,7 +169,6 @@
     <string name="ai_provider">Sağlayıcı</string>
     <string name="ai_provider_value">Google Gemini · ücretsiz katman</string>
     <string name="ai_key">API anahtarı</string>
-    <string name="ai_key_hint">AIza… ile başlayan anahtarı yapıştır</string>
     <string name="ai_key_none">Anahtar yok</string>
     <string name="ai_key_saved">Anahtar kaydedildi</string>
     <string name="ai_key_removed">Anahtar silindi</string>

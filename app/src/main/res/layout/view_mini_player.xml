@@ -12,7 +12,8 @@
     android:background="?attr/colorSurfaceContainerHigh"
     android:clickable="true"
     android:focusable="false"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    tools:ignore="KeyboardInaccessibleWidget">
 
     <!-- Podcast'te bölüm konumu (2dp); radyoda (canlı) gizli -->
     <com.google.android.material.progressindicator.LinearProgressIndicator

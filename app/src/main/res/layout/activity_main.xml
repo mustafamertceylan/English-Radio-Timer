@@ -68,6 +68,7 @@
                 android:orientation="vertical">
 
                 <LinearLayout
+                    android:baselineAligned="false"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
@@ -163,13 +164,13 @@
                 <TextView
                     android:id="@+id/wordsInboxRow"
                     style="@style/TodayWordRow"
-                    android:drawableStart="@drawable/ic_inbox"
+                    app:drawableStartCompat="@drawable/ic_inbox"
                     tools:text="6 yeni kelime gelen kutusunda" />
 
                 <TextView
                     android:id="@+id/wordsDueRow"
                     style="@style/TodayWordRow"
-                    android:drawableStart="@drawable/ic_cards"
+                    app:drawableStartCompat="@drawable/ic_cards"
                     tools:text="7 kelime tekrar bekliyor" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

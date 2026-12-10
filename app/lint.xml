@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Arayüz yalnız Türkçe: sayıdan sonra isim çoğul olmaz ("3 kelime"), bu yüzden plurals gerekmez. -->
+<lint>
+    <issue id="PluralsCandidate" severity="ignore" />
+</lint>

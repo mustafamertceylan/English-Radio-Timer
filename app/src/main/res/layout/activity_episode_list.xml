@@ -47,6 +47,7 @@ Günün haberleri yavaş ve sade İngilizceyle" />
 
 <!-- v1.7.0: dinlenme özeti (halka + "41 / 227 bölüm dinlendi"); filtreler sağ alttaki menüde -->
     <LinearLayout
+        android:baselineAligned="false"
         android:id="@+id/progressRow"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

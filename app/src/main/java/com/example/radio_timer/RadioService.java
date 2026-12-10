@@ -2525,7 +2525,7 @@ public class RadioService extends Service implements AppForwardingPlayer.Command
         PendingIntent contentIntent = PendingIntent.getActivity(this, 0, openApp,
                 PendingIntent.FLAG_IMMUTABLE);
         Notification n = new NotificationCompat.Builder(this, NotificationChannels.GOAL)
-                .setSmallIcon(android.R.drawable.star_on)
+                .setSmallIcon(R.drawable.ic_stat_goal)
                 .setContentTitle(getString(R.string.notif_goal_reached_title))
                 .setContentText(getString(R.string.notif_goal_reached_text, TimeFormatter.formatGoal(goal)))
                 .setContentIntent(contentIntent)
