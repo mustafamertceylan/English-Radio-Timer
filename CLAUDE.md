@@ -102,7 +102,7 @@ Kaynaklar: UI metinleri `res/values/strings.xml`'de, katalog metinleri (dizi aç
 Akış: (4,5 rapor) → 1 karar → (2,3 paralel uygulama) → derleme → (4,5 doğrulama) → gerekirse kısa düzeltme turu → CLAUDE.md güncelle.
 
 ## Bilinen sorunlar / Backlog (yol haritası: `docs/ogrenme-onerileri.md`, `docs/tur4-kararlar.md` §7)
-1. **Tur 5 kalanları (`docs/tur5-kararlar.md` §8):** yeniden bağlanırken platform durumu NONE (V5-62), HyperOS canlı kartında 00:00 çubuğu (V5-63), bildirim rozeti (V5-64), kilit ekranı görünümü cihazda. **Tur 7 kalanları (`docs/tur7-kararlar.md` §6):** uygulama kapalıyken Bluetooth ▶ Redmi'de; Android Auto DHU'da. **Faz B kalanları (`docs/fazb-kararlar.md` §6, §8, §9):** megaphone URL'sini oturumda sabitleme (§10 F5, ertelendi); sayfa içi tamamlanma paneli; sesli TalkBack gezintisi (kullanıcı eğitimi bir kez tamamlamalı; yapısal denetim v1.7.1'de geçti); HyperOS kartında ⟲10/⟳10; 
+1. **Tur 5 kalanları (`docs/tur5-kararlar.md` §8):** yeniden bağlanırken platform durumu NONE (V5-62), HyperOS canlı kartında 00:00 çubuğu (V5-63), bildirim rozeti (V5-64), kilit ekranı görünümü cihazda. **Tur 7 kalanları (`docs/tur7-kararlar.md` §6):** gerçek Bluetooth kulaklıkla ▶ (adb medya tuşuyla Redmi'de geçti); Android Auto DHU'da; HyperOS zorla durdurulmuş uygulama için "devam et" kartı göstermiyor (sonuçsuz). **Faz B kalanları (`docs/fazb-kararlar.md` §6, §8, §9):** megaphone URL'sini oturumda sabitleme (§10 F5, ertelendi); sayfa içi tamamlanma paneli; sesli TalkBack gezintisi (kullanıcı eğitimi bir kez tamamlamalı; yapısal denetim v1.7.1'de geçti); HyperOS kartında ⟲10/⟳10; 
 2. **Tur 6 kalanları (v1.8.0):** **Gemini ücretsiz katmanı kullanıcının projesinde kapandı** (403 "free tier is not available for this project"; aynı projede yeni anahtar çözmez) → yeni AI Studio projesinde anahtar ya da faturalama; ayrıntılı kartların (Tarihçe/Kullanım/aile örnekleri) gerçek YZ çıktısıyla cihazda görülmesi bekliyor. Açık ürün kararları: radyoda "+ Kelime", anlama puanı (1–5), favoriler. Teknik: room-testing ile Migration testi (şimdilik `MigrationSqlTest` SQL düzeyinde), podcast verisinin JSON'dan Room'a taşınması.
 3. Podcast backlog'u: bölüm listesinde hızlı kaydırıcı, "sıradaki dinlenmemişe git", DiffUtil; SEND 2020 bölümlerinde metin yok, Up First NPR'da 500 ile sınırlı; büyük yazı ölçeğinde metin alanı (Q11), süreç ölümünde kredi tekilliği (P5), ana thread takılmasında kapsam kaybı (P9), ek kaynaklar (VOA 2025'ten beri donmuş), geçmiş günlerde podcast dökümü.
 4. Hatırlatma: birincil alarm bildirim göndermese de yedek o gün için kayboluyor; "Her akşam hatırlatayım mı?" teklifi. MIUI otomatik başlatma kapalıyken `MY_PACKAGE_REPLACED`/`BOOT_COMPLETED` engelleniyor (her açılışta `sync` telafi ediyor).
@@ -242,4 +242,9 @@ Akış: (4,5 rapor) → 1 karar → (2,3 paralel uygulama) → derleme → (4,5 
   - süreç zorla durdurulmuşken medya tuşu son bölümü 2:00'den çaldı;
   - görev kaldırılınca çalma sürdü.
   
-  Redmi ve Auto DHU denenmedi.
+  Redmi (debug 1.9.0, 2026-12-12):
+  - uygulama zorla durdurulmuşken medya tuşu ▶ son bölümü kaldığı yerden çaldı; HyperOS kartında bölüm düğmeleri;
+  - son kullanılanlardan kaldırınca çalma sürdü.
+  - **Bulunup düzeltilen:** "Geçmiş bölümleri getir" ile gelen (yalnız arşivdeki) bölüm süreç kapalıyken bulunamıyor, son istasyon çalıyordu → `PodcastRepository.findOnDisk` arşivlere de bakıyor.
+
+  Auto DHU denenmedi.

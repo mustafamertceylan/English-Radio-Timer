@@ -340,7 +340,7 @@ public final class PodcastRepository {
         return episodeId == null ? null : byId.get(episodeId);
     }
 
-    /** Bellekte yoksa dizinin feed önbelleğinden arar. YALNIZ diskIO'da. */
+    /** Bellekte yoksa dizinin feed önbelleğinden, orada da yoksa arşivlerden arar. YALNIZ diskIO'da. */
     @WorkerThread
     @Nullable
     Episode findOnDisk(@Nullable String showId, String episodeId) {
@@ -355,6 +355,18 @@ public final class PodcastRepository {
             remember(f.episodes);
             e = byId.get(episodeId);
             if (e != null) return e;
+        }
+        // Tur 7 (telefonda bulundu): "Geçmiş bölümleri getir" ile gelen eski bölümler yalnız arşiv dosyasında.
+        // Feed'lerde yoksa arşivlere bak (büyük dosyalar; ancak feed'de bulunamayınca okunur).
+        for (String id : shows) {
+            List<Episode> archive = PodcastStore.loadArchive(app, id);
+            if (archive == null) continue;
+            for (Episode a : archive) {
+                if (a.id.equals(episodeId)) {
+                    byId.put(a.id, a);
+                    return a;
+                }
+            }
         }
         return null;
     }
